@@ -1,0 +1,169 @@
+name: Build & Publish Windows + macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag to attach builds to (e.g. v1.2.0)"
+        required: false
+        default: "v1.2.0"
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Qt 5.15.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2019_64"
+
+      - name: Install zstd via vcpkg
+        shell: pwsh
+        run: |
+          vcpkg install zstd:x64-windows
+
+      - name: Configure & Build MatraKi (Windows)
+        shell: pwsh
+        run: |
+          mkdir build
+          cd build
+          cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows
+          cmake --build . --config Release -j 4
+
+      - name: Package Portable ZIP & Inno Setup Installer
+        shell: pwsh
+        run: |
+          $ver = (Get-Content version.txt -Raw).Trim()
+          $stage = "$PWD/win_dist/MatraKi-Keyboard-$ver-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path "$stage/data" | Out-Null
+          Copy-Item "build/src/frontend/MatraKi.exe" "$stage/MatraKi.exe"
+          Copy-Item "data/*.json" "$stage/data/"
+          Copy-Item "README.md" "$stage/"
+          Copy-Item "LICENSE" "$stage/"
+
+          # Deploy Qt5 & vcpkg runtime DLLs
+          windeployqt --release --no-translations "$stage/MatraKi.exe"
+          Copy-Item "C:/vcpkg/installed/x64-windows/bin/*.dll" "$stage/" -ErrorAction SilentlyContinue
+
+          New-Item -ItemType Directory -Force -Path "$PWD/artifacts" | Out-Null
+          Compress-Archive -Path "$stage" -DestinationPath "$PWD/artifacts/MatraKi-Keyboard-$ver-windows-x86_64.zip" -Force
+
+          # Build Windows Setup .exe with Inno Setup
+          choco install innosetup -y --no-progress
+          $iss = @"
+          [Setup]
+          AppName=MatraKi Keyboard
+          AppVersion=$ver
+          AppPublisher=Md Sojib Hossain
+          AppPublisherURL=https://sojibcreates-maker.github.io/MatraKi-Keyboard/
+          DefaultDirName={autopf}\MatraKi-Keyboard
+          DefaultGroupName=MatraKi Keyboard
+          OutputDir=$PWD\artifacts
+          OutputBaseFilename=MatraKi-Keyboard-$ver-windows-setup
+          Compression=lzma2
+          SolidCompression=yes
+          ArchitecturesInstallIn64BitMode=x64compatible
+
+          [Files]
+          Source: "$stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"
+          Name: "{autodesktop}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"
+
+          [Run]
+          Filename: "{app}\MatraKi.exe"; Description: "Launch MatraKi Keyboard"; Flags: nowait postinstall skipifsilent
+          "@
+          Set-Content -Path "$PWD/matraki_setup.iss" -Value $iss -Encoding UTF8
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$PWD/matraki_setup.iss"
+
+      - name: Upload Windows Release Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.2.0' }}
+        shell: pwsh
+        run: |
+          gh release upload "$env:TAG" artifacts/* --clobber
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Qt5 & zstd via Homebrew
+        run: |
+          brew install qt@5 zstd pkg-config
+
+      - name: Configure & Build MatraKi (macOS)
+        run: |
+          QT5_PREFIX="$(brew --prefix qt@5)"
+          ZSTD_PREFIX="$(brew --prefix zstd)"
+          mkdir build && cd build
+          cmake .. -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${QT5_PREFIX};${ZSTD_PREFIX}" \
+            -DZSTD_INCLUDE_DIRS="${ZSTD_PREFIX}/include" \
+            -DZSTD_LIBRARIES="${ZSTD_PREFIX}/lib/libzstd.dylib"
+          make -j4
+
+      - name: Package macOS .dmg
+        run: |
+          VER="$(tr -d '[:space:]' < version.txt)"
+          QT5_PREFIX="$(brew --prefix qt@5)"
+          STAGE="$PWD/mac_stage"
+          mkdir -p "$STAGE" "artifacts"
+
+          cp -R "build/src/frontend/MatraKi.app" "$STAGE/MatraKi.app"
+          cp -R "build/src/engine/macos/MatraKiIM.app" "$STAGE/MatraKiIM.app"
+
+          mkdir -p "$STAGE/MatraKi.app/Contents/Resources/data"
+          mkdir -p "$STAGE/MatraKiIM.app/Contents/Resources/data"
+          cp -f data/*.json "$STAGE/MatraKi.app/Contents/Resources/data/"
+          cp -f data/*.json "$STAGE/MatraKiIM.app/Contents/Resources/data/"
+
+          "${QT5_PREFIX}/bin/macdeployqt" "$STAGE/MatraKi.app"
+
+          cat << 'EOF' > "$STAGE/Install MatraKi Input Method.command"
+          #!/bin/bash
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          mkdir -p "$HOME/Library/Input Methods"
+          rm -rf "$HOME/Library/Input Methods/MatraKiIM.app"
+          cp -R "$DIR/MatraKiIM.app" "$HOME/Library/Input Methods/MatraKiIM.app"
+          cp -R "$DIR/MatraKi.app" "/Applications/MatraKi.app" 2>/dev/null || cp -R "$DIR/MatraKi.app" "$HOME/Applications/MatraKi.app"
+          echo "MatraKi installed! Open System Settings -> Keyboard -> Input Sources -> '+' -> Bengali -> MatraKi."
+          EOF
+          chmod +x "$STAGE/Install MatraKi Input Method.command"
+
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "MatraKi Keyboard $VER" -srcfolder "$STAGE" -ov -format UDZO "artifacts/MatraKi-Keyboard-${VER}-macos.dmg"
+
+      - name: Upload macOS Release Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.2.0' }}
+        run: |
+          gh release upload "$TAG" artifacts/* --clobber

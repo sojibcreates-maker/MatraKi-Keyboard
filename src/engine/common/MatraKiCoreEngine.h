@@ -1,0 +1,260 @@
+/*
+ *  MatraKi Keyboard — Cross-Platform Core Input Engine Bridge
+ *  Combines Rust riti engine with C++ AI Language & Smart Productivity layer
+ *  Copyright (C) 2026 Md Sojib Hossain
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+
+#ifndef MATRAKI_CORE_ENGINE_H
+#define MATRAKI_CORE_ENGINE_H
+
+#include "riti.h"
+#include "RitiKeyMap.h"
+#include "../fcitx/smart_features.h"
+#include "../fcitx/language_engine.h"
+
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define MATRAKI_SETENV(k, v) _putenv_s((k), (v))
+#else
+#define MATRAKI_SETENV(k, v) setenv((k), (v), 1)
+#endif
+
+namespace MatraKi {
+
+struct CoreResult {
+    bool handled = false;
+    std::string preedit;
+    std::vector<std::string> candidates;
+    int selectedIndex = 0;
+};
+
+class CoreEngine {
+public:
+    CoreEngine() = default;
+    ~CoreEngine() {
+        if (ctx_) {
+            riti_context_free(ctx_);
+            ctx_ = nullptr;
+        }
+    }
+
+    CoreEngine(const CoreEngine &) = delete;
+    CoreEngine &operator=(const CoreEngine &) = delete;
+
+    void init(const std::string &dataDir, const std::string &layoutFile) {
+        dataDir_ = dataDir;
+        layoutFile_ = layoutFile;
+
+        MATRAKI_SETENV("RITI_DATABASE_DIR", dataDir.c_str());
+        MATRAKI_SETENV("RITI_LAYOUT_FILE", layoutFile.c_str());
+        MATRAKI_SETENV("RITI_PHONETIC_DATABASE_ON", "true");
+        MATRAKI_SETENV("RITI_PHONETIC_INCLUDE_ENGLISH", "true");
+        MATRAKI_SETENV("RITI_LAYOUT_FIXED_DATABASE_ON", "true");
+        MATRAKI_SETENV("RITI_LAYOUT_FIXED_VOWEL", "true");
+        MATRAKI_SETENV("RITI_LAYOUT_FIXED_CHANDRA", "true");
+        MATRAKI_SETENV("RITI_LAYOUT_FIXED_KAR", "true");
+        MATRAKI_SETENV("RITI_LAYOUT_FIXED_OLD_REPH", "false");
+        MATRAKI_SETENV("RITI_LAYOUT_FIXED_NUMBERPAD", "true");
+
+        if (ctx_) {
+            riti_context_free(ctx_);
+        }
+        ctx_ = riti_context_new();
+    }
+
+    void updateLayout(const std::string &layoutFile) {
+        if (layoutFile.empty() || layoutFile == layoutFile_) return;
+        layoutFile_ = layoutFile;
+        MATRAKI_SETENV("RITI_LAYOUT_FILE", layoutFile_.c_str());
+        if (ctx_) {
+            riti_context_update_engine(ctx_);
+        }
+    }
+
+    void reset() {
+        rawBuffer_.clear();
+        smartCands_.clear();
+        if (ctx_) {
+            riti_context_finish_input_session(ctx_);
+        }
+    }
+
+    bool hasActiveSession() const {
+        if (!rawBuffer_.empty()) return true;
+        return ctx_ && riti_context_ongoing_input_session(ctx_);
+    }
+
+    CoreResult handleAsciiKey(char ch, bool shiftPressed) {
+        CoreResult res;
+        if (!ctx_) return res;
+
+        // Smart buffer tracking (=math, !snippet, @date, :emoji)
+        if (rawBuffer_.empty() && (ch == '=' || ch == '!' || ch == '@' || ch == ':')) {
+            rawBuffer_.push_back(ch);
+            updateSmartMode(res);
+            res.handled = true;
+            return res;
+        }
+
+        if (!rawBuffer_.empty() &&
+            (rawBuffer_[0] == '=' || rawBuffer_[0] == '!' || rawBuffer_[0] == '@' || rawBuffer_[0] == ':')) {
+            rawBuffer_.push_back(ch);
+            updateSmartMode(res);
+            res.handled = true;
+            return res;
+        }
+
+        uint16_t vc = asciiToRitiKey(ch);
+        if (vc == RITI_VC_UNKNOWN) {
+            return res;
+        }
+
+        rawBuffer_.push_back(ch);
+        uint8_t mod = shiftPressed ? MODIFIER_SHIFT : 0;
+        Suggestion *sugg = riti_get_suggestion_for_key(ctx_, vc, mod);
+        if (!riti_context_key_handled(ctx_)) {
+            if (sugg) riti_suggestion_free(sugg);
+            rawBuffer_.pop_back();
+            return res;
+        }
+
+        res.handled = true;
+        populateFromSuggestion(sugg, res);
+        if (sugg) riti_suggestion_free(sugg);
+
+        // Merge non-exclusive SmartFeatures (e.g. 500tk -> ৳৫০০, 1la -> ১লা, typo fixes)
+        auto smart = fcitx::SmartFeatures::processInput(rawBuffer_);
+        if (!smart.empty()) {
+            std::vector<std::string> merged;
+            for (const auto &sc : smart) {
+                if (!sc.commitText.empty()) {
+                    merged.push_back(sc.commitText);
+                }
+            }
+            for (const auto &c : res.candidates) {
+                if (std::find(merged.begin(), merged.end(), c) == merged.end()) {
+                    merged.push_back(c);
+                }
+            }
+            if (!merged.empty()) {
+                res.candidates = std::move(merged);
+                res.preedit = res.candidates[0];
+            }
+        }
+
+        return res;
+    }
+
+    CoreResult handleBackspace() {
+        CoreResult res;
+        if (!hasActiveSession()) return res;
+
+        if (!rawBuffer_.empty()) {
+            rawBuffer_.pop_back();
+            if (!rawBuffer_.empty() &&
+                (rawBuffer_[0] == '=' || rawBuffer_[0] == '!' || rawBuffer_[0] == '@' || rawBuffer_[0] == ':')) {
+                updateSmartMode(res);
+                res.handled = true;
+                return res;
+            }
+            if (rawBuffer_.empty()) {
+                if (ctx_) riti_context_finish_input_session(ctx_);
+                res.handled = true;
+                return res;
+            }
+        }
+
+        if (ctx_) {
+            Suggestion *sugg = riti_context_backspace_event(ctx_);
+            res.handled = true;
+            populateFromSuggestion(sugg, res);
+            if (sugg) riti_suggestion_free(sugg);
+        }
+        return res;
+    }
+
+    std::string commitCandidate(size_t index, const std::string &currentText) {
+        std::string committed = currentText;
+        if (!smartCands_.empty()) {
+            if (index < smartCands_.size()) {
+                committed = smartCands_[index].commitText;
+            }
+            reset();
+            lastCommittedWord_ = committed;
+            return committed;
+        }
+
+        if (ctx_ && riti_context_ongoing_input_session(ctx_)) {
+            riti_context_candidate_committed(ctx_, static_cast<uintptr_t>(index));
+        }
+        rawBuffer_.clear();
+        lastCommittedWord_ = committed;
+        return committed;
+    }
+
+    const std::string &lastCommittedWord() const { return lastCommittedWord_; }
+
+    std::vector<std::string> getNextWordPredictions() const {
+        return fcitx::LanguageEngine::getNextWordPredictions(lastCommittedWord_);
+    }
+
+private:
+    void updateSmartMode(CoreResult &res) {
+        smartCands_ = fcitx::SmartFeatures::processInput(rawBuffer_);
+        res.preedit = rawBuffer_;
+        for (const auto &c : smartCands_) {
+            res.candidates.push_back(c.display);
+        }
+        if (!smartCands_.empty()) {
+            res.preedit = smartCands_[0].commitText;
+        }
+    }
+
+    void populateFromSuggestion(const Suggestion *sugg, CoreResult &res) {
+        if (!sugg || riti_suggestion_is_empty(sugg)) {
+            return;
+        }
+        if (riti_suggestion_is_lonely(sugg)) {
+            char *txt = riti_suggestion_get_lonely_suggestion(sugg);
+            if (txt) {
+                res.preedit = txt;
+                res.candidates.push_back(txt);
+                std::free(txt);
+            }
+            return;
+        }
+
+        uintptr_t len = riti_suggestion_get_length(sugg);
+        char *const *arr = riti_suggestion_get_suggestions(sugg);
+        uintptr_t prevSel = riti_suggestion_previously_selected_index(sugg);
+        res.selectedIndex = (prevSel < len) ? static_cast<int>(prevSel) : 0;
+
+        for (uintptr_t i = 0; i < len; ++i) {
+            if (arr[i]) {
+                res.candidates.emplace_back(arr[i]);
+            }
+        }
+        if (!res.candidates.empty()) {
+            res.preedit = res.candidates[res.selectedIndex];
+        }
+    }
+
+    RitiContext *ctx_ = nullptr;
+    std::string dataDir_;
+    std::string layoutFile_;
+    std::string rawBuffer_;
+    std::string lastCommittedWord_;
+    std::vector<fcitx::SmartCandidate> smartCands_;
+};
+
+} // namespace MatraKi
+
+#endif // MATRAKI_CORE_ENGINE_H

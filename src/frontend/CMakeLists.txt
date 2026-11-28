@@ -29,8 +29,28 @@ set(SRC_MAIN main.cpp
         SingleInstance.cpp
         AvroPhonetic.cpp)
 
+if(WIN32)
+    list(APPEND SRC_MAIN ../engine/windows/WinInputEngine.cpp ../engine/windows/WinInputEngine.h)
+    include_directories(../engine/riti/include ../engine/common ../engine/fcitx)
+endif()
+
 add_executable(matraki-gui ${SRC_MAIN} ${SRC_GUI})
 target_link_libraries(matraki-gui libShared 3rdParty Qt5::Widgets Qt5::Network ${ZSTD_LIBRARIES})
+
+if(WIN32)
+    target_link_libraries(matraki-gui riti user32 ws2_32 userenv bcrypt ntdll advapi32)
+    set_target_properties(matraki-gui PROPERTIES
+        WIN32_EXECUTABLE TRUE
+        OUTPUT_NAME "MatraKi"
+    )
+elseif(APPLE)
+    set_target_properties(matraki-gui PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME "MatraKi"
+        MACOSX_BUNDLE_BUNDLE_NAME "MatraKi"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.matraki.keyboard"
+    )
+endif()
 
 install(TARGETS matraki-gui
         RUNTIME DESTINATION ${PROJECT_DATADIR})

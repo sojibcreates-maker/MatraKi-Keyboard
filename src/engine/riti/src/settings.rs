@@ -32,23 +32,41 @@ pub(crate) fn get_settings_database_dir() -> PathBuf {
     var(ENV_DATABASE_DIR).unwrap().into()
 }
 
+fn get_user_data_dir() -> PathBuf {
+    if cfg!(target_os = "windows") {
+        let base = var("APPDATA")
+            .or_else(|_| var("USERPROFILE"))
+            .unwrap_or_else(|_| ".".to_string());
+        PathBuf::from(base).join("matraki-keyboard")
+    } else if cfg!(target_os = "macos") {
+        let home = var("HOME").unwrap_or_else(|_| ".".to_string());
+        PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("matraki-keyboard")
+    } else {
+        let base = var("XDG_DATA_HOME").unwrap_or_else(|_| {
+            let home = var("HOME").unwrap_or_else(|_| ".".to_string());
+            format!("{}/.local/share", home)
+        });
+        PathBuf::from(base).join("matraki-keyboard")
+    }
+}
+
 /// Get file path of user defined Auto Correct file.
 pub(crate) fn get_settings_user_phonetic_autocorrect() -> String {
-    let base = var("XDG_DATA_HOME")
-        .unwrap_or_else(|_| format!("{}{}", var("HOME").unwrap(), "/.local/share"));
-
-    format!("{}{}", base, "/matraki-keyboard/autocorrect.json")
+    get_user_data_dir()
+        .join("autocorrect.json")
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Get file path of user defined phonetic candidate selection file.
 pub(crate) fn get_settings_user_phonetic_selection_data() -> String {
-    let base = var("XDG_DATA_HOME")
-        .unwrap_or_else(|_| format!("{}{}", var("HOME").unwrap(), "/.local/share"));
-
-    format!(
-        "{}{}",
-        base, "/matraki-keyboard/phonetic-candidate-selection.json"
-    )
+    get_user_data_dir()
+        .join("phonetic-candidate-selection.json")
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Check if the dictionary suggestion of

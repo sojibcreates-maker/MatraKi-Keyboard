@@ -17,6 +17,7 @@
 #include <QApplication>
 #include <QPalette>
 #include <QProcess>
+#include <QSettings>
 #include <QTimer>
 #include "ThemeManager.h"
 #include "Settings.h"
@@ -88,6 +89,25 @@ void ThemeManager::setModeString(const QString &modeStr) {
 }
 
 bool ThemeManager::detectSystemDark() const {
+#ifdef _WIN32
+  QSettings reg(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+                QSettings::NativeFormat);
+  return reg.value(QStringLiteral("AppsUseLightTheme"), 1).toInt() == 0;
+#elif defined(__APPLE__)
+  {
+    QProcess proc;
+    proc.start(QStringLiteral("defaults"),
+               {QStringLiteral("read"), QStringLiteral("-g"), QStringLiteral("AppleInterfaceStyle")});
+    if (proc.waitForFinished(250)) {
+      const QString out = QString::fromUtf8(proc.readAllStandardOutput()).trimmed().toLower();
+      return out.contains(QStringLiteral("dark"));
+    }
+  }
+  if (qApp) {
+    return qApp->palette().color(QPalette::Window).lightness() < 128;
+  }
+  return false;
+#else
   // Method 1: Freedesktop Desktop Portal via dbus-send (Standard for modern Wayland & X11 on Deepin, GNOME, KDE)
   {
     QProcess proc;
@@ -151,6 +171,7 @@ bool ThemeManager::detectSystemDark() const {
   }
 
   return true; // Default fallback to dark
+#endif
 }
 
 bool ThemeManager::isDark() const {

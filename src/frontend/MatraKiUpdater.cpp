@@ -80,8 +80,14 @@ static MatraKiReleaseAssets parseGithubAssets(const QJsonArray &array) {
    carries direct package URLs, which is all the downloader needs. */
 static MatraKiReleaseAssets parseFeedAssets(const QJsonObject &root) {
   MatraKiReleaseAssets assets;
-  const QJsonObject linuxFeed = root.value("updates").toObject()
-                                    .value("linux").toObject();
+  const QJsonObject updates = root.value("updates").toObject();
+#ifdef _WIN32
+  const QJsonObject platFeed = updates.value("windows").toObject();
+#elif defined(__APPLE__)
+  const QJsonObject platFeed = updates.value("macos").toObject();
+#else
+  const QJsonObject platFeed = updates.value("linux").toObject();
+#endif
 
   auto add = [&assets](const QString &url) {
     const QString trimmed = url.trimmed();
@@ -90,7 +96,10 @@ static MatraKiReleaseAssets parseFeedAssets(const QJsonObject &root) {
     if (!(trimmed.endsWith(".deb", Qt::CaseInsensitive) ||
           trimmed.endsWith(".rpm", Qt::CaseInsensitive) ||
           trimmed.endsWith(".AppImage", Qt::CaseInsensitive) ||
-          trimmed.endsWith(".tar.gz", Qt::CaseInsensitive))) {
+          trimmed.endsWith(".tar.gz", Qt::CaseInsensitive) ||
+          trimmed.endsWith(".exe", Qt::CaseInsensitive) ||
+          trimmed.endsWith(".zip", Qt::CaseInsensitive) ||
+          trimmed.endsWith(".dmg", Qt::CaseInsensitive))) {
       return;
     }
     MatraKiReleaseAsset asset;
@@ -100,9 +109,10 @@ static MatraKiReleaseAssets parseFeedAssets(const QJsonObject &root) {
     assets.append(asset);
   };
 
-  add(linuxFeed.value("download-url").toString());
-  add(linuxFeed.value("appimage-url").toString());
-  add(linuxFeed.value("rpm-url").toString());
+  add(platFeed.value("download-url").toString());
+  add(platFeed.value("appimage-url").toString());
+  add(platFeed.value("rpm-url").toString());
+  add(platFeed.value("zip-url").toString());
   return assets;
 }
 

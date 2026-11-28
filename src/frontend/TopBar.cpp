@@ -33,6 +33,10 @@
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include "FileSystem.h"
+#ifdef _WIN32
+#include "../engine/windows/WinInputEngine.h"
+#endif
 #include <QDialog>
 #include <QFrame>
 #include "TopBar.h"
@@ -107,6 +111,11 @@ TopBar::TopBar(QWidget *parent) :
 
   connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &TopBar::applyTheme);
   applyTheme();
+
+#ifdef _WIN32
+  WinInputEngine::instance().start(DatabasePath(), gSettings->getLayoutPath());
+  WinInputEngine::instance().setBanglaMode(true);
+#endif
 
   // Automatic background update check linked with GitHub Releases & GitHub Pages
   QTimer::singleShot(3500, this, [=]() {

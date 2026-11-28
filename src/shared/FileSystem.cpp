@@ -17,33 +17,73 @@
  */
 
 #include "FileSystem.h"
+#include <QCoreApplication>
+#include <QFileInfo>
+
+namespace {
+QString resolveDataDir() {
+    const QString envDir = environmentVariable("MATRAKI_DATA_DIR", QString());
+    if (!envDir.isEmpty() && QDir(envDir).exists()) {
+        return QDir(envDir).absolutePath();
+    }
+
+    if (QCoreApplication::instance()) {
+        const QString appDir = QCoreApplication::applicationDirPath();
+        const QStringList candidates = {
+            appDir + "/data",
+            appDir + "/../Resources/data",
+            appDir + "/../share/matraki-keyboard/data",
+            appDir + "/../../data"
+        };
+        for (const QString &cand : candidates) {
+            if (QFileInfo::exists(cand + "/dictionary.json") || QDir(cand).exists()) {
+                return QDir(cand).absolutePath();
+            }
+        }
+    }
+
+    return QStringLiteral("/usr/share/matraki-keyboard/data");
+}
+
+QString resolveLayoutsDir() {
+    const QString dataDir = resolveDataDir();
+    if (QFileInfo::exists(dataDir + "/avrophonetic.json")) {
+        return dataDir;
+    }
+    const QString siblingLayouts = QDir(dataDir + "/../layouts").absolutePath();
+    if (QDir(siblingLayouts).exists()) {
+        return siblingLayouts;
+    }
+    return QStringLiteral("/usr/share/matraki-keyboard/layouts");
+}
+} // namespace
 
 QString LayoutsFilePath() {
-    return "/usr/share/matraki-keyboard/layouts";
+    return resolveLayoutsDir();
 }
 
 QString AvroPhoneticLayoutPath() {
-    return "/usr/share/matraki-keyboard/layouts/avrophonetic.json";
+    return resolveLayoutsDir() + "/avrophonetic.json";
 }
 
 QString DatabasePath() {
-    return "/usr/share/matraki-keyboard/data";
+    return resolveDataDir();
 }
 
 QString DictionaryPath() {
-    return "/usr/share/matraki-keyboard/data/dictionary.json";
+    return resolveDataDir() + "/dictionary.json";
 }
 
 QString SuffixDictPath() {
-    return "/usr/share/matraki-keyboard/data/suffix.json";
+    return resolveDataDir() + "/suffix.json";
 }
 
 QString RegexDictPath() {
-    return "/usr/share/matraki-keyboard/data/regex.json";
+    return resolveDataDir() + "/regex.json";
 }
 
 QString AutoCorrectFilePath() {
-    return "/usr/share/matraki-keyboard/data/autocorrect.json";
+    return resolveDataDir() + "/autocorrect.json";
 }
 
 QString environmentVariable(const char *varName, const QString &defaultValue)
