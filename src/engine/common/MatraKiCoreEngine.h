@@ -120,7 +120,7 @@ public:
         rawBuffer_.push_back(ch);
         uint8_t mod = shiftPressed ? MODIFIER_SHIFT : 0;
         Suggestion *sugg = riti_get_suggestion_for_key(ctx_, vc, mod);
-        if (!riti_context_key_handled(ctx_)) {
+        if (!sugg || riti_suggestion_is_empty(sugg)) {
             if (sugg) riti_suggestion_free(sugg);
             rawBuffer_.pop_back();
             return res;

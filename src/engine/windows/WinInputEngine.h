@@ -15,8 +15,6 @@
 #include <QString>
 #include <QStringList>
 
-#ifdef _WIN32
-
 class WinInputEngine : public QObject {
     Q_OBJECT
 public:
@@ -44,5 +42,4 @@ private:
     Impl *d = nullptr;
 };
 
-#endif // _WIN32
 #endif // WIN_INPUT_ENGINE_H

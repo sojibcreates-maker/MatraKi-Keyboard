@@ -38,7 +38,7 @@ add_executable(matraki-gui ${SRC_MAIN} ${SRC_GUI})
 target_link_libraries(matraki-gui libShared 3rdParty Qt5::Widgets Qt5::Network ${ZSTD_LIBRARIES})
 
 if(WIN32)
-    target_link_libraries(matraki-gui riti user32 ws2_32 userenv bcrypt ntdll advapi32)
+    target_link_libraries(matraki-gui riti user32 ws2_32 userenv bcrypt ntdll advapi32 synchronization)
     set_target_properties(matraki-gui PROPERTIES
         WIN32_EXECUTABLE TRUE
         OUTPUT_NAME "MatraKi"
