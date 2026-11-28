@@ -53,4 +53,5 @@ elseif(APPLE)
 endif()
 
 install(TARGETS matraki-gui
-        RUNTIME DESTINATION ${PROJECT_DATADIR})
+        RUNTIME DESTINATION ${PROJECT_DATADIR}
+        BUNDLE DESTINATION .)

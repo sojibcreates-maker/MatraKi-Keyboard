@@ -23,14 +23,14 @@
 
 #include <cstdio>
 
-#define LOG_INFO(a...) std::fprintf(stdout, "[MatraKi-Info]: " a)
+#define LOG_INFO(...) std::fprintf(stdout, "[MatraKi-Info]: " __VA_ARGS__)
 
 #if DEBUG
-#define LOG_DEBUG(a...) std::fprintf(stdout, "[MatraKi-Debug]: " a)
+#define LOG_DEBUG(...) std::fprintf(stdout, "[MatraKi-Debug]: " __VA_ARGS__)
 #else
-#define LOG_DEBUG(a...)
+#define LOG_DEBUG(...) ((void)0)
 #endif
 
-#define LOG_ERROR(a...) std::fprintf(stderr, "[MatraKi-Error]: " a)
+#define LOG_ERROR(...) std::fprintf(stderr, "[MatraKi-Error]: " __VA_ARGS__)
 
 #endif /* end of include guard: LOG_H */
