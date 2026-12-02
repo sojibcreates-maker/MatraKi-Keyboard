@@ -17,7 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 
-class MatraKiIME : InputMethodService(), KeyListener {
+class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     companion object {
         @Volatile var bn: WordDict? = null
         @Volatile var en: WordDict? = null
@@ -54,7 +54,13 @@ class MatraKiIME : InputMethodService(), KeyListener {
     private var audio: AudioManager? = null
     private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
 
-    private val composing get() = roman.isNotEmpty() || word.isNotEmpty() || smart.isNotEmpty()
+    private val composing get() = roman.isNotEmpty() || word.isNotEmpty() || smart.isNotEmpty() || bijoyKar != null
+    // Bijoy: a pre-base kar (ি ে ৈ) typed before its consonant waits here until the consonant cluster is complete
+    private var bijoyKar: String? = null
+    private var bijoyAt = -1
+    private fun clearWord() { word.clear(); bijoyKar = null; bijoyAt = -1 }
+    private var hw: HandwritingPanel? = null
+    private var passwordField = false
     private var noSuggestField = false
     private val noLearn get() = restricted || noSuggestField || prefs.incognito
 
@@ -100,7 +106,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
     private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}"
 
     override fun onCreateInputView(): View {
-        theme = prefs.themeObj(this); viewSig = currentSig()
+        theme = prefs.themeObj(this); viewSig = currentSig(); hw = null
         Ui.bangla = if (prefs.banglaFont) Ui.bnFont(this, prefs.bnFontName) else null
         val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg); setPadding(0, 0, 0, Ui.dp(this@MatraKiIME, prefs.bottomPad.toFloat())) }
         val barH = Ui.dp(this, 46f)
@@ -196,7 +202,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
         when (id) {
             "emoji" -> showEmoji()
             "clip" -> openPanel(ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }))
-            "voice" -> switchToVoice()
+            "voice", "mic" -> startVoice()
             "mode" -> { commitComposing(false); cycleMode() }
             "select" -> { selecting = false; openPanel(EditPanel(this, theme, panelHeight(), { selecting }, { a -> editAction(a) }, { showKeyboard() })) }
             "onehand" -> { prefs.oneHand = if (prefs.oneHand == 0) 2 else 0; kb?.oneHand = prefs.oneHand }
@@ -350,29 +356,85 @@ class MatraKiIME : InputMethodService(), KeyListener {
         ic.beginBatchEdit(); ic.commitText(out, 1); if (start >= 0) ic.setSelection(start, start + out.length); ic.endBatchEdit()
     }
 
-    private fun switchToVoice() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        for (info in imm.enabledInputMethodList) {
-            for (i in 0 until info.subtypeCount) {
-                val st = info.getSubtypeAt(i)
-                if (st.mode == "voice") {
-                    if (Build.VERSION.SDK_INT >= 28) switchInputMethod(info.id, st)
-                    else { val token = window?.window?.attributes?.token ?: return; @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(token, info.id, st) }
-                    return
-                }
-            }
+    /** Voice typing through the phone's speech recognizer (no microphone permission in MatraKi itself). */
+    private fun startVoice() {
+        if (passwordField) { toast("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ"); return }
+        if (prefs.incognito) { toast("ইনকগনিটো চালু, তাই ভয়েস টাইপিং বন্ধ"); return }
+        commitComposing(false)
+        val bangla = if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH
+        val lang = if (bangla) "bn-BD" else "en-US"
+        val probe = VoiceInput.intent(lang)
+        if (packageManager.queryIntentActivities(probe, 0).isEmpty()) {
+            Toast.makeText(this, "ভয়েস টাইপিং পাওয়া যায়নি। Google অ্যাপ বা স্পিচ সার্ভিস চালু করুন।", Toast.LENGTH_LONG).show(); return
         }
-        Toast.makeText(this, "ভয়েস টাইপিং পাওয়া যায়নি। Google Voice Typing চালু করুন।", Toast.LENGTH_LONG).show()
+        VoiceInput.targetPkg = currentInputEditorInfo?.packageName
+        try {
+            startActivity(Intent(this, VoiceActivity::class.java).putExtra("lang", lang)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+        } catch (_: Exception) { toast("ভয়েস টাইপিং চালু করা গেল না") }
     }
+
+    /** Commits a finished voice result into the field that has focus again. */
+    private fun commitVoice(info: EditorInfo?) {
+        if (passwordField) return
+        val t = VoiceInput.take(info?.packageName) ?: return
+        val ic = currentInputConnection ?: return
+        val b = ic.getTextBeforeCursor(1, 0)
+        val lead = if (!b.isNullOrEmpty() && !b[0].isWhitespace()) " " else ""
+        ic.commitText(lead + t + " ", 1)
+        afterNonWord()
+    }
+
+    // ---------------------------------------------------------------- handwriting (HwHost)
+    private fun hwHeight(): Int {
+        val h = kbBox?.height ?: 0
+        if (h > 0) return h
+        val keyH = Ui.dp(this, 54f) * prefs.heightPct / 100f
+        return (keyH * (if (prefs.numberRow) 5 else 4) + if (prefs.emojiRow) Ui.dp(this, 40f) else 0).toInt()
+    }
+    override fun hwStrokeStart() { if (composing) commitComposing(false) }
+    override fun hwResult(cands: List<String>) {
+        val ic = currentInputConnection ?: return
+        clearWord(); word.append(cands[0])
+        lastEdit = System.currentTimeMillis(); ic.setComposingText(cands[0], 1)
+        candWords = cands; defaultIdx = 0; predictions = false
+        bar?.showCandidates(cands, 0)
+    }
+    override fun hwBlocked(): String? = when {
+        passwordField -> "পাসওয়ার্ডের ঘরে হাতে লেখা বন্ধ"
+        prefs.incognito -> "ইনকগনিটো চালু: হাতে লেখা অনলাইনে চেনা হয়, তাই বন্ধ"
+        else -> null
+    }
+    override fun hwSpace() { hw?.pad?.clear(); doSpace() }
+    override fun hwDelete() { doDelete() }
+    override fun hwEnter() { hw?.pad?.clear(); onSpecial(Key("⏎", KType.ENTER)) }
+    override fun hwCycleMode() { commitComposing(false); cycleMode() }
+    override fun hwPicker() { showLayoutPicker() }
+    override fun hwSymbols() { commitComposing(false); layer = 1; applyLayout() }
+    override fun hwLangChanged(lang: String) { commitComposing(false); toast(if (lang == "en") "English handwriting" else "বাংলা হাতের লেখা") }
+    override fun hwFeedback() { feedback(null) }
 
     private fun applyLayout() {
         val v = kb ?: return
+        val c = content
+        if (mode == Mode.HANDWRITING && layer == 0 && c != null) {
+            val p = hw ?: HandwritingPanel(this, this, prefs, Ui.bangla ?: Ui.bnFont(this, "tiro")).also { hw = it }
+            if (c.childCount == 0 || c.getChildAt(0) !== p) {
+                c.removeAllViews(); (p.parent as? android.view.ViewGroup)?.removeView(p)
+                c.addView(p, FrameLayout.LayoutParams(-1, hwHeight()))
+            }
+            p.refreshLang()
+            return
+        }
+        if (c != null && hw != null && c.childCount > 0 && c.getChildAt(0) === hw) { hw?.pad?.clear(); c.removeAllViews(); c.addView(kbBox) }
         val rows = when (layer) {
             1 -> Layouts.symbols(mode)
             2 -> Layouts.symbols2(mode)
             3 -> Layouts.numpad(phoneField)
             else -> {
-                val base = when (mode) { Mode.ENGLISH -> Layouts.english(); Mode.PHONETIC -> Layouts.phonetic(); Mode.PROBHAT -> Layouts.probhat(); Mode.UNIJOY -> Layouts.unijoy(); Mode.BORNO -> Layouts.borno() }
+                val base = when (mode) { Mode.ENGLISH -> Layouts.english(); Mode.PHONETIC -> Layouts.phonetic(); Mode.PROBHAT -> Layouts.probhat(); Mode.UNIJOY -> Layouts.unijoy(); Mode.BORNO -> Layouts.borno()
+                    Mode.JATIYA -> Layouts.jatiya(); Mode.BIJOY -> Layouts.bijoy(); Mode.INSCRIPT -> Layouts.inscript(); Mode.AVRO_EASY -> Layouts.avroEasy()
+                    Mode.HANDWRITING -> Layouts.english() }
                 if (prefs.numberRow) listOf(Layouts.numberRow(mode != Mode.ENGLISH && prefs.banglaDigits)) + base else base
             }
         }
@@ -387,7 +449,12 @@ class MatraKiIME : InputMethodService(), KeyListener {
     // ---------------------------------------------------------------- lifecycle
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        roman.clear(); word.clear(); smart.clear(); undo = null; lastWord = ""; fromGlide = false
+        roman.clear(); clearWord(); smart.clear(); undo = null; lastWord = ""; fromGlide = false
+        // a voice result may come back while the keyboard view stays hidden: commit it into the refocused field
+        val v = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
+        val pw = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+            (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        if (!pw && attribute != null && attribute.inputType != 0) { passwordField = false; commitVoice(attribute) }
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -396,7 +463,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
         kb?.let { configureKb(it) }
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        restricted = false; layer = 0; phoneField = false
+        restricted = false; layer = 0; phoneField = false; passwordField = false
         noSuggestField = cls == InputType.TYPE_CLASS_TEXT && (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
         emojiQuery = null; selecting = false; otp = null; pickList = null
         bar?.incognito = prefs.incognito; bar?.fancyOn = prefs.fancy != 0
@@ -409,6 +476,8 @@ class MatraKiIME : InputMethodService(), KeyListener {
                 if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
                     variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_URI ||
                     variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) { restricted = true; forceEnglish = true }
+                passwordField = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
             }
         }
         mode = if (forceEnglish) Mode.ENGLISH else runCatching { Mode.valueOf(if (prefs.startMode != "LAST" && !restarting) prefs.startMode else prefs.mode) }.getOrDefault(Mode.PHONETIC)
@@ -419,6 +488,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
         bar?.showTools()
         if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload() }
         if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
+        commitVoice(info)
     }
     private var phoneField = false
 
@@ -444,18 +514,18 @@ class MatraKiIME : InputMethodService(), KeyListener {
     override fun onFinishInputView(finishingInput: Boolean) {
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
-        roman.clear(); word.clear(); smart.clear(); emojiQuery = null; selecting = false
+        roman.clear(); clearWord(); smart.clear(); emojiQuery = null; selecting = false
         super.onFinishInputView(finishingInput); saveLearning()
     }
     override fun onFinishInput() {
         if (composing) currentInputConnection?.finishComposingText()
-        super.onFinishInput(); roman.clear(); word.clear(); smart.clear(); emojiQuery = null
+        super.onFinishInput(); roman.clear(); clearWord(); smart.clear(); emojiQuery = null
     }
 
     override fun onUpdateSelection(oss: Int, ose: Int, nss: Int, nse: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(oss, ose, nss, nse, cs, ce)
         if (composing && System.currentTimeMillis() - lastEdit > 300 && (cs == -1 || nss != ce || nse != ce)) {
-            roman.clear(); word.clear(); smart.clear(); currentInputConnection?.finishComposingText()
+            roman.clear(); clearWord(); smart.clear(); currentInputConnection?.finishComposingText()
             bar?.showTools()
         }
     }
@@ -526,6 +596,10 @@ class MatraKiIME : InputMethodService(), KeyListener {
             Mode.ENGLISH -> if ((isAsciiLetter(text) || (text == "'" && word.isNotEmpty())) && !restricted) { word.append(text); updateEnglish() } else plainText(text)
             Mode.PROBHAT, Mode.BORNO -> if (isBangla(text)) { word.append(text); updateProbhat() } else plainText(text)
             Mode.UNIJOY -> if (isBangla(text)) { unijoyAppend(text); updateProbhat() } else plainText(text)
+            Mode.JATIYA, Mode.AVRO_EASY -> if (isBangla(text)) { autoVowelAppend(text); updateProbhat() } else plainText(text)
+            Mode.INSCRIPT -> if (isBangla(text)) { inscriptAppend(text); updateProbhat() } else plainText(text)
+            Mode.BIJOY -> if (isBangla(text)) { bijoyAppend(text); updateProbhat() } else plainText(text)
+            Mode.HANDWRITING -> plainText(text)
         }
         if (shift == 1) { shift = 0; kb?.shift = 0 }
     }
@@ -542,6 +616,64 @@ class MatraKiIME : InputMethodService(), KeyListener {
             else -> word.append(t)
         }
     }
+    private val kar2vowel = mapOf("া" to "আ", "ি" to "ই", "ী" to "ঈ", "ু" to "উ", "ূ" to "ঊ", "ৃ" to "ঋ", "ে" to "এ", "ৈ" to "ঐ", "ো" to "ও", "ৌ" to "ঔ")
+
+    /** জাতীয় / অভ্র ইজি: a kar at the start of a word becomes its vowel (Avro's automatic vowel forming). */
+    private fun autoVowelAppend(t: String) {
+        val v = kar2vowel[t]
+        if (v != null && word.isEmpty() && !composingAfterLetter()) word.append(v) else word.append(t)
+    }
+
+    /** InScript: ় after ড ঢ য gives the single letters ড় ঢ় য়. */
+    private fun inscriptAppend(t: String) {
+        val nukta = mapOf('ড' to "ড়", 'ঢ' to "ঢ়", 'য' to "য়")
+        val n = if (t == "়" && word.isNotEmpty()) nukta[word.last()] else null
+        if (n != null) { word.setLength(word.length - 1); word.append(n) } else word.append(t)
+    }
+
+    private fun isConsonant(ch: Char) = ch in 'ক'..'হ' || ch in 'ড়'..'য়' || ch == 'ৎ'
+    private fun isMark(ch: Char) = ch in 'া'..'ৌ' || ch == 'ৗ' || ch in 'ঁ'..'ঃ'
+
+    /** Start index of the last consonant cluster (ক, ক্ষ, স্ত্র) in word, skipping trailing kars; -1 if none. */
+    private fun clusterStart(): Int {
+        var i = word.length
+        while (i > 0 && isMark(word[i - 1])) i--
+        if (i == 0 || !isConsonant(word[i - 1])) return -1
+        i--
+        while (i >= 2 && word[i - 1] == '্' && isConsonant(word[i - 2])) i -= 2
+        return i
+    }
+
+    /**
+     * Bijoy classic order: ি ে ৈ are typed before the consonant and wait until its cluster is complete
+     * (ে ক → কে, ে ক ্ ষ → ক্ষে, ে ক া → কো); র্ is typed after the consonant (ম র্ → র্ম); হসন্ত + কার → স্বরবর্ণ.
+     */
+    private fun bijoyAppend(t: String) {
+        val vowel = mapOf("া" to "আ", "ি" to "ই", "ী" to "ঈ", "ু" to "উ", "ূ" to "ঊ", "ৃ" to "ঋ", "ে" to "এ", "ৈ" to "ঐ", "ৗ" to "ঔ")
+        val v = vowel[t]
+        if (v != null && bijoyKar == null && word.endsWith("্")) { word.setLength(word.length - 1); word.append(v); return }
+        val kar = bijoyKar
+        if (kar != null) {
+            if (bijoyAt < 0) {
+                if (t.isNotEmpty() && isConsonant(t[0])) { bijoyAt = word.length; word.append(t); return }
+                word.append(kar); bijoyKar = null
+            } else {
+                if (t == "্" || t.startsWith("্") || (word.endsWith("্") && t.isNotEmpty() && isConsonant(t[0]))) { word.append(t); return }
+                if (t == "র্") { word.insert(bijoyAt, "র্"); return }
+                word.append(kar); bijoyKar = null; bijoyAt = -1
+            }
+        }
+        when {
+            t == "ি" || t == "ে" || t == "ৈ" -> { bijoyKar = t; bijoyAt = -1 }
+            t == "র্" -> { val st = clusterStart(); if (st >= 0) word.insert(st, "র্") else word.append(t) }
+            t == "া" && word.endsWith("ে") -> { word.setLength(word.length - 1); word.append("ো") }
+            t == "ৗ" && word.endsWith("ে") -> { word.setLength(word.length - 1); word.append("ৌ") }
+            else -> word.append(t)
+        }
+    }
+    /** Puts a waiting Bijoy kar into the word (after its consonant, or as typed when none came). */
+    private fun flushBijoy() { bijoyKar?.let { word.append(it) }; bijoyKar = null; bijoyAt = -1 }
+
     private fun composingAfterLetter(): Boolean {
         val b = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString() ?: return false
         return b.isNotEmpty() && b[0] in '\u0980'..'\u09FF'
@@ -644,9 +776,18 @@ class MatraKiIME : InputMethodService(), KeyListener {
         when {
             smart.isNotEmpty() -> { smart.setLength(smart.length - 1); if (smart.isEmpty()) clearComposing() else updateSmart() }
             roman.isNotEmpty() -> { roman.setLength(roman.length - 1); if (roman.isEmpty()) clearComposing() else updatePhonetic() }
-            word.isNotEmpty() -> {
-                val cp = word.codePointBefore(word.length); word.setLength(word.length - Character.charCount(cp))
-                if (word.isEmpty()) clearComposing() else if (mode == Mode.ENGLISH) updateEnglish() else updateProbhat()
+            word.isNotEmpty() || bijoyKar != null -> {
+                if (bijoyKar != null && (bijoyAt < 0 || word.length <= bijoyAt)) { bijoyKar = null; bijoyAt = -1 }
+                else {
+                    val cp = word.codePointBefore(word.length); word.setLength(word.length - Character.charCount(cp))
+                    if (bijoyAt >= 0 && word.length <= bijoyAt) bijoyAt = -1
+                }
+                when {
+                    word.isEmpty() && bijoyKar == null -> clearComposing()
+                    mode == Mode.ENGLISH -> updateEnglish()
+                    mode == Mode.HANDWRITING -> { lastEdit = System.currentTimeMillis(); ic.setComposingText(word.toString(), 1) }
+                    else -> updateProbhat()
+                }
             }
             undo != null -> {
                 val (orig, committed) = undo!!; undo = null
@@ -680,7 +821,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
     }
 
     private fun clearComposing() {
-        roman.clear(); word.clear(); smart.clear(); fromGlide = false
+        roman.clear(); clearWord(); smart.clear(); fromGlide = false
         currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText()
         bar?.showTools()
     }
@@ -815,7 +956,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
     }
 
     private fun updateProbhat() {
-        val t = word.toString()
+        val t = word.toString() + (bijoyKar ?: "")
         val list = ArrayList<String>()
         val fix = if (prefs.spellFix) SmartTools.spelling[t] else null
         if (fix != null) list.add(fix)
@@ -834,6 +975,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
     private fun commitComposing(useDefault: Boolean, suffix: String = "") {
         val ic = currentInputConnection ?: return
         if (!composing) { if (suffix.isNotEmpty()) ic.commitText(suffix, 1); return }
+        if (bijoyKar != null) flushBijoy()
         if (smart.isNotEmpty()) {
             val chosen = if (useDefault) candWords.getOrNull(defaultIdx) ?: smart.toString() else smart.toString()
             smart.clear(); finishWord(chosen, suffix, null, learn = false); return
@@ -871,6 +1013,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
             val base = candWords.getOrNull(defaultIdx) ?: ""
             finishWord(base, " ", null); currentInputConnection?.commitText("$w ", 1); return
         }
+        if (mode == Mode.HANDWRITING && word.isNotEmpty()) { finishWord(w, "", null); hw?.pad?.clear(); return }
         if (roman.isNotEmpty() && !prefs.incognito && i != defaultIdx) mem?.put(roman.toString(), w)
         finishWord(w, " ", null)
     }
@@ -889,7 +1032,7 @@ class MatraKiIME : InputMethodService(), KeyListener {
         if (w.isNotBlank() && !noLearn) prefs.countWord(w.any { it in '\u0980'..'\u09FF' })
         if (suffix.isNotEmpty()) ic.commitText(suffix, 1)
         undo = if (originalForUndo != null) originalForUndo to (w + suffix) else null
-        roman.clear(); word.clear(); smart.clear()
+        roman.clear(); clearWord(); smart.clear()
         if (learn) learn(w)
         lastWord = if (learn) w else ""
         updateAutoCap()

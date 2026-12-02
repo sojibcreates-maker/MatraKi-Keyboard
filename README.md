@@ -1,7 +1,7 @@
 <!--
   MatraKi (মাত্রা-কী) — Free AI Bangla Keyboard for Windows, macOS, Linux & Android.
   Free, open-source Bangla / Bengali typing software: Avro-style phonetic, Probhat, National (Jatiya),
-  Munir Optima, Borno and Avro Easy layouts on desktop; Phonetic, Probhat, Unijoy, Borno and English on Android.
+  Munir Optima, Borno and Avro Easy layouts on desktop; Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English on Android.
   Website: https://sojibcreates-maker.github.io/MatraKi-Keyboard/
 -->
 
@@ -14,7 +14,7 @@
 ### মাত্রা-কী — বাংলা কিবোর্ড · Type Smarter. Write Better.
 
 [![Desktop Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Desktop&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
-[![Android APK](https://img.shields.io/badge/Android-v3.6.1%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6.1)
+[![Android APK](https://img.shields.io/badge/Android-v3.7%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.7)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-8b5cf6?style=for-the-badge)](#-download-matraki)
 [![Auto-correct entries](https://img.shields.io/badge/Auto--correct-38%2C592%20entries-10b981?style=for-the-badge)](data/autocorrect.json)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](LICENSE)
@@ -34,13 +34,13 @@
 
 ## 🌟 What is MatraKi?
 
-**MatraKi** (মাত্রা-কী) is a free, open-source **Bangla keyboard** and **Bangla typing software** for **Windows 10/11, macOS 11+, Linux and Android**. It is a modern **Avro phonetic alternative**: type `ami banglay gan gai` and get আমি বাংলায় গান গাই. If you learned on fixed layouts, MatraKi also includes **Probhat**, **National (Jatiya)**, **Munir Optima**, **Borno** and **Avro Easy** on desktop, and **Probhat**, **Unijoy** (Bijoy-style key positions with Unicode output) and **Borno** on Android, so this **Bengali keyboard** fits however you already type.
+**MatraKi** (মাত্রা-কী) is a free, open-source **Bangla keyboard** and **Bangla typing software** for **Windows 10/11, macOS 11+, Linux and Android**. It is a modern **Avro phonetic alternative**: type `ami banglay gan gai` and get আমি বাংলায় গান গাই. If you learned on fixed layouts, MatraKi also includes **Probhat**, **National (Jatiya)**, **Munir Optima**, **Borno** and **Avro Easy** on desktop, and **Probhat**, **Unijoy** (Bijoy key positions, Unicode order), **Bijoy** (classic order: kar typed before the consonant), **National (Jatiya)**, **InScript**, **Avro Easy**, **Borno** and a **handwriting** pad on Android, plus **voice typing**, so this **Bengali keyboard** fits however you already type.
 
 Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the Harper grammar checker add what older Bangla keyboards lack: **38,592 auto-correct entries**, smart suffix inflection, verb conjugation, context-aware next-word prediction, Bangla Academy spelling fixes, and in-keyboard tools such as a live calculator, unit converter and text snippets. On Linux it runs natively through **Fcitx5 and IBus** on both **Wayland and X11**.
 
 ### বাংলায় পরিচিতি
 
-**মাত্রা-কী** একটি সম্পূর্ণ বিনামূল্যের, ওপেন-সোর্স **বাংলা কিবোর্ড** — উইন্ডোজ, ম্যাকওএস, লিনাক্স ও অ্যান্ড্রয়েডের জন্য। এটি **অভ্র বিকল্প** হিসেবে ফনেটিক **বাংলা টাইপিং** সমর্থন করে (`ami banglay gan gai` → আমি বাংলায় গান গাই), পাশাপাশি প্রভাত, জাতীয়, মুনির অপটিমা, বর্ণমালা ও অভ্র ইজি লেআউট আছে; অ্যান্ড্রয়েডে ইউনিজয় (বিজয়ের মতো কী-বিন্যাস) লেআউটও আছে।
+**মাত্রা-কী** একটি সম্পূর্ণ বিনামূল্যের, ওপেন-সোর্স **বাংলা কিবোর্ড** — উইন্ডোজ, ম্যাকওএস, লিনাক্স ও অ্যান্ড্রয়েডের জন্য। এটি **অভ্র বিকল্প** হিসেবে ফনেটিক **বাংলা টাইপিং** সমর্থন করে (`ami banglay gan gai` → আমি বাংলায় গান গাই), পাশাপাশি প্রভাত, জাতীয়, মুনির অপটিমা, বর্ণমালা ও অভ্র ইজি লেআউট আছে; অ্যান্ড্রয়েডে ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি, হাতে লেখা আর ভয়েস টাইপিংও আছে।
 
 - ৩৮,৫৯২টি অটো-কারেক্ট এন্ট্রি, পরের শব্দের পূর্বাভাস ও বাংলা একাডেমির প্রমিত বানান সংশোধন
 - কিবোর্ডের ভেতরেই ক্যালকুলেটর (`=500*15%` → ৭৫), একক রূপান্তর (`=1bigha`), স্নিপেট (`!salam`) ও বাংলা তারিখ (`@today`, `1la` → ১লা)
@@ -51,11 +51,11 @@ Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the 
 
 ## 📥 Download MatraKi
 
-Desktop **v1.2.0** · Android **v3.6.1** · all builds are free.
+Desktop **v1.2.0** · Android **v3.7** · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
-| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.6.1.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6.1) |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.7.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.7) |
 | **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
 | **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
 | **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
@@ -90,13 +90,14 @@ Desktop **v1.2.0** · Android **v3.6.1** · all builds are free.
 
 ## 📱 MatraKi for Android — Bangla Keyboard APK
 
-**MatraKi for Android v3.6.1** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
+**MatraKi for Android v3.7** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
 
-**[⬇ Download MatraKi-Keyboard-v3.6.1.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6.1) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+**[⬇ Download MatraKi-Keyboard-v3.7.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.7) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
 
-**Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Borno · English (QWERTY). Long-press the space bar to switch.
+**Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Bijoy (classic) · National (Jatiya) · InScript · Avro Easy · Borno · Handwriting (হাতে লেখা) · English (QWERTY). Turn them on in Settings › Layouts; long-press the space bar to switch.
 
 **Features:**
+- **New in v3.7:** National (Jatiya), Bijoy, InScript and Avro Easy layouts; a handwriting pad (write Bangla or English with your finger, recognized online); voice typing from the toolbar mic with Wispr-Flow-style cleanup (drops um/uh, adds । or .)
 - Glide typing, next-word prediction and spelling fixes; learns the words you type
 - Emoji with search and Bangladesh phrase packs, plus kaomoji
 - Clipboard history with pins
@@ -150,7 +151,7 @@ Desktop **v1.2.0** · Android **v3.6.1** · all builds are free.
 
 ### 3. ⌨️ Layouts
 - **Desktop:** Avro Phonetic (AI enhanced), Probhat, National (Jatiya), Munir Optima, Borno, Avro Easy.
-- **Android:** Phonetic (Avro-style), Probhat, Unijoy, Borno, English.
+- **Android:** Phonetic (Avro-style), Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, Handwriting, English; plus voice typing.
 
 ---
 
@@ -258,12 +259,12 @@ Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input meth
 
 <details>
 <summary><b>Is there an Android version?</b></summary>
-Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk">MatraKi for Android v3.6.1</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Borno and English layouts with glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk">MatraKi for Android v3.7</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
 </details>
 
 <details>
 <summary><b>Can I type with the Bijoy layout?</b></summary>
-On Android, the Unijoy layout uses Bijoy-style key positions and types Unicode Bangla. On desktop, the fixed layouts are Probhat, National (Jatiya), Munir Optima, Borno and Avro Easy.
+Yes. On Android (v3.7+) there is a Bijoy layout with the classic typing order (ি ে ৈ before the consonant, র্ after it, g + kar for vowels), and a Unijoy layout with the same keys in Unicode order. On desktop, the fixed layouts are Probhat, National (Jatiya), Munir Optima, Borno and Avro Easy.
 </details>
 
 <details>
@@ -285,7 +286,7 @@ Yes. Open the MatraKi Settings dialog and click <b>Dictionary</b> (Auto-Correct)
 <summary><b>Which keyboard layouts are supported?</b></summary>
 <ul>
   <li><b>Desktop:</b> Avro Phonetic (AI enhanced), Probhat, National (Jatiya), Munir Optima, Borno, Avro Easy</li>
-  <li><b>Android:</b> Phonetic (Avro-style), Probhat, Unijoy, Borno, English</li>
+  <li><b>Android:</b> Phonetic (Avro-style), Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, Handwriting, English</li>
 </ul>
 </details>
 

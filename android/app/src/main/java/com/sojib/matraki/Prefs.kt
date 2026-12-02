@@ -164,6 +164,8 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putString("snippets", v.joinToString("\u0001") { "${it.first}\t${it.second}" }).apply()
 
     // v3.1
+    var voiceClean: Boolean get() = sp.getBoolean("voice_clean", true); set(v) = sp.edit().putBoolean("voice_clean", v).apply()
+    var hwLang: String get() = sp.getString("hw_lang", "bn") ?: "bn"; set(v) = sp.edit().putString("hw_lang", v).apply()
     var translateOn: Boolean get() = sp.getBoolean("translate_on", true); set(v) = sp.edit().putBoolean("translate_on", v).apply()
     var swipeUp: Boolean get() = sp.getBoolean("swipe_up", true); set(v) = sp.edit().putBoolean("swipe_up", v).apply()
     /** Clipboard items older than this many hours are removed (pins stay). 0 = keep. */

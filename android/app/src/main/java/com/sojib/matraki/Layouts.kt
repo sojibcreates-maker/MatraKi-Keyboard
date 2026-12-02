@@ -17,7 +17,11 @@ class Key(
 
 enum class Mode(val short: String, val title: String) {
     ENGLISH("EN", "English"), PHONETIC("ফনেটিক", "ফনেটিক"), PROBHAT("প্রভাত", "প্রভাত"),
-    UNIJOY("ইউনিজয়", "ইউনিজয়"), BORNO("বর্ণমালা", "বর্ণমালা")
+    UNIJOY("ইউনিজয়", "ইউনিজয়"), BORNO("বর্ণমালা", "বর্ণমালা"),
+    JATIYA("জাতীয়", "জাতীয়"), BIJOY("বিজয়", "বিজয়"), INSCRIPT("ইনস্ক্রিপ্ট", "ইনস্ক্রিপ্ট"), AVRO_EASY("অভ্র", "অভ্র ইজি"),
+    HANDWRITING("হাতে", "হাতে লেখা");
+    /** Fixed Bangla layouts whose keys type Bangla letters directly (word buffer + dictionary completions). */
+    val fixedBangla get() = this == PROBHAT || this == UNIJOY || this == BORNO || this == JATIYA || this == BIJOY || this == INSCRIPT || this == AVRO_EASY
 }
 
 object Layouts {
@@ -101,6 +105,55 @@ object Layouts {
         listOf(Key("⇧", KType.SHIFT, weight = 1.45f)) + "স হ ড় ঢ় য় ৎ ং ঃ".split(' ').zip("া ি ী ু ূ ে ো ঁ".split(' ')).map { (a, b) -> pc(a, b) } +
             Key("⌫", KType.DELETE, weight = 1.45f),
         bottom(Mode.BORNO, "।", ". । ? ! ৳ - ঃ ঁ ৎ")
+    )
+
+    /**
+     * জাতীয় (National / Jatiya), the Bangladesh Computer Council standard (BDS 1520).
+     * Key map: OpenBangla Keyboard data/National_Jatiya.json (imported from Avro Keyboard). AltGr letters are on long-press.
+     */
+    fun jatiya(): List<List<Key>> = listOf(
+        listOf(pc("ঙ", "ং", "ং ৢ"), pc("য", "য়"), pc("ড", "ঢ", "ঢ ৄ"), pc("প", "ফ"), pc("ট", "ঠ"), pc("চ", "ছ"), pc("জ", "ঝ"), pc("হ", "ঞ", "ঞ ঽ"), pc("গ", "ঘ"), pc("ড়", "ঢ়")),
+        listOf(pc("ৃ", "ৗ", "ৗ ঋ ৠ"), pc("ু", "ূ", "ূ উ ঊ"), pc("ি", "ী", "ী ই ঈ"), pc("ব", "ভ", "ভ ৰ ৱ"), pc("্", "।", "। ॥"), pc("া", "অ", "অ আ"),
+            pc("ক", "খ", "খ ক্ষ"), pc("ত", "থ", "থ ৎ"), pc("দ", "ধ", "ধ ঌ")),
+        listOf(Key("⇧", KType.SHIFT, weight = 1.45f), pc("ঁ", "ঃ", "ঃ ৺"), pc("ো", "ৌ", "ৌ ও ঔ"), pc("ে", "ৈ", "ৈ এ ঐ"), pc("র", "ল"), pc("ন", "ণ"),
+            pc("স", "ষ"), pc("ম", "শ"), Key("⌫", KType.DELETE, weight = 1.45f)),
+        bottom(Mode.JATIYA, "।", ". । ? ! ৳ - ঃ ঁ ৎ")
+    )
+
+    /**
+     * বিজয় (Bijoy classic). Same key positions as Unijoy, but typed in Bijoy's visual order:
+     * ি ে ৈ are typed before the consonant, র্ (⇧ ৃ) after it, and হসন্ত + কার gives the vowel (g f → আ).
+     */
+    fun bijoy(): List<List<Key>> = listOf(
+        listOf(pc("ঙ", "ং", "ং ঁ"), pc("য", "য়"), pc("ড", "ঢ"), pc("প", "ফ"), pc("ট", "ঠ"), pc("চ", "ছ"), pc("জ", "ঝ"), pc("হ", "ঞ", "ঞ ঃ"), pc("গ", "ঘ"), pc("ড়", "ঢ়")),
+        listOf(pc("ৃ", "র্", "র্ ঋ"), pc("ু", "ূ", "ূ উ ঊ"), pc("ি", "ী", "ী ই ঈ"), pc("া", "অ", "অ আ"), pc("্", "।"), pc("ব", "ভ"), pc("ক", "খ", "খ ক্ষ"), pc("ত", "থ", "থ ৎ"), pc("দ", "ধ")),
+        listOf(Key("⇧", KType.SHIFT, weight = 1.45f), pc("্র", "্য"), pc("ও", "ৗ", "ৗ ঔ ো ৌ"), pc("ে", "ৈ", "ৈ এ ঐ"), pc("র", "ল"), pc("ন", "ণ"),
+            pc("স", "ষ"), pc("ম", "শ"), Key("⌫", KType.DELETE, weight = 1.45f)),
+        bottom(Mode.BIJOY, "।", ". । ? ! ৳ - ঃ ঁ ৎ")
+    )
+
+    /**
+     * ইনস্ক্রিপ্ট (InScript Bengali, the Indian government standard). Key map: xkeyboard-config symbols/in, ben_inscript.
+     * The bottom row's , and . keys carry their shifted letters (ষ, ৃ/ঋ) so the phone row stays narrow.
+     */
+    fun inscript(): List<List<Key>> = listOf(
+        listOf(pc("ৌ", "ঔ"), pc("ৈ", "ঐ"), pc("া", "আ"), pc("ী", "ঈ"), pc("ূ", "ঊ"), pc("ব", "ভ"), pc("হ", "ঙ"), pc("গ", "ঘ"), pc("দ", "ধ"),
+            pc("জ", "ঝ"), pc("ড", "ঢ"), pc("়", "ঞ")),
+        listOf(pc("ো", "ও"), pc("ে", "এ"), pc("্", "অ"), pc("ি", "ই"), pc("ু", "উ"), pc("প", "ফ"), pc("র", "ড়", "ড় ঢ়"), pc("ক", "খ", "খ ক্ষ"),
+            pc("ত", "থ"), pc("চ", "ছ"), pc("ট", "ঠ")),
+        listOf(Key("⇧", KType.SHIFT, weight = 1.45f), pc("ৎ", "ৎ", "ঃ"), pc("ং", "ঁ"), pc("ম", "ণ"), pc("ন", "ন"), pc("ল", "ল"), pc("স", "শ"),
+            pc("ষ", "ষ"), pc("য়", "য"), pc("ৃ", "ঋ"), Key("⌫", KType.DELETE, weight = 1.45f)),
+        bottom(Mode.INSCRIPT, "।", ". । ? ! ৳ - ঃ ঁ ৎ")
+    )
+
+    /** অভ্র ইজি (Avro Easy fixed layout). Key map: OpenBangla Keyboard data/Avro_Easy.json (imported from Avro Keyboard). */
+    fun avroEasy(): List<List<Key>> = listOf(
+        listOf(pc("ড়", "ঢ়"), pc("ং", "ঙ", "ঙ ঁ ঃ"), pc("য", "য়"), pc("র", "ল"), pc("ট", "ঠ"), pc("ড", "ঢ"), pc("ত", "থ", "থ ৎ"), pc("দ", "ধ"), pc("চ", "ছ"), pc("প", "ফ")),
+        listOf(pc("ো", "ৌ", "ৌ ও ঔ"), pc("ে", "ৈ", "ৈ এ ঐ"), pc("ু", "ূ", "ূ উ ঊ"), pc("ি", "ী", "ী ই ঈ"), pc("া", "অ", "অ আ"), pc("্", "।"),
+            pc("জ", "ঝ"), pc("ক", "খ", "খ ক্ষ"), pc("গ", "ঘ")),
+        listOf(Key("⇧", KType.SHIFT, weight = 1.45f), pc("ৃ", "র্", "র্ ঋ"), pc("্র", "্য"), pc("শ", "হ"), pc("স", "ষ"), pc("ব", "ভ", "ভ ৱ ৰ"),
+            pc("ন", "ণ"), pc("ম", "ঞ"), Key("⌫", KType.DELETE, weight = 1.45f)),
+        bottom(Mode.AVRO_EASY, "।", ". । ? ! ৳ - ঃ ঁ ৎ")
     )
 
     private fun pw(l: String, s: String, pop: String = "", spop: String? = null): Key {

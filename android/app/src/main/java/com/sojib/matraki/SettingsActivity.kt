@@ -148,7 +148,12 @@ class SettingsActivity : Activity() {
             Triple(Mode.ENGLISH, "English", listOf(listOf("Beauty", "beautiful"), listOf("q", "w", "e", "r", "t", "y"))),
             Triple(Mode.PROBHAT, L("প্রভাত", "Probhat"), listOf(listOf("দ", "ূ", "ী", "র", "ট", "এ"), listOf("া", "স", "ড", "ত", "গ", "হ"))),
             Triple(Mode.UNIJOY, L("ইউনিজয় (বিজয়ের মতো)", "Unijoy (Bijoy-style)"), listOf(listOf("ঙ", "য", "ড", "প", "ট", "চ"), listOf("ৃ", "ু", "ি", "া", "্", "ব"))),
-            Triple(Mode.BORNO, L("বর্ণমালা (সহজ)", "Alphabet (easy)"), listOf(listOf("ক", "খ", "গ", "ঘ", "ঙ", "চ"), listOf("ট", "ঠ", "ড", "ঢ", "ণ", "ত"))))
+            Triple(Mode.BORNO, L("বর্ণমালা (সহজ)", "Alphabet (easy)"), listOf(listOf("ক", "খ", "গ", "ঘ", "ঙ", "চ"), listOf("ট", "ঠ", "ড", "ঢ", "ণ", "ত"))),
+            Triple(Mode.JATIYA, L("জাতীয় (BCC)", "National (Jatiya)"), listOf(listOf("ঙ", "য", "ড", "প", "ট", "চ"), listOf("ৃ", "ু", "ি", "ব", "্", "া"))),
+            Triple(Mode.BIJOY, L("বিজয় (ক্লাসিক)", "Bijoy (classic)"), listOf(listOf("ঙ", "য", "ড", "প", "ট", "চ"), listOf("ৃ", "ু", "ি", "া", "্", "ব"))),
+            Triple(Mode.INSCRIPT, L("ইনস্ক্রিপ্ট", "InScript"), listOf(listOf("ৌ", "ৈ", "া", "ী", "ূ", "ব"), listOf("ো", "ে", "্", "ি", "ু", "প"))),
+            Triple(Mode.AVRO_EASY, L("অভ্র ইজি", "Avro Easy"), listOf(listOf("ড়", "ং", "য", "র", "ট", "ড"), listOf("ো", "ে", "ু", "ি", "া", "্"))),
+            Triple(Mode.HANDWRITING, L("হাতে লেখা (অনলাইন)", "Handwriting (online)"), listOf(listOf("✍  এখানে লিখুন"), listOf("আমি", "hello", "স্পেস"))))
         modes.forEach { (m, name, preview) -> grid.addView(modeTile(m, name, preview), gridLp()) }
         grid.addView(voiceTile(), gridLp())
         col.addView(grid)
@@ -172,8 +177,8 @@ class SettingsActivity : Activity() {
             row.forEach { k ->
                 r.addView(TextView(this).apply {
                     text = if (k.length == 1 && k[0] in '\u09BE'..'\u09CD') "\u00A0$k" else k
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (ri == 0 && (m == Mode.PHONETIC || m == Mode.ENGLISH)) 11f else 13f); gravity = Gravity.CENTER; setTextColor(ink); typeface = tiro; isSingleLine = true
-                    background = if (ri == 0 && (m == Mode.PHONETIC || m == Mode.ENGLISH)) null else Ui.bg(surface, dp(6).toFloat())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (ri == 0 && (m == Mode.PHONETIC || m == Mode.ENGLISH || m == Mode.HANDWRITING)) 11f else 13f); gravity = Gravity.CENTER; setTextColor(ink); typeface = tiro; isSingleLine = true
+                    background = if (ri == 0 && (m == Mode.PHONETIC || m == Mode.ENGLISH || m == Mode.HANDWRITING)) null else Ui.bg(surface, dp(6).toFloat())
                 }, LinearLayout.LayoutParams(0, dp(26), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             pv.addView(r)
@@ -198,7 +203,7 @@ class SettingsActivity : Activity() {
         pv.addView(small(L("বলে লিখুন…", "Speak to type…")).apply { setPadding(dp(8), 0, 0, 0) })
         t.addView(pv, LinearLayout.LayoutParams(-1, dp(66)))
         t.addView(TextView(this).apply { text = L("ভয়েস টাইপিং", "Voice typing"); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(ink); setPadding(dp(2), dp(10), 0, 0) })
-        t.setOnClickListener { toast(L("কিবোর্ডের টুলবারে 🎤 চাপুন", "Tap 🎤 in the keyboard toolbar")) }
+        t.setOnClickListener { toast(L("কিবোর্ডের টুলবারে মাইক বোতাম চাপুন। ফোনের স্পিচ সার্ভিস (Google) কথা শুনে লেখে।", "Tap the mic in the keyboard toolbar. Your phone's speech service (Google) listens and types.")) }
         return t
     }
 
@@ -383,6 +388,7 @@ class SettingsActivity : Activity() {
                 pill(c, L("শব্দের সাথে ইমোজি সাজেশন", "Emoji suggestions"), prefs.emojiSuggest) { prefs.emojiSuggest = it }
                 pill(c, L("ইংরেজি অটো-কারেক্ট", "English autocorrect"), prefs.autoCorrect, L("⌫ চাপলে আগের শব্দ ফিরে আসে", "Backspace undoes a correction")) { prefs.autoCorrect = it }
                 pill(c, L("বাক্যের শুরুতে বড় হাতের অক্ষর", "Auto-capitalization"), prefs.autoCap) { prefs.autoCap = it }
+                pill(c, L("ভয়েস ক্লিনআপ", "Voice cleanup"), prefs.voiceClean, L("বলা লেখা থেকে উম, আ, মানে মানে বাদ দেয়; বাক্যের শেষে । বা . বসায়", "Drops um/uh and repeats, capitalizes English, ends sentences with । or .")) { prefs.voiceClean = it }
                 pill(c, L("দুইবার স্পেস = দাঁড়ি", "Double-space period"), prefs.doubleSpace, L("বাংলায় । , ইংরেজিতে .", "। in Bangla, . in English")) { prefs.doubleSpace = it }
                 pill(c, L("বাংলা সংখ্যা ১২৩", "Bangla digits ১২৩"), prefs.banglaDigits) { prefs.banglaDigits = it }
                 c.addView(small(L("কিবোর্ড খুললে শুরু হবে", "Start the keyboard in")).apply { setPadding(0, dp(12), 0, dp(4)) })

@@ -1,10 +1,10 @@
-# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.6.1)
+# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.7)
 
-**MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy (Bijoy-style key positions) or Borno, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
+**MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy or Borno, write by hand, or speak with voice typing, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
 
-মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয় ও বর্ণমালা লেআউটে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
+মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও বর্ণমালা লেআউটে, হাতে লিখে বা মুখে বলে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v3.6.1-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v3.7-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install--ইনস্টল)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](../LICENSE)
 
@@ -12,20 +12,26 @@
 
 | Version | File | Requirement | Link |
 | :--- | :--- | :--- | :--- |
-| **v3.6.1** (latest) | `MatraKi-Keyboard-v3.6.1.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6.1) |
+| **v3.7** (latest) | `MatraKi-Keyboard-v3.7.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.7) |
 
 Free · open source (GPL-3.0).
 
 ## লেআউট / Layouts
 - **ফনেটিক (Phonetic, Avro-style)** — `ami banglay gan gai` → আমি বাংলায় গান গাই
 - **প্রভাত (Probhat)**
-- **ইউনিজয় (Unijoy)** — Bijoy-style key positions, Unicode output
+- **ইউনিজয় (Unijoy)** — Bijoy key positions, Unicode order (g + kar = vowel)
+- **বিজয় (Bijoy, classic)** — same keys, classic order: ি ে ৈ before the consonant, র্ after it
+- **জাতীয় (National / Jatiya)** — Bangladesh Computer Council standard
+- **ইনস্ক্রিপ্ট (InScript)** — Indian government standard
+- **অভ্র ইজি (Avro Easy)**
 - **বর্ণমালা (Borno)**
+- **হাতে লেখা (Handwriting)** — write Bangla or English with your finger; recognized online about 0.6 s after you stop (off in incognito and password fields)
 - **English (QWERTY)**
 
-স্পেস বারে লং-প্রেস করে লেআউট বদলান। / Long-press the space bar to pick a layout.
+সেটিংস › লেআউট থেকে চালু করুন, স্পেস বারে লং-প্রেস করে লেআউট বদলান। / Turn layouts on in Settings › Layouts; long-press the space bar to pick one.
 
 ## বৈশিষ্ট্য / Features
+- **Voice typing / ভয়েস টাইপিং:** tap the mic in the toolbar; your phone's speech recognizer (Google) listens in Bangla (bn-BD) or English. **Voice cleanup** drops fillers (উম, আ, মানে মানে; um, uh), capitalizes English and ends sentences with । or . MatraKi itself has no microphone permission.
 - **Glide typing** and swipe-up for corner numbers/symbols — গ্লাইড টাইপিং
 - **Word suggestions & next-word prediction** (Bangla + English), **spelling fixes**, and it **learns your words** — শব্দ সাজেশন, পূর্বাভাস ও বানান সংশোধন
 - **Emoji** with search and Bangladesh phrase packs, plus **kaomoji** — ইমোজি ও কাওমোজি
@@ -36,7 +42,12 @@ Free · open source (GPL-3.0).
 - **17+ themes** (including Onyx) plus a custom/photo theme — থিম
 - **Incognito mode**, **OTP chip**, **number pad** for phone/number fields
 - **Backup & restore**, and a bilingual **Bangla/English settings app**
-- **Offline:** everything except translate runs on the phone — অনুবাদ ছাড়া সব অফলাইনে
+- **Offline:** everything except translate, handwriting and voice runs on the phone — অনুবাদ, হাতে লেখা ও ভয়েস ছাড়া সব অফলাইনে
+
+## What's new in v3.7
+- **New layouts / নতুন লেআউট:** জাতীয় (National/Jatiya), বিজয় (Bijoy classic), ইনস্ক্রিপ্ট (InScript) and অভ্র ইজি (Avro Easy), with shift layers and long-press extras.
+- **Handwriting / হাতে লেখা:** an Onyx drawing pad with brass ink; candidates appear in the suggestion bar; space, delete, enter, Bangla/English toggle and clear.
+- **Voice typing / ভয়েস টাইপিং:** mic in the toolbar (emoji, clipboard, mic, translate, one-hand, settings) with voice cleanup (setting «ভয়েস ক্লিনআপ»). No new permissions.
 
 ## What's new in v3.6.1
 - **Play Protect fix / Play Protect সমস্যার সমাধান:** v3.6 was shown as «Harmful app blocked» on some phones because it could download and install APKs inside the keyboard. v3.6.1 removes that completely: no «install unknown apps» permission, no in-app APK download or installer.
@@ -56,7 +67,7 @@ Free · open source (GPL-3.0).
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install / ইনস্টল
-1. ফোনে `MatraKi-Keyboard-v3.6.1.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
+1. ফোনে `MatraKi-Keyboard-v3.7.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
 2. প্রয়োজনে “Install unknown apps” অনুমতি দিন। Play Protect সতর্কবার্তা দেখাতে পারে (Play Store-এর বাইরের অ্যাপ বলে) — “Install anyway” চাপুন।
    Allow “Install unknown apps” if asked. Play Protect may warn because the app is sideloaded — tap “Install anyway”.
 3. অ্যাপটি খুলে **MatraKi চালু করুন** → **কিবোর্ড বেছে নিন**। / Open the app, enable MatraKi, then select it as your keyboard.
@@ -68,9 +79,9 @@ The app checks this repository for new versions (since v3.6; since v3.6.1 it onl
 (fallback: `https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/update.json`):
 
 ```json
-{ "versionCode": 19, "versionName": "3.6.1",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.6.1.apk",
+{ "versionCode": 20, "versionName": "3.7",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.7.apk",
   "minSdk": 24, "date": "2026-12-02", "notes_bn": "…", "notes_en": "…",
   "sha256": "<sha256 of the APK>", "size": 4283901 }
 ```
@@ -101,7 +112,7 @@ Never change `update.json` without the APK it points to being pushed first (or i
 
 **Does it work offline?** Yes, except translate, which sends only the text you choose to translate to Google.
 
-**Can I type with Bijoy key positions?** Yes — the Unijoy layout uses Bijoy-style key positions and types Unicode Bangla.
+**Can I type with Bijoy?** Yes — v3.7 adds a Bijoy layout with the classic typing order, and Unijoy keeps the same keys in Unicode order.
 
 ## বিল্ড / Build from source
 Requirements: JDK 17, Android SDK 34 (build-tools 34.0.0), Gradle 8.x.

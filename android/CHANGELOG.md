@@ -1,4 +1,15 @@
-# MatraKi v3.6.1 (versionCode 19), 2026-12-02
+# MatraKi v3.7 (versionCode 20), 2026-12-02
+
+## v3.7
+- New Bangla layouts, each with shift layers and long-press extras, enabled in Settings › লেআউট and listed in the long-press-space picker:
+  - **জাতীয় (National / Jatiya)**, the Bangladesh Computer Council standard. Key map from OpenBangla Keyboard `data/National_Jatiya.json` (imported from Avro Keyboard); AltGr letters (ৠ ঌ ৢ ঽ ৰ ৱ ॥ ৺) are on long-press. A kar at the start of a word becomes its vowel.
+  - **বিজয় (Bijoy classic)**: the same key positions as Unijoy, but Bijoy's typing order: ি ে ৈ are typed before the consonant and placed after the whole cluster (ে ক ্ ষ → ক্ষে, ে ক া → কো), র্ (⇧ ৃ) is typed after the consonant (ম র্ → র্ম), হসন্ত + কার → স্বরবর্ণ (g f → আ).
+  - **ইনস্ক্রিপ্ট (InScript Bengali)**, the Indian standard. Key map from xkeyboard-config `symbols/in` (ben_inscript); ড/ঢ/য + ় compose to ড় ঢ় য়.
+  - **অভ্র ইজি (Avro Easy)**. Key map from OpenBangla Keyboard `data/Avro_Easy.json`; a kar at the start of a word becomes its vowel.
+- **হাতে লেখা (Handwriting)** layout: a dark Onyx pad with brass ink and the hint «এখানে লিখুন»; recognition starts 600 ms after the last stroke; candidates show in the suggestion bar (the top one is typed as the composing word); row with ?১২৩, layout switch, বাং/EN toggle, space, clear, delete (stroke undo first, repeats on hold) and enter. Recognition uses the online Google Input Tools handwriting endpoint (bn-t-i0-handwrit / en-t-i0-handwrit); only strokes are sent; blocked in incognito and password fields.
+- **Voice typing**: new mic button in the toolbar (emoji, clipboard, mic, translate, one-hand, settings). It opens a transparent activity that calls the phone's speech recognizer (RecognizerIntent, bn-BD in Bangla layouts, en-US in English) and commits the text when the field has focus again. No RECORD_AUDIO permission. No recognizer → Bangla toast. Off in incognito and password fields.
+- **ভয়েস ক্লিনআপ** setting (default on): drops fillers (উম, আ, মানে মানে; um, uh), stutters (the the), capitalizes English sentences and I, ends Bangla sentences with । and English with .
+- Permissions unchanged: VIBRATE, INTERNET, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED, POST_NOTIFICATIONS.
 
 ## v3.6.1
 - Play Protect fix: v3.6 showed «Harmful app blocked» on some phones, most likely because a sideloaded keyboard could download and install APKs. Removed REQUEST_INSTALL_PACKAGES, the in-app APK download and verification, the APK content provider and the «allow unknown apps» flow.

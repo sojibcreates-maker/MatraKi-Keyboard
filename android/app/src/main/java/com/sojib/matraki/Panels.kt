@@ -208,7 +208,7 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     fun showTools() {
         toolsShown = true; menuBtn.setImageResource(R.drawable.lc_chevron_left)
         list.removeAllViews()
-        val tools = listOf(R.drawable.lc_smile to "emoji", R.drawable.lc_clipboard to "clip", R.drawable.lc_languages to "translate",
+        val tools = listOf(R.drawable.lc_smile to "emoji", R.drawable.lc_clipboard to "clip", R.drawable.lc_mic to "mic", R.drawable.lc_languages to "translate",
             R.drawable.lc_hand to "onehand", R.drawable.lc_settings to "settings")
         // spread evenly so every tool fits on screen without scrolling
         val cell = maxOf(Ui.dp(ctx, 34f), (resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f) - logoW) / tools.size)
