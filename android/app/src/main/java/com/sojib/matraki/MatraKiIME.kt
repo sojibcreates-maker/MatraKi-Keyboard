@@ -357,17 +357,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         ic.beginBatchEdit(); ic.commitText(out, 1); if (start >= 0) ic.setSelection(start, start + out.length); ic.endBatchEdit()
     }
 
-    /** Voice typing: Whisper on Groq when chosen and a key is saved, otherwise the phone's speech recognizer. */
+    /** Voice typing: Whisper on Groq (built-in key, or the user's own) by default, otherwise the phone's speech recognizer. */
     private fun startVoice() {
         if (passwordField) { toast("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ"); return }
         if (prefs.incognito) { toast("ইনকগনিটো চালু, তাই ভয়েস টাইপিং বন্ধ"); return }
         if (recorder != null) { finishWhisper(); return }
         if (voicePanel != null) return
         commitComposing(false)
-        if (prefs.voiceEngine == "whisper") {
-            if (prefs.groqKey.isNotBlank()) { startWhisper(); return }
-            Toast.makeText(this, "Whisper-এর জন্য Groq API কী দিন: সেটিংস › ভয়েস। এখন ফোনের ভয়েস চলছে।", Toast.LENGTH_LONG).show()
-        }
+        // no key in this build, or Whisper is cooling down after a 429 / bad key → the phone's voice, without friction
+        if (prefs.useWhisper && android.os.SystemClock.elapsedRealtime() >= whisperPausedUntil) { startWhisper(); return }
         startPhoneVoice()
     }
 
@@ -391,6 +389,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var voiceJob = 0
     private var voiceField: String? = null
     private var voiceHint = ""
+    /** After a 429 or a rejected key, mic taps go straight to the phone's voice until this time (elapsedRealtime). */
+    private var whisperPausedUntil = 0L
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private fun fieldKey(i: EditorInfo?) = if (i == null) null else "${i.packageName}/${i.fieldId}"
 
@@ -412,10 +412,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val silence = prefs.voiceSilenceS.coerceIn(0, 10)
         lateinit var panel: VoicePanel
         panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { finishWhisper() }, { cancelWhisper() })
-        val rec = VoiceRecorder(cacheDir, silence * 1000, 5 * 60_000, { l -> panel.level(l) }) { reason ->
+        val maxS = prefs.voiceMaxS
+        val rec = VoiceRecorder(cacheDir, silence * 1000, maxS * 1000, { l -> panel.level(l) }) { reason ->
             when (reason) {
                 VoiceRecorder.Reason.NO_SPEECH -> { toast("কিছু শোনা যায়নি"); cancelWhisper() }
-                VoiceRecorder.Reason.MAX -> { toast("৫ মিনিট পূর্ণ, এবার লিখছি"); finishWhisper() }
+                VoiceRecorder.Reason.MAX -> { toast("${if (prefs.banglaDigits) SmartTools.bnDigits(maxS.toString()) else maxS} সেকেন্ড পূর্ণ, এবার লিখছি"); finishWhisper() }
                 VoiceRecorder.Reason.SILENCE -> finishWhisper()
             }
         }
@@ -431,11 +432,12 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun finishWhisper() {
         val rec = recorder ?: return
         recorder = null
-        val f = rec.stop()
+        val durMs = rec.elapsedMs
+        val f = rec.stop() // null when no voice level was ever detected: silent clips are never uploaded
         if (f == null) { toast("কিছু শোনা যায়নি"); closeWhisper(); return }
         voicePanel?.busy()
         val id = ++voiceJob
-        val key = prefs.groqKey; val model = if (prefs.voiceFast) VoiceText.STT_FAST else VoiceText.STT
+        val key = prefs.activeKey; val own = prefs.usingOwnKey; val model = VoiceText.sttModel(prefs.voiceFast, durMs)
         val lang = voiceLangCode(); val hint = voiceHint; val ai = prefs.voiceAiClean; val local = prefs.voiceClean
         Thread {
             var out: String? = null; var err: GroqError? = null
@@ -449,7 +451,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 closeWhisper()
                 val e = err
                 when {
-                    e != null -> Toast.makeText(this, voiceError(e), Toast.LENGTH_LONG).show()
+                    e != null -> whisperFailed(e, own)
                     out.isNullOrBlank() -> toast("কিছু শোনা যায়নি")
                     else -> deliverWhisper(out!!)
                 }
@@ -457,12 +459,19 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }.start()
     }
 
-    private fun voiceError(e: GroqError) = when (e.kind) {
-        GroqError.Kind.NET -> "ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার বলুন।"
-        GroqError.Kind.KEY -> "Groq API কী ঠিক নেই। সেটিংস › ভয়েস-এ কী দেখে নিন।"
-        GroqError.Kind.RATE -> "Groq-এর সীমা পূর্ণ (429)। একটু পরে আবার চেষ্টা করুন।"
-        GroqError.Kind.TOO_LARGE -> "রেকর্ডিং খুব বড়, ছোট করে বলুন।"
-        GroqError.Kind.OTHER -> "লেখা বানানো গেল না" + (if (e.code > 0) " (কোড ${e.code})" else "") + "। আবার চেষ্টা করুন।"
+    /** 401/403, 429 and network errors fall back to the phone's voice (the user just says it again); others only toast. */
+    private fun whisperFailed(e: GroqError, own: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val msg = when (e.kind) {
+            GroqError.Kind.RATE -> { whisperPausedUntil = now + 60_000; "Whisper ব্যস্ত, ফোনের ভয়েস চালু হলো" }
+            GroqError.Kind.KEY -> { whisperPausedUntil = now + 10 * 60_000
+                if (own) "আপনার Groq কী কাজ করছে না (সেটিংস › ভয়েস), ফোনের ভয়েস চালু হলো" else "Whisper এখন পাওয়া যাচ্ছে না, ফোনের ভয়েস চালু হলো" }
+            GroqError.Kind.NET -> "Whisper-এ পৌঁছানো গেল না, ফোনের ভয়েস চালু হলো"
+            GroqError.Kind.TOO_LARGE -> { toast("রেকর্ডিং খুব বড়, ছোট করে বলুন।"); return }
+            GroqError.Kind.OTHER -> { Toast.makeText(this, "লেখা বানানো গেল না" + (if (e.code > 0) " (কোড ${e.code})" else "") + "। আবার চেষ্টা করুন।", Toast.LENGTH_LONG).show(); return }
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        if (!passwordField && fieldKey(currentInputEditorInfo) == voiceField) startPhoneVoice()
     }
 
     private fun deliverWhisper(t: String) {

@@ -324,7 +324,7 @@ class SettingsActivity : Activity() {
     private val entries = listOf(
         Entry("typing", R.drawable.ic_keyboard, "টাইপিং ও সাজেশন", "স্মার্ট অভিধান, অটো-কারেক্ট, প্রেডিকশন", "typing suggestion autocorrect dictionary বানান prediction digits সংখ্যা", "Typing & suggestions", "Smart dictionary, autocorrect, prediction"),
         Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
-        Entry("voice", R.drawable.ic_mic, "ভয়েস", "Whisper AI, ফোনের ভয়েস, AI ক্লিনআপ", "voice whisper groq mic speech dictation ভয়েস মাইক বলে লেখা", "Voice", "Whisper AI, phone voice, AI cleanup"),
+        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বিল্ট-ইন Whisper AI, নিজের কী, ফোনের ভয়েস", "voice whisper groq mic speech dictation ভয়েস মাইক বলে লেখা", "Voice", "Built-in Whisper AI, own key, phone voice"),
         Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, ইউনিট, তারিখ, ইমোজি কোড", "calculator unit date emoji @today = smart", "Smart tools", "Calculator, units, date, emoji codes"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
         Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, সংখ্যার সারি, লং-প্রেস", "height size one hand number row emoji row long press ইমোজি", "Height & one-handed mode", "Size, number row, long press"),
@@ -649,18 +649,23 @@ class SettingsActivity : Activity() {
         c.addView(g)
     }
 
-    // =============================================================== voice (v3.8)
+    // =============================================================== voice (v3.8; v3.9 built-in key)
     private fun voicePage(c: LinearLayout, col: LinearLayout, e: Entry) {
         c.addView(title(L("ভয়েস ইঞ্জিন", "Voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
-        segmented(c, listOf(L("ফোনের ভয়েস", "Phone voice") to 0, "Whisper AI (Groq)" to 1), if (prefs.voiceEngine == "whisper") 1 else 0) {
+        segmented(c, listOf("Whisper AI" to 1, L("ফোনের ভয়েস", "Phone voice") to 0), if (prefs.voiceEngine == "whisper") 1 else 0) {
             prefs.voiceEngine = if (it == 1) "whisper" else "phone"; openSub(e)
         }
-        c.addView(small(if (prefs.voiceEngine == "whisper")
-            L("মাত্রা-কী নিজে কথা রেকর্ড করে OpenAI Whisper-এ (Groq) পাঠায়। বাংলায় নির্ভুল, যতিচিহ্নসহ লেখা; আপনার নিজের ফ্রি Groq কী লাগবে।", "MatraKi records your speech and sends it to OpenAI Whisper on Groq. Accurate Bangla with punctuation; needs your own free Groq key.")
-        else L("ফোনের নিজের স্পিচ সার্ভিস (সাধারণত Google) কথা শুনে লেখে। কোনো কী লাগে না।", "Your phone's own speech service (usually Google) listens and types. No key needed.")).apply { setPadding(0, dp(10), 0, 0) })
+        c.addView(small(when {
+            prefs.voiceEngine != "whisper" -> L("ফোনের নিজের স্পিচ সার্ভিস (সাধারণত Google) কথা শুনে লেখে।", "Your phone's own speech service (usually Google) listens and types.")
+            prefs.activeKey.isNotBlank() -> L("বিল্ট-ইন Whisper AI: মাত্রা-কী নিজে কথা রেকর্ড করে OpenAI Whisper-এ (Groq) পাঠায়। বাংলায় নির্ভুল, যতিচিহ্নসহ লেখা। কোনো সেটআপ লাগবে না। Whisper ব্যস্ত থাকলে বা ইন্টারনেট না পেলে ফোনের ভয়েস নিজে চালু হয়।",
+                "Built-in Whisper AI: MatraKi records your speech and sends it to OpenAI Whisper on Groq. Accurate Bangla with punctuation, no setup. If Whisper is busy or unreachable, the phone's voice takes over.")
+            else -> L("এই বিল্ডে বিল্ট-ইন কী নেই। নিচে নিজের Groq কী দিন, নইলে ফোনের ভয়েস চলবে।", "This build has no built-in key. Add your own Groq key below, or the phone's voice is used.")
+        }).apply { setPadding(0, dp(10), 0, 0) })
 
         val k = card(col)
-        k.addView(title(L("Groq API কী", "Groq API key"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
+        k.addView(title(L("নিজের কী (ঐচ্ছিক)", "Your own key (optional)"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+        k.addView(small(L("দরকার নেই, বিল্ট-ইন কী দিয়েই চলে। নিজের ফ্রি Groq কী দিলে সেটাই ব্যবহার হবে, শেয়ার করা সীমায় আটকাবেন না।",
+            "Not needed: the built-in key works. Add your own free Groq key and it is used instead, so the shared limit never blocks you.")).apply { setPadding(0, 0, 0, dp(8)) })
         val keyField = EditText(this).apply {
             hint = "gsk_…"; setText(prefs.groqKey); typeface = Typeface.MONOSPACE; setTextColor(ink); setHintTextColor(mut); isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -669,15 +674,17 @@ class SettingsActivity : Activity() {
         }
         k.addView(keyField, LinearLayout.LayoutParams(-1, -2))
         val state = small("").apply { setPadding(0, dp(8), 0, 0) }
-        fun showState() { state.text = if (prefs.groqKey.isBlank()) L("কোনো কী সেভ করা নেই", "No key saved") else L("কী সেভ আছে (শুধু এই ফোনে)", "Key saved (on this phone only)") }
+        fun showState() {
+            state.setTextColor(mut)
+            state.text = when {
+                prefs.usingOwnKey -> L("আপনার নিজের কী ব্যবহার হচ্ছে (শুধু এই ফোনে)", "Using your own key (on this phone only)")
+                prefs.hasBuiltInKey -> L("বিল্ট-ইন কী ব্যবহার হচ্ছে", "Using the built-in key")
+                else -> L("কোনো কী নেই, ফোনের ভয়েস চলবে", "No key: the phone's voice is used")
+            }
+        }
         showState()
         keyField.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) {
-                val had = prefs.groqKey.isNotBlank()
-                prefs.groqKey = s.toString()
-                if (!had && prefs.groqKey.isNotBlank() && !prefs.sp.contains("voice_engine")) prefs.voiceEngine = "whisper"
-                showState()
-            }
+            override fun afterTextChanged(s: Editable?) { prefs.groqKey = s.toString(); showState() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {}
         })
@@ -686,31 +693,35 @@ class SettingsActivity : Activity() {
         var testing = false
         val test = primary(L("টেস্ট", "Test")) {}
         test.setOnClickListener {
-            val key = prefs.groqKey
+            val key = prefs.activeKey
             if (key.isBlank()) { toast(L("আগে কী লিখুন", "Enter a key first")); return@setOnClickListener }
             if (testing) return@setOnClickListener
+            val own = prefs.usingOwnKey
             testing = true; state.setTextColor(mut); state.text = L("পরীক্ষা হচ্ছে…", "Testing…")
             Thread {
                 val msg = try { Groq.testKey(key); null } catch (x: GroqError) { x } catch (x: Exception) { GroqError(GroqError.Kind.OTHER, 0, x.toString()) }
                 runOnUiThread {
                     testing = false
-                    if (msg == null) { state.setTextColor(brass); state.text = L("✓ কী কাজ করছে। Whisper AI তৈরি।", "✓ Key works. Whisper AI is ready.") }
+                    if (msg == null) { state.setTextColor(brass); state.text = if (own) L("✓ আপনার কী কাজ করছে। Whisper AI তৈরি।", "✓ Your key works. Whisper AI is ready.") else L("✓ বিল্ট-ইন কী কাজ করছে। Whisper AI তৈরি।", "✓ The built-in key works. Whisper AI is ready.") }
                     else { state.setTextColor(0xFFD96A55.toInt()); state.text = when (msg.kind) {
-                        GroqError.Kind.KEY -> L("✕ কী ঠিক নেই (${msg.code})। আবার কপি করে বসান।", "✕ Invalid key (${msg.code}). Copy it again.")
+                        GroqError.Kind.KEY -> if (own) L("✕ কী ঠিক নেই (${msg.code})। আবার কপি করে বসান।", "✕ Invalid key (${msg.code}). Copy it again.") else L("✕ বিল্ট-ইন কী এখন কাজ করছে না (${msg.code})। নিজের কী দিন বা ফোনের ভয়েস ব্যবহার করুন।", "✕ The built-in key isn't working (${msg.code}). Add your own key or use phone voice.")
                         GroqError.Kind.NET -> L("✕ ইন্টারনেট সংযোগ নেই", "✕ No internet connection")
-                        GroqError.Kind.RATE -> L("Groq-এর সীমা পূর্ণ (429), কী ঠিক আছে। একটু পরে চেষ্টা করুন।", "Groq rate limit (429); the key is fine. Try again later.")
+                        GroqError.Kind.RATE -> L("Whisper ব্যস্ত (429), কী ঠিক আছে। একটু পরে চেষ্টা করুন।", "Whisper is busy (429); the key is fine. Try again later.")
                         else -> L("✕ সমস্যা হয়েছে (কোড ${msg.code})", "✕ Something went wrong (code ${msg.code})")
                     } }
                 }
             }.start()
         }
         row.addView(test, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); rightMargin = dp(6) })
-        row.addView(secondary(L("মুছুন", "Remove")) { keyField.setText(""); prefs.groqKey = ""; showState() }, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); leftMargin = dp(6) })
+        row.addView(secondary(L("বিল্ট-ইন কী ব্যবহার করুন", "Use built-in key")) {
+            keyField.setText(""); prefs.groqKey = ""; showState()
+            toast(L("নিজের কী মুছে গেছে, বিল্ট-ইন কী চালু", "Your key was removed; the built-in key is on"))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); leftMargin = dp(6) })
         k.addView(row)
         linkRow(k, R.drawable.lc_external_link, brass, L("কী পাবেন: console.groq.com/keys", "Get a key: console.groq.com/keys"),
             L("ফ্রি অ্যাকাউন্ট খুলে «Create API Key» চাপুন", "Make a free account, tap «Create API Key»"), "https://console.groq.com/keys")
-        k.addView(small(L("কী শুধু এই ফোনের অ্যাপের ভেতরে থাকে; ব্যাকআপ ফাইলে যায় না। কথা লেখায় রূপান্তরের সময় রেকর্ডিং Groq-এ যায়, তারপর ফোন থেকে মুছে যায়।",
-            "The key stays inside the app on this phone and is never put in backup files. Recordings go to Groq only to be transcribed, then are deleted from the phone.")).apply { setPadding(0, dp(6), 0, 0) })
+        k.addView(small(L("নিজের কী শুধু এই ফোনের অ্যাপের ভেতরে থাকে; ব্যাকআপ ফাইলে যায় না। কথা লেখায় রূপান্তরের সময় রেকর্ডিং Groq-এ যায়, তারপর ফোন থেকে মুছে যায়।",
+            "Your key stays inside the app on this phone and is never put in backup files. Recordings go to Groq only to be transcribed, then are deleted from the phone.")).apply { setPadding(0, dp(6), 0, 0) })
 
         val o = card(col)
         o.addView(title(L("Whisper-এর ভাষা", "Whisper language"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
@@ -718,9 +729,10 @@ class SettingsActivity : Activity() {
         chipGrid(o, listOf(L("লেআউট অনুযায়ী", "Follow layout"), L("অটো", "Auto"), L("বাংলা", "Bangla"), "English"), langs.indexOf(prefs.voiceLang).coerceAtLeast(0)) { prefs.voiceLang = langs[it]; openSub(e) }
         o.addView(small(L("«লেআউট অনুযায়ী»: বাংলা লেআউটে বাংলা, English লেআউটে English। «অটো»: Whisper নিজে ভাষা চিনে নেয়।", "«Follow layout»: Bangla on Bangla layouts, English on English. «Auto»: Whisper detects the language.")).apply { setPadding(0, dp(8), 0, dp(4)) })
         pill(o, L("AI ক্লিনআপ", "AI cleanup"), prefs.voiceAiClean, L("Wispr-এর মতো: উম/আ/মানে বাদ, «৬টায়, না না ৭টায়» → «৭টায়», ঠিক দাঁড়ি-কমা। ভাষা বা অর্থ বদলায় না।", "Wispr-style: drops um/uh, applies self-corrections, fixes punctuation. Never translates or adds words.")) { prefs.voiceAiClean = it }
-        pill(o, L("দ্রুত মোড", "Fast mode"), prefs.voiceFast, L("whisper-large-v3-turbo: বেশি দ্রুত, বাংলায় একটু কম নির্ভুল", "whisper-large-v3-turbo: faster, slightly less accurate for Bangla")) { prefs.voiceFast = it }
+        pill(o, L("দ্রুত মোড", "Fast mode"), prefs.voiceFast, L("সব রেকর্ডিংয়ে whisper-large-v3-turbo: বেশি দ্রুত, বাংলায় একটু কম নির্ভুল। ৩০ সেকেন্ডের বেশি লম্বা রেকর্ডিংয়ে এটা এমনিতেই চলে।", "whisper-large-v3-turbo for every clip: faster, slightly less accurate for Bangla. Clips over 30 s always use it.")) { prefs.voiceFast = it }
         slider(o, L("চুপ থাকলে নিজে থামবে (সেকেন্ড, ০ = বন্ধ)", "Auto-stop after silence (s, 0 = off)"), 0, 6, prefs.voiceSilenceS, "") { prefs.voiceSilenceS = it }
-        o.addView(small(L("সর্বোচ্চ ৫ মিনিট। ইনকগনিটো আর পাসওয়ার্ডের ঘরে ভয়েস বন্ধ থাকে।", "Up to 5 minutes. Voice is off in incognito and password fields.")).apply { setPadding(0, dp(8), 0, 0) })
+        slider(o, L("একবারে সর্বোচ্চ রেকর্ডিং (সেকেন্ড)", "Longest recording (s)"), 15, 120, prefs.voiceMaxS, "") { prefs.voiceMaxS = it }
+        o.addView(small(L("স্বাভাবিক ৬০ সেকেন্ড, সর্বোচ্চ ২ মিনিট। কিছু শোনা না গেলে রেকর্ডিং পাঠানো হয় না। ইনকগনিটো আর পাসওয়ার্ডের ঘরে ভয়েস বন্ধ থাকে।", "60 s by default, 2 minutes at most. Silent recordings are never sent. Voice is off in incognito and password fields.")).apply { setPadding(0, dp(8), 0, 0) })
     }
 
     private fun segmented(c: LinearLayout, items: List<Pair<String, Int>>, cur: Int, on: (Int) -> Unit) {

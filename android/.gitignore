@@ -13,3 +13,7 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+
+# v3.9 built-in Groq key (read at build time) — never commit
+secrets/
+*.key

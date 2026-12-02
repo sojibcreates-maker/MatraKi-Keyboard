@@ -1,12 +1,12 @@
 {
-  "versionCode": 21,
-  "versionName": "3.8",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.8.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.8.apk",
+  "versionCode": 22,
+  "versionName": "3.9",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.9.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.9.apk",
   "minSdk": 24,
   "date": "2026-12-02",
-  "notes_bn": "Whisper AI ভয়েস টাইপিং: সেটিংস › ভয়েস-এ নিজের ফ্রি Groq কী দিন, মাইক চাপলে কিবোর্ডের ভেতরেই রেকর্ড হয়ে নির্ভুল বাংলা বা ইংরেজি লেখা আসে\nAI ক্লিনআপ: উম, আ, মানে বাদ; «৬টায়, না না ৭টায়» → «৭টায়»; ঠিক দাঁড়ি-কমা; ভাষা বা অর্থ বদলায় না\nচুপ থাকলে ২ সেকেন্ডে নিজেই থামে, ✓ পাঠান, ✕ বাতিল; সর্বোচ্চ ৫ মিনিট; দ্রুত মোডও আছে\nনতুন অনুমতি: মাইক্রোফোন (শুধু Whisper মোডে, মাইক চাপলেই চালু); ফোনের ভয়েস আগের মতোই থাকছে\n«কিবোর্ড খুললে শুরু হবে»-তে এখন জাতীয়, বিজয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও হাতে লেখাও আছে",
-  "notes_en": "Whisper AI voice typing: add your own free Groq key in Settings › Voice, tap the mic and MatraKi records inside the keyboard and types accurate Bangla or English\nAI cleanup drops um/uh, applies self-corrections («৬টায়, না না ৭টায়» → «৭টায়») and fixes punctuation, without translating or adding words\nStops by itself after 2 s of silence, ✓ to send, ✕ to cancel, up to 5 minutes; optional fast mode\nNew permission: microphone (Whisper mode only, used only when you tap the mic); phone voice works as before\n\"Start the keyboard in\" now also lists National, Bijoy, InScript, Avro Easy and Handwriting",
-  "sha256": "7efcbc903d4b81a4d40f853b0f803c8baa203f324d4efd92403aaecb2173c903",
-  "size": 4311665
+  "notes_bn": "বিল্ট-ইন Whisper AI ভয়েস: কোনো সেটআপ বা কী লাগবে না, মাইক চাপলেই নির্ভুল বাংলা বা ইংরেজি লেখা\nনিজের Groq কী ঐচ্ছিক: সেটিংস › ভয়েস-এ দিলে সেটাই ব্যবহার হবে; «বিল্ট-ইন কী ব্যবহার করুন» দিয়ে ফেরা যায়\nWhisper ব্যস্ত বা ইন্টারনেট না পেলে ফোনের ভয়েস নিজেই চালু হয়\nএকবারে সর্বোচ্চ ৬০ সেকেন্ড (সেটিংসে ২ মিনিট পর্যন্ত); চুপ থাকা রেকর্ডিং পাঠানো হয় না; লম্বা রেকর্ডিংয়ে দ্রুত মডেল",
+  "notes_en": "Built-in Whisper AI voice: no setup and no key needed, tap the mic for accurate Bangla or English\nYour own Groq key is optional: add it in Settings › Voice to use it instead; «Use built-in key» switches back\nIf Whisper is busy or unreachable, the phone's voice takes over automatically\nUp to 60 s per recording (2 minutes max in settings); silent recordings are never sent; long clips use the faster model",
+  "sha256": "ced4829391c32f2567aa36634651e0d659ba335fe08ad8b583bcda0094ee3b7e",
+  "size": 4313269
 }

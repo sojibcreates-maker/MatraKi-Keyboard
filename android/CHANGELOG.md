@@ -1,6 +1,15 @@
-# MatraKi v3.8 (versionCode 21), 2026-12-02
+# MatraKi v3.9 (versionCode 22), 2026-12-02
 
-## v3.8
+## v3.9
+- **Built-in Whisper AI voice, no setup**: the app now ships with a Groq key, so Whisper AI (Groq) is the default voice engine for everyone and the mic works right away (a stored explicit «ফোনের ভয়েস» choice from v3.8 is kept).
+  - Key injection: `app/build.gradle.kts` task `genBuiltInKey` (runs before `preBuild`) reads the gitignored `secrets/groq.key` in the project root and writes `build/generated/source/builtinkey/main/com/sojib/matraki/BuiltInKey.kt` with the key XOR-masked by a fresh SecureRandom mask on every build (two byte arrays, no string constant); `BuiltInKey.value` decodes it lazily in memory. Without the file the key is empty and voice uses the phone's recognizer, so the public repo still builds. R8 minify + resource shrinking were already on. Checked: the plain key, its UTF-16 and reversed forms are in no file of the APK; the only `gsk_` in classes.dex is the field hint «gsk_…».
+  - Settings › ভয়েস: engine order «Whisper AI · ফোনের ভয়েস»; card «নিজের কী (ঐচ্ছিক)» directly on the page (masked field, console.groq.com/keys link, «টেস্ট» tests whichever key is active, «বিল্ট-ইন কী ব্যবহার করুন» clears the user's key). The user's key overrides the built-in one. Setup-friction text and the «key needed» toast removed.
+  - Fallback to the phone's voice on 401/403, 429 and network errors (the user says it again): 429 → toast «Whisper ব্যস্ত, ফোনের ভয়েস চালু হলো» and Whisper pauses 60 s; a rejected key pauses it 10 min.
+- **Shared-quota protection**: recordings are limited to 60 s by default (new slider «একবারে সর্বোচ্চ রেকর্ডিং», 15–120 s; was 5 min); silent recordings (no voice level detected) are never uploaded; clips over 30 s use `whisper-large-v3-turbo`, shorter ones `whisper-large-v3` unless «দ্রুত মোড».
+- Cleanup fallback model is now `openai/gpt-oss-20b` (`llama-3.3-70b-versatile` returns 404 model_not_found on the built-in key). Real call verified from the sandbox on 2026-12-02: whisper-large-v3 (bn) 200, gpt-oss-120b 200, gpt-oss-20b 200.
+- WhisperTest: `sttModelChoice`. Permissions unchanged: VIBRATE, INTERNET, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED, POST_NOTIFICATIONS, RECORD_AUDIO.
+
+## v3.8 (versionCode 21)
 - **Whisper AI voice typing (Wispr-Flow style)**: new Settings › ভয়েস page. «ভয়েস ইঞ্জিন»: ফোনের ভয়েস (the v3.7 RecognizerIntent bridge, unchanged and the default without a key) or Whisper AI (Groq).
   - The user's own Groq API key: masked field, stored only in local prefs and left out of backup files (skipped on export and on restore); «কী পাবেন: console.groq.com/keys» link; «টেস্ট» calls `GET https://api.groq.com/openai/v1/models`; «মুছুন».
   - Language: লেআউট অনুযায়ী (default: Bangla on Bangla layouts, English on English) / অটো / বাংলা / English.

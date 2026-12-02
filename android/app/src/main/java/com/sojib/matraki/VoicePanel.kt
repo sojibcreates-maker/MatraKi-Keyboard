@@ -161,8 +161,8 @@ class MicPermissionActivity : Activity() {
         if (savedInstanceState != null) return
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L("মাইক্রোফোনের অনুমতি", "Microphone permission"))
-            .setMessage(L("Whisper AI দিয়ে বলে লিখতে মাত্রা-কী-কে মাইক্রোফোন ব্যবহারের অনুমতি দিন।\n\nমাইক শুধু তখনই চালু হয় যখন আপনি কিবোর্ডের মাইক বোতাম চাপেন। কথাটা লেখায় রূপান্তরের জন্য আপনার নিজের Groq কী দিয়ে Groq-এ পাঠানো হয়, তারপর ফোন থেকে রেকর্ডিং মুছে যায়।",
-                "To type by voice with Whisper AI, allow MatraKi to use the microphone.\n\nThe mic only turns on when you tap the keyboard's mic button. The recording is sent to Groq with your own key to turn it into text, then deleted from the phone."))
+            .setMessage(L("Whisper AI দিয়ে বলে লিখতে মাত্রা-কী-কে মাইক্রোফোন ব্যবহারের অনুমতি দিন।\n\nমাইক শুধু তখনই চালু হয় যখন আপনি কিবোর্ডের মাইক বোতাম চাপেন। কথাটা লেখায় রূপান্তরের জন্য Groq-এ (Whisper AI) পাঠানো হয়, তারপর ফোন থেকে রেকর্ডিং মুছে যায়। কোনো সেটআপ লাগবে না।",
+                "To type by voice with Whisper AI, allow MatraKi to use the microphone.\n\nThe mic only turns on when you tap the keyboard's mic button. The recording is sent to Groq (Whisper AI) to turn it into text, then deleted from the phone. No setup needed."))
             .setPositiveButton(L("অনুমতি দিন", "Allow")) { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 5) }
             .setNegativeButton(L("এখন না", "Not now")) { _, _ -> done() }
             .setOnCancelListener { done() }

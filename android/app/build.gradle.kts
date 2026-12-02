@@ -1,8 +1,10 @@
+import java.security.SecureRandom
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 android {
+    sourceSets.getByName("main").java.srcDir("build/generated/source/builtinkey/main") // v3.9 BuiltInKey.kt
     namespace = "com.sojib.matraki"
     compileSdk = 34
     buildToolsVersion = "34.0.0"
@@ -10,8 +12,8 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 21
-        versionName = "3.8"
+        versionCode = 22
+        versionName = "3.9"
     }
     // Release signing: values come from a gitignored keystore.properties file
     // (storeFile, storePassword, keyAlias, keyPassword) or environment variables
@@ -45,6 +47,35 @@ android {
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
+// v3.9 built-in Groq key (Whisper voice for everyone, no setup). Read from the gitignored secrets/groq.key in the
+// project root; without that file the key is empty and the keyboard uses the phone's voice. The key is XOR-masked
+// with a fresh random mask on every build into a generated Kotlin source (byte arrays only, never a string
+// constant) and decoded only in memory at runtime.
+val builtInKeyDir = layout.buildDirectory.dir("generated/source/builtinkey/main")
+val genBuiltInKey = tasks.register("genBuiltInKey") {
+    val keyFile = rootProject.file("secrets/groq.key")
+    if (keyFile.exists()) inputs.file(keyFile)
+    outputs.dir(builtInKeyDir)
+    outputs.upToDateWhen { false }
+    doLast {
+        val raw = if (keyFile.exists()) keyFile.readText().trim().toByteArray(Charsets.UTF_8) else ByteArray(0)
+        val mask = ByteArray(raw.size).also { SecureRandom().nextBytes(it) }
+        val enc = ByteArray(raw.size) { (raw[it].toInt() xor mask[it].toInt()).toByte() }
+        fun lit(b: ByteArray) = b.joinToString(",")
+        val out = builtInKeyDir.get().file("com/sojib/matraki/BuiltInKey.kt").asFile
+        out.parentFile.mkdirs()
+        out.writeText("""
+            |package com.sojib.matraki
+            |// generated at build time; do not edit or commit
+            |internal object BuiltInKey {
+            |    private val a = byteArrayOf(${lit(enc)})
+            |    private val b = byteArrayOf(${lit(mask)})
+            |    val value: String by lazy { if (a.isEmpty()) "" else String(ByteArray(a.size) { (a[it].toInt() xor b[it].toInt()).toByte() }, Charsets.UTF_8) }
+            |}
+            |""".trimMargin())
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(genBuiltInKey) }
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }

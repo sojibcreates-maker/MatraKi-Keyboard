@@ -8,12 +8,14 @@ import java.io.RandomAccessFile
 
 /**
  * v3.8 Whisper voice typing (Wispr-Flow style): MatraKi records 16 kHz mono PCM16 into a WAV in cacheDir,
- * sends it to OpenAI Whisper on Groq with the user's own API key, optionally tidies the text with a Groq chat
+ * sends it to OpenAI Whisper on Groq (the built-in key, or the user's own key when set), optionally tidies the text with a Groq chat
  * model, commits it, and deletes the recording. Nothing here touches the network unless the user tapped the mic.
  *
  * Models verified on console.groq.com/docs/speech-to-text and /docs/models (2026-12-02):
  *   whisper-large-v3 (most accurate, best for Bangla) · whisper-large-v3-turbo (faster, «দ্রুত মোড»)
- *   cleanup: openai/gpt-oss-120b (production, reasoning_effort low) → fallback llama-3.3-70b-versatile
+ *   cleanup: openai/gpt-oss-120b (production, reasoning_effort low) → fallback openai/gpt-oss-20b
+ * v3.9: clips over 30 s always use turbo (saves the shared quota); a real call with the built-in key was checked on
+ * 2026-12-02 (whisper-large-v3 + gpt-oss-120b → 200; llama-3.3-70b-versatile → 404 model_not_found on that key).
  */
 object Wav {
     const val RATE = 16000
@@ -78,7 +80,11 @@ object VoiceText {
     const val STT = "whisper-large-v3"
     const val STT_FAST = "whisper-large-v3-turbo"
     const val CLEAN = "openai/gpt-oss-120b"
-    const val CLEAN_FALLBACK = "llama-3.3-70b-versatile"
+    const val CLEAN_FALLBACK = "openai/gpt-oss-20b"
+    const val TURBO_AFTER_MS = 30_000L
+
+    /** large-v3 for short clips (most accurate for Bangla); turbo in «দ্রুত মোড» or for clips over 30 s. */
+    fun sttModel(fast: Boolean, durationMs: Long) = if (fast || durationMs > TURBO_AFTER_MS) STT_FAST else STT
 
     fun hasBangla(s: String) = s.any { it in '\u0980'..'\u09FF' }
 

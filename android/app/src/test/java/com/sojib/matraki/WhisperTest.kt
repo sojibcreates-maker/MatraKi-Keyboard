@@ -70,4 +70,11 @@ class WhisperTest {
         assertTrue(h.length <= 120); assertTrue(long.endsWith(h)); assertTrue(h.startsWith("word"))
         assertEquals("", VoiceText.contextHint(null))
     }
+
+    @Test fun sttModelChoice() {
+        assertEquals("whisper-large-v3", VoiceText.sttModel(false, 8_000))
+        assertEquals("whisper-large-v3", VoiceText.sttModel(false, 30_000))
+        assertEquals("whisper-large-v3-turbo", VoiceText.sttModel(false, 30_100))
+        assertEquals("whisper-large-v3-turbo", VoiceText.sttModel(true, 5_000))
+    }
 }

@@ -208,11 +208,18 @@ class Prefs(ctx: Context) {
     /** Drops settings that only v3.6's in-app download used. */
     fun dropOldUpdateKeys() { if (listOf("upd_auto_dl", "upd_wifi", "upd_ready").any { sp.contains(it) }) sp.edit().remove("upd_auto_dl").remove("upd_wifi").remove("upd_ready").apply() }
 
-    // v3.8 Whisper voice (Groq). The key lives only in these local prefs and is left out of the backup file.
+    // v3.8 Whisper voice (Groq). v3.9: a built-in key ships with the app, so Whisper works with no setup.
+    /** The user's own optional key; it lives only in these local prefs, is left out of backups and overrides the built-in key. */
     var groqKey: String get() = sp.getString("groq_key", "") ?: ""; set(v) = sp.edit().putString("groq_key", v.trim()).apply()
-    /** "phone" = the phone's speech recognizer, "whisper" = Whisper on Groq. Default: Whisper once a key is saved. */
-    var voiceEngine: String get() = sp.getString("voice_engine", null) ?: if (groqKey.isNotBlank()) "whisper" else "phone"; set(v) = sp.edit().putString("voice_engine", v).apply()
-    val useWhisper get() = voiceEngine == "whisper" && groqKey.isNotBlank()
+    val hasBuiltInKey get() = BuiltInKey.value.isNotEmpty()
+    val usingOwnKey get() = groqKey.isNotBlank()
+    /** The key a Whisper call uses: the user's own when set, else the built-in one ("" in builds without it). */
+    val activeKey: String get() = groqKey.ifBlank { BuiltInKey.value }
+    /** "phone" = the phone's speech recognizer, "whisper" = Whisper on Groq. Default: Whisper whenever a key is available. */
+    var voiceEngine: String get() = sp.getString("voice_engine", null) ?: if (activeKey.isNotBlank()) "whisper" else "phone"; set(v) = sp.edit().putString("voice_engine", v).apply()
+    val useWhisper get() = voiceEngine == "whisper" && activeKey.isNotBlank()
+    /** Longest single recording in seconds (default 60, at most 120) to protect the shared quota. */
+    var voiceMaxS: Int get() = sp.getInt("voice_max_s", 60).coerceIn(15, 120); set(v) = sp.edit().putInt("voice_max_s", v.coerceIn(15, 120)).apply()
     /** "layout" (follow the current layout), "auto", "bn", "en" */
     var voiceLang: String get() = sp.getString("voice_lang", "layout") ?: "layout"; set(v) = sp.edit().putString("voice_lang", v).apply()
     var voiceAiClean: Boolean get() = sp.getBoolean("voice_ai_clean", true); set(v) = sp.edit().putBoolean("voice_ai_clean", v).apply()
