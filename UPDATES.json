@@ -1,15 +1,15 @@
 {
-  "latest_version": "android-v3.1",
-  "release_title": "MatraKi Android v3.1",
+  "latest_version": "android-v3.5",
+  "release_title": "MatraKi for Android v3.5",
   "website_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/",
   "download_page_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.1",
-  "changelog": "## MatraKi Android v3.1 (versionCode 13) — Android 7.0+\n\n**⬇ APK:** https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.1.apk\n\n### নতুন কী\n- **অনুবাদ** (বাংলা ⇄ English, ইন্টারনেট লাগে) — 文A বোতাম; Banglish → বাংলা রূপান্তর আলাদা wand বোতামে\n- স্পেসে লং-প্রেস করে লেআউট বদল (Phonetic, Probhat, Unijoy, Borno, English)\n- কী-তে সোয়াইপ-আপে কোণার সংখ্যা/চিহ্ন\n- এডিট প্যানেল: কেস বদল, ১২৩ ⇄ 123, শব্দ গণনা, তারিখ/সময়\n- ক্লিপবোর্ড অটো-মুছে ফেলা (১ ঘণ্টা / ১ দিন / ৭ দিন), স্নিপেট এডিট\n\n### ঠিক করা হয়েছে\n- নম্বর/ফোন ফিল্ডে ASCII সংখ্যার নতুন নম্বর প্যাড\n- ইনকগনিটো ও পাসওয়ার্ড/নম্বর ফিল্ডে কোনো শেখা বা ইতিহাস সেভ হয় না\n- ইমোজি সার্চ, কম্পোজিং শব্দ, সিলেক্ট মোড, ক্লিপবোর্ড ও ডিকশনারির বিভিন্ন বাগ\n- ব্যাকআপে ক্লিপবোর্ড/OTP আর থাকে না; সেটিংস সব থিমে পড়া যায়\n\nPlay Protect সতর্ক করতে পারে (Play Store-এর বাইরের APK) — “Install anyway” চাপুন।\nFull changelog: android/CHANGELOG.md",
+  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.5",
+  "changelog": "## মাত্রা-কী Android v3.5\n\n**Download APK:** https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.5.apk (Android 7.0+)\n\n### What's new (v3.2 → v3.5)\n- Modern gradient Enter key with an icon that matches the action (send, search, go, next, done)\n- Active Shift / Caps on brass gradient; Delete and inactive Shift with new Lucide icons\n- New language key: full brass gradient, globe and layout name on one line\n- MatraKi logo in the suggestion bar (not clickable, can be turned off)\n- Cleaner toolbar: emoji, clipboard, translate, one-hand, settings. Incognito moved to Settings › Privacy\n- Clipboard pin/close/clear-all as small rounded chips\n\nLayouts: Phonetic, Probhat, Unijoy, Borno, English. Play Protect may warn because the APK is sideloaded. Full notes: android/CHANGELOG.md",
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "android-v3.1",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.1",
+      "latest-version": "android-v3.5",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.5",
       "appimage-url": "",
       "rpm-url": "",
       "changelog": "MatraKi v1.2.0 (Onyx Design System) - Edge-to-edge frameless UI, vector icon engine, in-app updater, brand new keycap aesthetics & adaptive theme"
