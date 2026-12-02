@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="bn">
+<html lang="bn" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MatraKi (মাত্রা-কী) v1.2.0 — AI Smart Bangla Keyboard for Linux</title>
-<meta name="description" content="MatraKi — Next-generation AI-powered Bangla phonetic keyboard for Linux. 38,592+ trained words, Harper grammar engine, live math calculator & unit converter. Now on Android too. Free & open source.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MatraKi (মাত্রা-কী) — AI Smart Bangla Keyboard for Windows, macOS, Linux &amp; Android</title>
+<meta name="description" content="MatraKi — Next-generation AI-powered Bangla phonetic keyboard. 38,592+ trained words, Harper grammar engine, live math calculator &amp; unit converter. Windows, macOS, Linux and Android. Free &amp; open source (GPL-3.0).">
+<meta name="theme-color" content="#0A0B0C">
+<meta property="og:title" content="MatraKi (মাত্রা-কী) — AI Smart Bangla Keyboard">
+<meta property="og:description" content="AI-powered Bangla phonetic keyboard for Windows, macOS, Linux &amp; Android. Free &amp; open source.">
+<meta property="og:image" content="https://sojibcreates-maker.github.io/MatraKi-Keyboard/logo.png">
+<meta property="og:url" content="https://sojibcreates-maker.github.io/MatraKi-Keyboard/">
 <link rel="icon" type="image/png" href="logo.png">
 
 <!-- Google Fonts: Tiro Bangla, Plus Jakarta Sans, JetBrains Mono -->
@@ -12,258 +17,423 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Tiro+Bangla:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+<script>
+  /* apply saved theme before paint */
+  document.documentElement.classList.add('js');
+  (function(){ try { var t = localStorage.getItem('matraki-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch(e){} })();
+</script>
+
 <style>
+  /* ───────────── Onyx / Paper tokens ───────────── */
   :root{
-    color-scheme: light;
-    /* Dark Onyx */
-    --stage:#0A0B0C; --dl-bg:#0E1012; --dl-card:#121416; --dl-alt:#191C1F; --dl-border:#2C3033;
-    --txt:#F2EEE6; --mut:#96988F;
-    --brand:#C9A961; --brand-hover:#DCC288; --on-brand:#15130E;
-    --accent:#D2B372; --accent-soft:#282216;
-    /* Light Paper */
-    --paper:#EDE9E0; --paper-card:#FAF8F3; --paper-alt:#F1EDE4; --paper-border:#D8D1C2;
-    --paper-txt:#1A1A18; --paper-mut:#6E6A60; --paper-accent:#8A6A2F; --paper-accent-soft:#EFE6D1;
+    --bg:#0A0B0C; --bg-2:#0E1012; --card:#121416; --key:#191C1F; --border:#2C3033;
+    --text:#F2EEE6; --muted:#96988F; --brass:#C9A961; --accent:#D2B372;
+    --brass-hover:#DCC288; --on-brass:#15130E; --accent-soft:rgba(201,169,97,.12); --accent-line:rgba(201,169,97,.35);
+    --glow:rgba(201,169,97,.20); --shadow:0 24px 60px rgba(0,0,0,.45);
     --red:#D96A55;
-    --sans:"Tiro Bangla", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+    --sans:"Plus Jakarta Sans", "Tiro Bangla", "Segoe UI", system-ui, sans-serif;
+    --bn:"Tiro Bangla", "Plus Jakarta Sans", serif;
     --mono:"JetBrains Mono", ui-monospace, Consolas, monospace;
+    --radius:20px;
+    color-scheme:dark;
+  }
+  [data-theme="light"]{
+    --bg:#EDE9E0; --bg-2:#E6E1D5; --card:#FAF8F3; --key:#F1EDE4; --border:#D8D1C2;
+    --text:#1A1A18; --muted:#5F5B52; --brass:#8A6A2F; --accent:#8A6A2F;
+    --brass-hover:#73571F; --on-brass:#FAF8F3; --accent-soft:rgba(138,106,47,.10); --accent-line:rgba(138,106,47,.35);
+    --glow:rgba(138,106,47,.14); --shadow:0 20px 50px rgba(26,26,24,.10);
+    color-scheme:light;
   }
   *{box-sizing:border-box; margin:0; padding:0}
-  html{scroll-behavior:smooth}
-  body{font-family:var(--sans); background:var(--paper); color:var(--paper-txt); line-height:1.6}
+  html{scroll-behavior:smooth; scroll-padding-top:76px; -webkit-text-size-adjust:100%}
+  body{font-family:var(--sans); background:var(--bg); color:var(--text); line-height:1.6; overflow-x:hidden;
+    transition:background .25s ease, color .25s ease}
+  img{max-width:100%; display:block}
+  a{color:var(--accent)}
+  :focus-visible{outline:2px solid var(--brass); outline-offset:3px; border-radius:8px}
+  .bn{font-family:var(--bn)}
+  .wrap{width:min(1160px,100%); margin:0 auto; padding:0 24px}
+  .skip{position:absolute; left:-999px; top:8px; background:var(--brass); color:var(--on-brass); padding:8px 14px; border-radius:8px; z-index:100}
+  .skip:focus{left:8px}
 
-  .wrap{width:min(1120px,100%); margin:0 auto; padding:0 24px}
-  .btn{display:inline-flex; align-items:center; gap:8px; border:none; cursor:pointer;
-    font-family:inherit; font-size:15px; font-weight:700; border-radius:999px;
-    padding:14px 28px; text-decoration:none; transition:.18s}
-  .btn-primary{background:var(--brand); color:var(--on-brand)}
-  .btn-primary:hover{background:var(--brand-hover); transform:translateY(-2px); box-shadow:0 8px 24px rgba(201,169,97,.28)}
-  .btn-ghost{background:transparent; color:var(--txt); border:1px solid var(--dl-border)}
-  .btn-ghost:hover{background:var(--dl-alt); border-color:var(--brand)}
-  .btn-mint{background:var(--paper-card); color:var(--paper-txt); border:1px solid var(--paper-border)}
-  .btn-mint:hover{transform:translateY(-2px); box-shadow:0 12px 28px rgba(0,0,0,.22)}
+  /* buttons */
+  .btn{display:inline-flex; align-items:center; justify-content:center; gap:10px; border:1px solid transparent; cursor:pointer;
+    font-family:var(--sans); font-size:15px; font-weight:700; border-radius:999px; padding:13px 24px; text-decoration:none;
+    transition:transform .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; line-height:1.2}
+  .btn svg{width:18px; height:18px; flex:none}
+  .btn-primary{background:var(--brass); color:var(--on-brass)}
+  .btn-primary:hover{background:var(--brass-hover); transform:translateY(-2px); box-shadow:0 10px 28px var(--glow)}
+  .btn-ghost{background:transparent; color:var(--text); border-color:var(--border)}
+  .btn-ghost:hover{border-color:var(--brass); background:var(--accent-soft); transform:translateY(-2px)}
 
-  /* ── nav ── */
-  nav{position:sticky; top:0; z-index:50; background:rgba(10,11,12,.90); backdrop-filter:blur(12px);
-    border-bottom:1px solid var(--dl-border)}
-  .nav-in{display:flex; align-items:center; gap:28px; height:64px}
-  .brand{display:flex; align-items:center; gap:12px; color:var(--txt); font-weight:700; font-size:18px;
-    text-decoration:none}
-  .brand img{width:36px; height:36px; border-radius:10px; object-fit:cover; display:block}
-  .brand-badge{background:var(--accent-soft); color:var(--accent); border:1px solid rgba(201,169,97,.35); font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; margin-left:2px}
-  .nav-links{display:flex; gap:22px; margin-left:auto; align-items:center}
-  .nav-links a{color:var(--mut); text-decoration:none; font-size:14px; font-weight:500; transition:color .15s}
-  .nav-links a:hover{color:var(--txt)}
-  .nav-cta{background:var(--brand); color:var(--on-brand) !important; font-weight:700 !important; padding:9px 20px; border-radius:999px}
-  .nav-cta:hover{background:var(--brand-hover)}
-  @media(max-width:820px){.nav-links a:not(.nav-cta){display:none}}
+  /* ───────────── nav ───────────── */
+  .nav{position:sticky; top:0; z-index:60; background:color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter:saturate(140%) blur(14px); -webkit-backdrop-filter:saturate(140%) blur(14px); border-bottom:1px solid var(--border)}
+  .nav-in{display:flex; align-items:center; gap:20px; height:64px}
+  .brand{display:flex; align-items:center; gap:11px; color:var(--text); font-weight:800; font-size:18px; text-decoration:none; letter-spacing:-.01em}
+  .brand img{width:34px; height:34px; border-radius:10px; object-fit:cover}
+  .brand .bn{color:var(--accent); font-weight:400; font-size:17px}
+  .nav-links{display:flex; gap:4px; margin-left:auto; align-items:center}
+  .nav-links a{color:var(--muted); text-decoration:none; font-size:14px; font-weight:600; padding:8px 12px; border-radius:999px; transition:color .15s, background .15s}
+  .nav-links a:hover{color:var(--text); background:var(--accent-soft)}
+  .nav-tools{display:flex; align-items:center; gap:8px}
+  .icon-btn{width:40px; height:40px; border-radius:999px; border:1px solid var(--border); background:transparent; color:var(--text);
+    display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:.15s}
+  .icon-btn:hover{border-color:var(--brass); background:var(--accent-soft)}
+  .icon-btn svg{width:18px; height:18px}
+  .nav-cta{padding:9px 18px; font-size:14px}
+  .menu-btn{display:none}
+  [data-theme="dark"] .i-sun{display:block} [data-theme="dark"] .i-moon{display:none}
+  [data-theme="light"] .i-sun{display:none} [data-theme="light"] .i-moon{display:block}
+  @media(max-width:960px){
+    .menu-btn{display:inline-flex}
+    .nav-links{position:absolute; top:64px; left:0; right:0; flex-direction:column; align-items:stretch; gap:2px; padding:12px 16px 18px;
+      background:var(--bg); border-bottom:1px solid var(--border); box-shadow:var(--shadow); display:none}
+    .nav-links.open{display:flex}
+    .nav-links a{padding:12px 14px; font-size:15px}
+    .nav-tools{margin-left:auto}
+  }
+  @media(max-width:520px){ .nav-cta{display:none} .brand .bn{display:none} }
 
-  /* ── hero ── */
-  .hero{background:var(--stage); color:var(--txt); padding:96px 0 80px; position:relative; overflow:hidden}
-  .hero::before{content:""; position:absolute; inset:-40% -20% auto; height:80%;
-    background:radial-gradient(620px 320px at 50% 0%, rgba(201,169,97,.22), transparent 70%); pointer-events:none}
-  .hero .wrap{position:relative; text-align:center; display:flex; flex-direction:column; align-items:center; gap:24px}
-  .hero-logo{width:92px; height:92px; border-radius:24px; box-shadow:0 16px 40px rgba(0,0,0,.65), 0 0 0 1px rgba(201,169,97,.25); display:block}
-  .hero h1{font-size:clamp(34px,6vw,56px); font-weight:800; letter-spacing:-.02em; color:var(--txt)}
-  .hero h1 .bn{color:var(--accent)}
-  .hero .tag{font-size:clamp(16px,2.5vw,21px); color:var(--brand); font-weight:600}
-  .hero p.sub{max-width:680px; color:var(--mut); font-size:16px; line-height:1.7}
-  .hero .cta{display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-top:6px}
-  .hero .ver{font-size:13px; color:var(--mut)}
+  /* ───────────── hero ───────────── */
+  .hero{position:relative; overflow:hidden; padding:88px 0 72px; isolation:isolate}
+  .hero::before{content:""; position:absolute; inset:-30% -10% auto; height:90%; z-index:-1; pointer-events:none;
+    background:radial-gradient(600px 340px at 50% 0%, var(--glow), transparent 70%)}
+  .hero::after{content:""; position:absolute; inset:0; z-index:-2; pointer-events:none; opacity:.5;
+    background-image:linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size:56px 56px; mask-image:radial-gradient(ellipse 70% 60% at 50% 20%, #000 20%, transparent 75%);
+    -webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 20%, #000 20%, transparent 75%)}
+  .hero .wrap{text-align:center; display:flex; flex-direction:column; align-items:center; gap:22px}
+  .pill{display:inline-flex; align-items:center; gap:8px; background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-line);
+    border-radius:999px; padding:6px 14px; font-size:13px; font-weight:700; text-decoration:none}
+  .pill .dot{width:7px; height:7px; border-radius:50%; background:var(--brass); box-shadow:0 0 0 4px var(--accent-soft)}
+  .hero-logo{width:84px; height:84px; border-radius:22px; box-shadow:0 18px 44px rgba(0,0,0,.5), 0 0 0 1px var(--accent-line)}
+  .hero h1{font-size:clamp(38px,7vw,72px); font-weight:800; letter-spacing:-.035em; line-height:1.05}
+  .hero h1 .bn{display:block; font-weight:400; color:var(--accent); font-size:.8em; letter-spacing:0; margin-top:6px}
+  .hero .tag{font-size:clamp(17px,2.4vw,22px); font-weight:700; color:var(--text)}
+  .hero .tag span{color:var(--brass)}
+  .hero p.sub{max-width:700px; color:var(--muted); font-size:clamp(15px,1.8vw,17px); line-height:1.75}
+  .platforms{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; width:min(820px,100%); margin-top:8px}
+  .plat{display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:16px; background:var(--card); border:1px solid var(--border);
+    color:var(--text); text-decoration:none; text-align:left; transition:.18s; position:relative}
+  .plat:hover{border-color:var(--brass); transform:translateY(-3px); box-shadow:0 14px 30px var(--glow)}
+  .plat svg{width:26px; height:26px; flex:none; color:var(--accent)}
+  .plat b{display:block; font-size:15px; line-height:1.2}
+  .plat small{display:block; color:var(--muted); font-size:12px; line-height:1.3}
+  .plat.is-you{border-color:var(--brass); background:linear-gradient(180deg, var(--accent-soft), transparent), var(--card)}
+  .plat.is-you::after{content:"Your device"; position:absolute; top:-9px; right:12px; font-size:10.5px; font-weight:800; letter-spacing:.04em;
+    background:var(--brass); color:var(--on-brass); padding:2px 8px; border-radius:999px}
+  @media(max-width:760px){ .platforms{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  .hero .sub-cta{display:flex; gap:12px; flex-wrap:wrap; justify-content:center}
+  .hero .ver{font-size:13px; color:var(--muted)}
   .hero .ver b{color:var(--accent)}
+  .stats{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; width:100%; margin-top:26px;
+    background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden}
+  .stat{background:var(--card); padding:22px 20px; text-align:left}
+  .stat b{font-size:clamp(22px,3vw,30px); color:var(--accent); display:block; letter-spacing:-.02em; line-height:1.15}
+  .stat span{font-size:13px; color:var(--muted)}
+  @media(max-width:760px){ .stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
 
-  /* stats strip */
-  .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px;
-    width:100%; margin-top:24px}
-  .stat{background:var(--dl-card); border:1px solid var(--dl-border); border-radius:18px;
-    padding:20px 22px; text-align:left}
-  .stat b{font-size:26px; color:var(--accent); display:block; letter-spacing:-.01em}
-  .stat span{font-size:12.5px; color:var(--mut)}
+  /* ───────────── sections ───────────── */
+  section{padding:96px 0; position:relative}
+  .alt{background:var(--bg-2); border-top:1px solid var(--border); border-bottom:1px solid var(--border)}
+  .sec-head{text-align:center; max-width:680px; margin:0 auto 48px}
+  .kick{display:inline-block; font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin-bottom:12px}
+  .sec-head h2{font-size:clamp(28px,4.2vw,44px); font-weight:800; letter-spacing:-.03em; line-height:1.12}
+  .sec-head p{color:var(--muted); margin-top:14px; font-size:16px}
+  @media(max-width:600px){ section{padding:68px 0} .sec-head{margin-bottom:34px} .wrap{padding:0 16px} }
 
-  /* ── Interactive Web Studio ── */
-  .studio-sec{background:var(--dl-bg); border-top:1px solid var(--dl-border); border-bottom:1px solid var(--dl-border); padding:64px 0}
-  .studio-card{background:var(--dl-card); border:1px solid var(--dl-border); border-radius:24px; padding:24px; max-width:920px; margin:0 auto; box-shadow:0 24px 64px rgba(0,0,0,.45)}
-  .studio-bar{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding-bottom:16px; border-bottom:1px solid var(--dl-border); margin-bottom:18px}
-  .studio-bar .left{display:flex; align-items:center; gap:10px}
-  .studio-pill{display:inline-flex; align-items:center; gap:8px; background:var(--accent-soft); color:var(--accent); border:1px solid rgba(201,169,97,.35); border-radius:999px; padding:6px 16px; font-size:13px; font-weight:700}
-  .studio-dot{width:8px; height:8px; border-radius:50%; background:var(--red); display:inline-block}
-  .studio-input{width:100%; min-height:110px; background:var(--stage); border:1px solid var(--dl-border); border-radius:14px; color:var(--txt); font-family:var(--sans); font-size:18px; padding:16px; outline:none; resize:vertical; line-height:1.6}
-  .studio-input:focus{border-color:var(--brand)}
-  .studio-output-label{font-size:12.5px; font-weight:700; color:var(--accent); margin:14px 0 6px; display:flex; align-items:center; gap:8px}
-  .studio-output{min-height:70px; background:var(--dl-alt); border:1px solid var(--dl-border); border-radius:14px; color:var(--txt); font-family:var(--sans); font-size:20px; padding:16px; line-height:1.6}
+  /* ───────────── live studio ───────────── */
+  .studio-card{background:var(--card); border:1px solid var(--border); border-radius:26px; padding:clamp(12px,2.6vw,26px);
+    max-width:960px; margin:0 auto; box-shadow:var(--shadow)}
+  .studio-bar{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-bottom:16px;
+    border-bottom:1px solid var(--border); margin-bottom:16px}
+  .studio-bar .left{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .studio-pill{display:inline-flex; align-items:center; gap:8px; background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-line);
+    border-radius:999px; padding:6px 14px; font-size:13px; font-weight:700; font-family:var(--bn)}
+  .studio-dot{width:8px; height:8px; border-radius:50%; background:var(--red); display:inline-block; animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .studio-meta{color:var(--muted); font-size:13px; font-family:var(--bn)}
+  .studio-ctrls{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .layout-select{appearance:none; -webkit-appearance:none; background:var(--key) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23C9A961' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;
+    color:var(--text); border:1px solid var(--border); border-radius:999px; padding:7px 34px 7px 14px; font-size:13px; font-weight:700; font-family:var(--sans); cursor:pointer}
+  .layout-select:hover{border-color:var(--brass)}
+  .demo-btn{background:var(--key); border:1px solid var(--border); color:var(--accent); border-radius:999px; padding:7px 14px; font-size:13px; font-weight:700;
+    cursor:pointer; font-family:var(--bn); transition:.15s; display:inline-flex; align-items:center; gap:6px}
+  .demo-btn:hover{border-color:var(--brass); background:var(--accent-soft)}
+  .studio-io{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+  @media(max-width:760px){ .studio-io{grid-template-columns:1fr} }
+  .io-label{font-size:12.5px; font-weight:700; color:var(--accent); margin:0 0 6px; display:flex; align-items:center; gap:8px; font-family:var(--bn)}
+  .studio-input{width:100%; min-height:120px; background:var(--bg); border:1px solid var(--border); border-radius:14px; color:var(--text);
+    font-family:var(--bn); font-size:18px; padding:14px 16px; outline:none; resize:vertical; line-height:1.6; transition:border-color .15s}
+  .studio-input:focus{border-color:var(--brass); box-shadow:0 0 0 3px var(--accent-soft)}
+  .studio-output{min-height:120px; background:var(--key); border:1px solid var(--border); border-radius:14px; color:var(--text);
+    font-family:var(--bn); font-size:20px; padding:14px 16px; line-height:1.6; white-space:pre-wrap; word-break:break-word}
   .studio-tags{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}
-  .st-tag{background:var(--stage); border:1px solid var(--dl-border); border-radius:8px; padding:4px 10px; font-size:12px; color:var(--mut); cursor:pointer; font-family:var(--mono); transition:.15s}
-  .st-tag:hover{border-color:var(--brand); color:var(--accent)}
-  .demo-btn{background:var(--dl-alt); border:1px solid var(--dl-border); color:var(--accent); border-radius:999px; padding:5px 14px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; transition:.15s; display:inline-flex; align-items:center; gap:6px}
-  .demo-btn:hover{border-color:var(--brand); background:var(--accent-soft)}
+  .st-tag{background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font-size:12px; color:var(--muted);
+    cursor:pointer; font-family:var(--mono); transition:.15s}
+  .st-tag:hover{border-color:var(--brass); color:var(--accent)}
 
-  /* ── Live Candidates & Onyx Virtual Keyboard ── */
-  .kb-cands{display:flex; gap:8px; flex-wrap:wrap; align-items:center; min-height:34px; margin-top:12px}
-  .kb-cand{background:var(--dl-alt); border:1px solid var(--dl-border); color:var(--txt); border-radius:999px; padding:4px 13px; font-size:13.5px; cursor:pointer; transition:.15s; display:inline-flex; align-items:center; gap:6px}
-  .kb-cand:first-child{background:var(--accent-soft); border-color:rgba(201,169,97,.5); color:var(--accent); font-weight:700}
-  .kb-cand:hover{border-color:var(--brand); transform:translateY(-1px)}
-  .kb-cand .num{font-family:var(--mono); font-size:11px; color:var(--mut)}
+  .kb-cands{display:flex; gap:8px; flex-wrap:wrap; align-items:center; min-height:36px; margin-top:12px}
+  .kb-cand{background:var(--key); border:1px solid var(--border); color:var(--text); border-radius:999px; padding:5px 13px; font-size:14px; font-family:var(--bn);
+    cursor:pointer; transition:.15s; display:inline-flex; align-items:center; gap:6px}
+  .kb-cand:first-child{background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent); font-weight:700}
+  .kb-cand:hover{border-color:var(--brass); transform:translateY(-1px)}
+  .kb-cand .num{font-family:var(--mono); font-size:11px; color:var(--muted)}
 
-  .kb-chassis{margin-top:16px; background:#090A0B; border:1px solid var(--dl-border); border-radius:18px; padding:14px; box-shadow:inset 0 2px 10px rgba(0,0,0,.6); user-select:none}
-  .kb-rows{display:flex; flex-direction:column; gap:7px}
-  .kb-row{display:flex; gap:6px; justify-content:center}
-  .kb-key{position:relative; flex:1 1 0; min-width:34px; height:48px; background:linear-gradient(180deg, #212427 0%, #17191B 100%);
-    border:1px solid #35393D; border-bottom:3px solid #060708; border-radius:9px; color:#F3EFE6;
-    cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; padding:4px 7px;
+  /* ── Responsive Onyx keyboard ── */
+  .kb-chassis{--kgap:clamp(3px,.75vw,7px); --kh:clamp(42px,6.2vw,54px);
+    margin-top:14px; background:#08090A; border:1px solid #2C3033; border-radius:18px; padding:clamp(5px,1.4vw,14px);
+    box-shadow:inset 0 2px 12px rgba(0,0,0,.6); user-select:none; -webkit-user-select:none; overflow:hidden; touch-action:manipulation}
+  .kb-rows{display:flex; flex-direction:column; gap:var(--kgap); width:100%}
+  .kb-row{display:flex; gap:var(--kgap); width:100%}
+  .kb-key{position:relative; flex:1 1 0; min-width:0; height:var(--kh); background:linear-gradient(180deg,#212427 0%,#17191B 100%);
+    border:1px solid #35393D; border-bottom:3px solid #060708; border-radius:clamp(6px,1vw,9px); color:#F3EFE6;
+    cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; padding:4px 7px; overflow:hidden;
     transition:transform .08s ease, background .08s ease, border-color .08s ease, box-shadow .08s ease;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.06); font-family:inherit}
-  .kb-key:hover{border-color:#5A5342; background:linear-gradient(180deg, #272B2F 0%, #1C1F22 100%)}
-  .kb-key .en{font-family:var(--mono); font-size:10px; font-weight:600; color:#96988F; line-height:1; text-align:left}
-  .kb-key .bn{font-family:var(--sans); font-size:14.5px; font-weight:600; color:#F3EFE6; line-height:1.1; text-align:right; align-self:flex-end}
-  .kb-key.fn{flex:1.45 1 0; background:linear-gradient(180deg, #191C1F 0%, #121416 100%); align-items:center; justify-content:center}
-  .kb-key.fn .en{font-size:11px; color:#BDBCB2; text-align:center}
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06); font-family:inherit; -webkit-tap-highlight-color:transparent}
+  .kb-key:hover{border-color:#5A5342; background:linear-gradient(180deg,#272B2F 0%,#1C1F22 100%)}
+  .kb-key .en{font-family:var(--mono); font-size:10px; font-weight:600; color:#96988F; line-height:1; text-align:left; white-space:nowrap}
+  .kb-key .bn{font-family:var(--bn); font-size:clamp(13px,1.6vw,16px); color:#F3EFE6; line-height:1.15; text-align:right; align-self:flex-end; white-space:nowrap}
+  .kb-key.fn{flex:1.45 1 0; background:linear-gradient(180deg,#191C1F 0%,#121416 100%); flex-direction:row; align-items:center; justify-content:center; gap:5px}
+  .kb-key.fn .ic{font-size:15px; line-height:1; color:#D2B372}
+  .kb-key.fn .tx{font-family:var(--bn); font-size:12px; color:#BDBCB2; white-space:nowrap}
   .kb-key.wide{flex:1.85 1 0}
-  .kb-key.space{flex:5.2 1 0; align-items:center; justify-content:center}
-  .kb-key.space .bn{align-self:center; font-size:12.5px; color:var(--accent); letter-spacing:.02em}
-  .kb-key.pressed, .kb-key.shift-on{background:linear-gradient(180deg, #D8BC80 0%, #C9A961 100%) !important;
-    border-color:#E7D2A2 !important; border-bottom-color:#7E652B !important; transform:translateY(2px);
-    box-shadow:0 0 18px rgba(201,169,97,.42), inset 0 1px 0 rgba(255,255,255,.45)}
-  .kb-key.pressed .en, .kb-key.pressed .bn,
-  .kb-key.shift-on .en, .kb-key.shift-on .bn{color:#15130E !important; font-weight:700}
-  @media(max-width:720px){
-    .kb-chassis{padding:8px; overflow-x:auto}
-    .kb-rows{min-width:600px}
-    .kb-key{height:42px; padding:3px 5px}
-    .kb-key .bn{font-size:13px}
+  .kb-key.space{flex:5.2 1 0; align-items:center; justify-content:center; flex-direction:row; gap:8px}
+  .kb-key.space .tx{font-family:var(--mono); font-size:11px; color:#96988F}
+  .kb-key.space .sub{font-family:var(--bn); font-size:13px; color:#D2B372; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .kb-key.pressed, .kb-key.shift-on{background:linear-gradient(180deg,#D8BC80 0%,#C9A961 100%) !important; border-color:#E7D2A2 !important;
+    border-bottom-color:#7E652B !important; transform:translateY(2px); box-shadow:0 0 18px rgba(201,169,97,.42), inset 0 1px 0 rgba(255,255,255,.45)}
+  .kb-key.pressed .en, .kb-key.pressed .bn, .kb-key.pressed .ic, .kb-key.pressed .tx, .kb-key.pressed .sub,
+  .kb-key.shift-on .en, .kb-key.shift-on .bn, .kb-key.shift-on .ic, .kb-key.shift-on .tx{color:#15130E !important; font-weight:700}
+  /* tablet */
+  @media(max-width:760px){
+    .kb-key{padding:3px 4px}
+    .kb-key .en{font-size:9px}
+    .kb-key.fn .tx{display:none}
+    .kb-key.fn .ic{font-size:16px}
+  }
+  /* phones: stacked labels, optional keys hidden so every row fits the width */
+  @media(max-width:560px){
+    .kb-chassis{--kgap:3px; --kh:clamp(40px,11.5vw,48px); border-radius:14px}
+    .kb-key{flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:2px 0; border-radius:6px; border-bottom-width:2px}
+    .kb-key .en{font-size:clamp(8px,2.3vw,10px); text-align:center}
+    .kb-key .bn{font-size:clamp(12px,3.9vw,16px); align-self:center; text-align:center}
+    .kb-key.opt{display:none}
+    .kb-key.fn{flex:1.35 1 0}
+    .kb-key.wide{flex:1.5 1 0}
+    .kb-key.space{flex:4 1 0}
+    .kb-key.space .tx{display:none}
+    .kb-key.space .sub{font-size:12px}
+    .studio-input,.studio-output{min-height:88px; font-size:17px}
   }
 
-  /* ── Screenshots Gallery ── */
-  .shots-sec{padding:84px 0; background:var(--paper)}
-  .shots-switch{display:flex; justify-content:center; gap:8px; margin-bottom:32px}
-  .switch-btn{background:var(--paper-card); border:1px solid var(--paper-border); color:var(--paper-mut); padding:9px 24px; border-radius:999px; font-size:13.5px; font-weight:700; cursor:pointer; transition:.15s}
-  .switch-btn.active{background:var(--paper-txt); color:var(--paper-card); border-color:var(--paper-txt)}
-  .shots-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:24px}
-  .shot-card{background:var(--paper-card); border-radius:20px; overflow:hidden; border:1px solid var(--paper-border); box-shadow:0 8px 24px rgba(26,26,24,.06); transition:.2s; display:flex; flex-direction:column}
-  .shot-card:hover{transform:translateY(-4px); box-shadow:0 18px 48px rgba(26,26,24,.12); border-color:var(--paper-accent)}
-  .shot-frame{background:var(--stage); padding:14px; display:flex; align-items:center; justify-content:center; min-height:220px; border-bottom:1px solid var(--paper-border); transition:background .2s}
-  .shots-sec.light-preview .shot-frame{background:var(--paper-alt)}
-  .shot-card img{max-width:100%; max-height:360px; width:auto; height:auto; display:block; border-radius:8px}
-  .shot-card .cap{padding:16px 20px}
-  .shot-card h4{font-size:15px; font-weight:700; margin-bottom:4px; color:var(--paper-txt)}
-  .shot-card p{font-size:13px; color:var(--paper-mut)}
+  /* ───────────── features ───────────── */
+  .fgrid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px}
+  @media(max-width:900px){ .fgrid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media(max-width:600px){ .fgrid{grid-template-columns:1fr} }
+  .fcard{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:26px; transition:.2s; position:relative; overflow:hidden}
+  .fcard::before{content:""; position:absolute; inset:0 0 auto; height:1px; background:linear-gradient(90deg, transparent, var(--accent-line), transparent); opacity:0; transition:.2s}
+  .fcard:hover{transform:translateY(-4px); border-color:var(--accent-line); box-shadow:0 18px 40px var(--glow)}
+  .fcard:hover::before{opacity:1}
+  .fic{width:46px; height:46px; border-radius:14px; background:var(--accent-soft); border:1px solid var(--accent-line);
+    display:flex; align-items:center; justify-content:center; font-size:21px; margin-bottom:16px}
+  .fcard h3{font-size:17px; font-weight:800; margin-bottom:8px; letter-spacing:-.01em}
+  .fcard p{font-size:14px; color:var(--muted)}
 
-  section{padding:84px 0}
-  .sec-head{text-align:center; max-width:640px; margin:0 auto 48px}
-  .sec-head .kick{font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
-    color:var(--paper-accent); display:block; margin-bottom:10px}
-  .sec-head h2{font-size:clamp(26px,4vw,38px); font-weight:800; letter-spacing:-.02em}
-  .sec-head p{color:var(--paper-mut); margin-top:12px; font-size:15.5px}
+  /* ───────────── layouts ───────────── */
+  .lgrid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px}
+  @media(max-width:900px){ .lgrid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media(max-width:520px){ .lgrid{grid-template-columns:1fr} }
+  .lcard{background:var(--card); border:1px solid var(--border); border-radius:18px; padding:20px 22px; display:flex; flex-direction:column; gap:8px; transition:.18s}
+  .lcard:hover{border-color:var(--accent-line)}
+  .lcard .lt{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  .lcard h3{font-size:16.5px; font-weight:800}
+  .lcard .glyph{font-family:var(--bn); font-size:26px; color:var(--accent); line-height:1}
+  .lcard p{font-size:13.5px; color:var(--muted); flex:1}
+  .lcard .try{align-self:flex-start; background:transparent; border:1px solid var(--border); color:var(--accent); border-radius:999px; padding:6px 14px;
+    font-size:12.5px; font-weight:700; cursor:pointer; font-family:var(--sans); transition:.15s}
+  .lcard .try:hover{border-color:var(--brass); background:var(--accent-soft)}
+  .lnote{margin-top:22px; text-align:center; color:var(--muted); font-size:14px}
+  .lnote b{color:var(--text)}
 
-  /* feature cards */
-  .fgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px}
-  .fcard{background:var(--paper-card); border:1px solid var(--paper-border); border-radius:20px; padding:26px;
-    transition:.2s; box-shadow:0 2px 10px rgba(26,26,24,.04)}
-  .fcard:hover{transform:translateY(-4px); box-shadow:0 18px 40px rgba(26,26,24,.10); border-color:var(--paper-accent)}
-  .fic{width:46px; height:46px; border-radius:14px; background:var(--paper-accent-soft); color:var(--paper-accent);
-    display:flex; align-items:center; justify-content:center; font-size:21px; margin-bottom:16px; border:1px solid var(--paper-border)}
-  .fcard h3{font-size:16.5px; font-weight:700; margin-bottom:8px; color:var(--paper-txt)}
-  .fcard p{font-size:13.5px; color:var(--paper-mut)}
+  /* ───────────── screenshots ───────────── */
+  .shots-switch{display:inline-flex; gap:4px; margin-top:22px; padding:4px; border:1px solid var(--border); border-radius:999px; background:var(--card)}
+  .switch-btn{background:transparent; border:0; color:var(--muted); padding:8px 20px; border-radius:999px; font-size:13.5px; font-weight:700; cursor:pointer; font-family:var(--sans); transition:.15s}
+  .switch-btn.active{background:var(--brass); color:var(--on-brass)}
+  .shots-grid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px}
+  @media(max-width:900px){ .shots-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media(max-width:600px){ .shots-grid{grid-template-columns:1fr} }
+  .shot-card{background:var(--card); border-radius:var(--radius); overflow:hidden; border:1px solid var(--border); transition:.2s; display:flex; flex-direction:column}
+  .shot-card:hover{transform:translateY(-4px); border-color:var(--accent-line); box-shadow:0 18px 44px var(--glow)}
+  .shot-frame{background:#0A0B0C; padding:14px; display:flex; align-items:center; justify-content:center; min-height:220px; border-bottom:1px solid var(--border); transition:background .2s}
+  .light-preview .shot-frame{background:#F1EDE4}
+  .shot-card img{max-width:100%; max-height:340px; width:auto; height:auto; border-radius:8px}
+  .shot-card .cap{padding:16px 20px 20px}
+  .shot-card h4{font-size:15px; font-weight:800; margin-bottom:4px}
+  .shot-card p{font-size:13px; color:var(--muted)}
 
-  /* dark band: shortcuts & downloads */
-  .band{background:var(--stage); color:var(--txt)}
-  .band .sec-head h2{color:var(--txt)}
-  .band .sec-head p{color:var(--mut)}
-  .band .sec-head .kick{color:var(--accent)}
-  .cheat{display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px}
-  .cheat .row{display:flex; align-items:center; gap:14px; background:var(--dl-card);
-    border:1px solid var(--dl-border); border-radius:14px; padding:14px 18px}
-  .kbd{font-family:var(--mono); font-size:13px; font-weight:700; color:var(--accent);
-    background:var(--dl-alt); border:1px solid var(--dl-border); border-radius:8px;
-    padding:5px 12px; white-space:nowrap}
-  .cheat .row .d{font-size:13.5px; color:var(--mut)}
-  .cheat .row .d b{color:var(--txt); display:block; font-size:14px}
+  /* ───────────── shortcuts ───────────── */
+  .cheat{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+  @media(max-width:900px){ .cheat{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media(max-width:600px){ .cheat{grid-template-columns:1fr} }
+  .cheat .row{display:flex; align-items:center; gap:14px; background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px 16px}
+  .kbd{font-family:var(--mono); font-size:12.5px; font-weight:700; color:var(--accent); background:var(--key); border:1px solid var(--border);
+    border-bottom-width:2px; border-radius:8px; padding:5px 10px; white-space:nowrap}
+  .cheat .row .d{font-size:13px; color:var(--muted); line-height:1.45}
+  .cheat .row .d b{color:var(--text); display:block; font-size:14px}
 
-  /* comparison table */
-  .tbl-wrap{overflow-x:auto; border-radius:20px; border:1px solid var(--paper-border); background:var(--paper-card);
-    box-shadow:0 4px 18px rgba(26,26,24,.05)}
-  table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:640px}
-  th{background:var(--paper-alt); text-align:left; padding:14px 18px; font-size:12px;
-    text-transform:uppercase; letter-spacing:.06em; color:var(--paper-accent)}
-  td{padding:13px 18px; border-top:1px solid var(--paper-border)}
-  td.ok{color:var(--paper-accent); font-weight:700; white-space:nowrap}
-  td.no{color:#B04A4A; white-space:nowrap}
-  tr.hl td{background:#F5F1E7}
-  tr.hl td:first-child{font-weight:700; color:var(--paper-txt)}
+  /* ───────────── compare ───────────── */
+  .tbl-wrap{overflow-x:auto; border-radius:var(--radius); border:1px solid var(--border); background:var(--card); -webkit-overflow-scrolling:touch}
+  table{width:100%; border-collapse:collapse; font-size:14px; min-width:640px}
+  th{background:var(--key); text-align:left; padding:14px 18px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--accent)}
+  th:nth-child(2){color:var(--text)}
+  td{padding:14px 18px; border-top:1px solid var(--border); color:var(--muted)}
+  td:first-child{color:var(--text); font-weight:700}
+  td.ok{color:var(--accent); font-weight:700; background:var(--accent-soft)}
+  td.no{color:var(--muted)}
 
-  /* download */
-  .dl-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px}
-  .dl{background:var(--dl-card); border:1px solid var(--dl-border); border-radius:18px;
-    padding:22px; color:var(--txt); text-decoration:none; display:flex; flex-direction:column;
-    gap:6px; transition:.18s}
-  .dl:hover{border-color:var(--brand); transform:translateY(-3px)}
-  .dl .fmt{font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--accent);
-    text-transform:uppercase}
-  .dl .name{font-weight:700; font-size:15px}
-  .dl .os{font-size:12.5px; color:var(--mut)}
-  .install{background:var(--dl-card); border:1px solid var(--dl-border); border-radius:16px;
-    padding:18px 20px; font-family:var(--mono); font-size:13px; color:#DDD7CB;
-    overflow-x:auto; margin-top:14px}
+  /* ───────────── downloads ───────────── */
+  .dl-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
+  @media(max-width:760px){ .dl-grid{grid-template-columns:minmax(0,1fr)} }
+  .pcard{min-width:0; background:var(--card); border:1px solid var(--border); border-radius:22px; padding:24px; display:flex; flex-direction:column; gap:14px; scroll-margin-top:84px}
+  .pcard.span2{grid-column:1/-1}
+  .pcard.android{background:linear-gradient(135deg, var(--accent-soft), transparent 60%), var(--card); border-color:var(--accent-line)}
+  .phead{display:flex; align-items:center; gap:14px}
+  .phead .pic{width:46px; height:46px; border-radius:14px; background:var(--key); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; color:var(--accent); flex:none}
+  .phead .pic svg{width:24px; height:24px}
+  .phead h3{font-size:19px; font-weight:800; letter-spacing:-.01em}
+  .phead p{font-size:13px; color:var(--muted)}
+  .phead .badge{margin-left:auto; font-size:11px; font-weight:800; color:var(--accent); background:var(--accent-soft); border:1px solid var(--accent-line); border-radius:999px; padding:3px 10px; white-space:nowrap}
+  .dl-list{display:flex; flex-direction:column; gap:8px}
+  .dl-list.cols{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+  .dl{display:flex; align-items:center; gap:14px; padding:13px 16px; border:1px solid var(--border); border-radius:14px; background:var(--bg);
+    color:var(--text); text-decoration:none; transition:.16s}
+  .dl:hover{border-color:var(--brass); transform:translateX(3px); background:var(--accent-soft)}
+  .dl .fmt{font-family:var(--mono); font-size:11px; font-weight:700; color:var(--accent); background:var(--accent-soft); border-radius:6px; padding:3px 7px; flex:none; min-width:76px; text-align:center}
+  .dl .meta{display:flex; flex-direction:column; min-width:0; flex:1}
+  .dl .name{font-weight:700; font-size:14.5px}
+  .dl .os{font-size:12.5px; color:var(--muted)}
+  .dl .arrow{margin-left:auto; color:var(--muted); flex:none; transition:.16s}
+  .dl:hover .arrow{color:var(--accent)}
+  .dl.primary{background:var(--brass); border-color:var(--brass); color:var(--on-brass)}
+  .dl.primary .fmt{background:rgba(0,0,0,.14); color:var(--on-brass)}
+  .dl.primary .os, .dl.primary .arrow{color:var(--on-brass); opacity:.8}
+  .dl.primary:hover{background:var(--brass-hover)}
+  .note{font-size:13px; color:var(--muted)}
+  .install{background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:16px 18px; font-family:var(--mono); font-size:12.5px;
+    color:var(--text); overflow-x:auto; white-space:pre; line-height:1.7}
   .install .cm{color:var(--accent)}
+  .all-rel{text-align:center; margin-top:28px}
 
-  /* faq */
-  .faq{max-width:760px; margin:0 auto; display:flex; flex-direction:column; gap:12px}
-  details{background:var(--paper-card); border:1px solid var(--paper-border); border-radius:16px; padding:18px 22px}
-  details[open]{border-color:var(--paper-accent)}
-  summary{cursor:pointer; font-weight:700; font-size:15px; list-style:none; display:flex;
-    justify-content:space-between; align-items:center; gap:12px; color:var(--paper-txt)}
-  summary::after{content:"+"; color:var(--paper-accent); font-size:20px; font-weight:400}
-  details[open] summary::after{content:"–"}
-  details p{margin-top:12px; color:var(--paper-mut); font-size:14px}
-  details code{font-family:var(--mono); font-size:12.5px; background:var(--paper-accent-soft);
-    color:var(--paper-accent); border-radius:6px; padding:2px 7px}
+  /* ───────────── faq ───────────── */
+  .faq{max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:10px}
+  .faq details{background:var(--card); border:1px solid var(--border); border-radius:16px; transition:border-color .2s}
+  .faq details[open]{border-color:var(--accent-line)}
+  .faq summary{cursor:pointer; font-weight:700; font-size:15.5px; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:14px; padding:18px 22px}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:""; width:10px; height:10px; flex:none; border-right:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(45deg) translateY(-3px); transition:transform .25s}
+  .faq details[open] summary::after{transform:rotate(-135deg) translateY(-2px)}
+  .faq .ans{padding:0 22px 20px; color:var(--muted); font-size:14.5px}
+  .faq details[open] .ans{animation:fadeDown .3s ease}
+  @keyframes fadeDown{from{opacity:0; transform:translateY(-6px)}to{opacity:1; transform:none}}
+  .faq code{font-family:var(--mono); font-size:12.5px; background:var(--accent-soft); color:var(--accent); border-radius:6px; padding:2px 7px}
 
-  /* footer */
-  footer{background:var(--stage); color:var(--mut); padding:56px 0 40px; border-top:1px solid var(--dl-border)}
-  .foot-in{display:flex; flex-wrap:wrap; gap:28px; justify-content:space-between; align-items:flex-start}
-  .foot-in .brand{color:var(--txt)}
-  footer a{color:var(--accent); text-decoration:none}
-  footer a:hover{text-decoration:underline}
-  .foot-links{display:flex; gap:20px; flex-wrap:wrap; font-size:14px}
-  .copyright{margin-top:32px; padding-top:24px; border-top:1px solid var(--dl-border);
-    font-size:12.5px; display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between}
+  /* ───────────── support / footer ───────────── */
+  .support{background:var(--card); border:1px solid var(--accent-line); border-radius:26px; padding:clamp(26px,5vw,48px); text-align:center;
+    display:flex; flex-direction:column; align-items:center; gap:14px; background-image:radial-gradient(500px 200px at 50% 0%, var(--glow), transparent 70%)}
+  .support h2{font-size:clamp(24px,3.5vw,34px); font-weight:800; letter-spacing:-.02em}
+  .support p{color:var(--muted); max-width:560px}
+  footer{border-top:1px solid var(--border); padding:56px 0 36px; color:var(--muted)}
+  .foot-in{display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:32px}
+  @media(max-width:760px){ .foot-in{grid-template-columns:1fr 1fr} .foot-about{grid-column:1/-1} }
+  .foot-about p{font-size:14px; margin-top:12px; max-width:360px}
+  .foot-col h4{color:var(--text); font-size:13px; text-transform:uppercase; letter-spacing:.1em; margin-bottom:12px}
+  .foot-col a{display:block; color:var(--muted); text-decoration:none; font-size:14px; padding:4px 0}
+  .foot-col a:hover{color:var(--accent)}
+  .foot-col a.donate{color:var(--red); font-weight:700}
+  .copyright{margin-top:40px; padding-top:22px; border-top:1px solid var(--border); font-size:13px; display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between}
+  .copyright a{color:var(--accent); text-decoration:none}
+
+  /* reveal animation */
+  .js .reveal{opacity:0; transform:translateY(18px); transition:opacity .6s ease, transform .6s ease}
+  .js .reveal.in{opacity:1; transform:none}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none !important; transition:none !important}
+    .js .reveal{opacity:1; transform:none}
+  }
 </style>
 </head>
 <body>
+<a class="skip" href="#studio">Skip to live keyboard</a>
 
-<nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-win" viewBox="0 0 24 24"><path fill="currentColor" d="M3 5.1 10.2 4v7.3H3zM11.2 3.9 21 2.5v8.8h-9.8zM3 12.3h7.2v7.4L3 18.6zM11.2 12.3H21v9.2l-9.8-1.4z"/></symbol>
+  <symbol id="i-mac" viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></symbol>
+  <symbol id="i-linux" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m7 10 3 2.5L7 15M12.5 15.5H17"/></g></symbol>
+  <symbol id="i-android" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10.5h12V18a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 18z"/><path d="M6 9a6 6 0 0 1 12 0zM8 4l1.3 2M16 4l-1.3 2M9 19.5V22M15 19.5V22M3.5 11v5M20.5 11v5"/></g></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></g></symbol>
+  <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 2.9.8.1-.7.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></symbol>
+</svg>
+
+<nav class="nav" aria-label="Main">
   <div class="wrap nav-in">
-    <a class="brand" href="#">
-      <img src="logo.png" alt="MatraKi Logo">
-      MatraKi <span class="brand-badge">v1.2.0</span>
+    <a class="brand" href="#top">
+      <img src="logo.png" alt="MatraKi Logo" width="34" height="34">
+      MatraKi <span class="bn">মাত্রা-কী</span>
     </a>
-    <div class="nav-links">
+    <div class="nav-links" id="navLinks">
       <a href="#studio">Live Studio</a>
-      <a href="#screenshots">Screenshots</a>
       <a href="#features">Features</a>
+      <a href="#layouts">Layouts</a>
+      <a href="#screenshots">Screenshots</a>
       <a href="#shortcuts">Shortcuts</a>
       <a href="#compare">Compare</a>
-      <a href="#download">Download</a>
       <a href="#android">Android</a>
       <a href="#faq">FAQ</a>
-      <a class="nav-cta" href="#download">Download v1.2.0</a>
+    </div>
+    <div class="nav-tools">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle light / dark theme" title="Dark Onyx / Light Paper">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+      </button>
+      <a class="btn btn-primary nav-cta" href="#download">Download</a>
+      <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navLinks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
     </div>
   </div>
 </nav>
 
+<main id="top">
 <header class="hero">
   <div class="wrap">
-    <img src="logo.png" alt="MatraKi" class="hero-logo">
-    <h1>MatraKi <span class="bn">মাত্রা-কী</span></h1>
-    <div class="tag">Type Smarter. Write Better.</div>
-    <p class="sub">The next-generation AI-powered Bangla phonetic &amp; fixed-layout keyboard for Linux —
+    <a class="pill reveal" href="#android"><span class="dot"></span> New · MatraKi for Android v3.1</a>
+    <img src="logo.png" alt="MatraKi" class="hero-logo reveal" width="84" height="84">
+    <h1 class="reveal">MatraKi <span class="bn">মাত্রা-কী</span></h1>
+    <div class="tag reveal">Type Smarter. <span>Write Better.</span></div>
+    <p class="sub reveal">The next-generation AI-powered Bangla phonetic &amp; fixed-layout keyboard —
       built with a Rust phonetic engine, C++ AI language layer, and the Harper grammar checker.
-      Native Fcitx5 &amp; IBus support on Wayland and X11 — and now on Android.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="#download">⬇ Download for Linux</a>
-      <a class="btn btn-ghost" href="#android">📱 Android APK</a>
-      <a class="btn btn-ghost" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard">★ GitHub</a>
+      Native Fcitx5 &amp; IBus support on Wayland and X11, plus Windows, macOS — and now Android.</p>
+
+    <div class="platforms reveal" role="list">
+      <a class="plat" data-os="windows" role="listitem" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe">
+        <svg><use href="#i-win"/></svg><span><b>Windows</b><small>10 / 11 · .exe</small></span></a>
+      <a class="plat" data-os="mac" role="listitem" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg">
+        <svg><use href="#i-mac"/></svg><span><b>macOS</b><small>11+ · .dmg</small></span></a>
+      <a class="plat" data-os="linux" role="listitem" href="#dl-linux">
+        <svg><use href="#i-linux"/></svg><span><b>Linux</b><small>.deb · .rpm · AppImage</small></span></a>
+      <a class="plat" data-os="android" role="listitem" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.1.apk">
+        <svg><use href="#i-android"/></svg><span><b>Android</b><small>7.0+ · APK v3.1</small></span></a>
     </div>
-    <div class="ver">Latest release <b>v1.2.0 — Onyx Design System</b> · GPL-3.0 · Free &amp; open source</div>
-    <div class="stats">
+    <div class="sub-cta reveal">
+      <a class="btn btn-ghost" href="#studio">⌨ Try it live</a>
+      <a class="btn btn-ghost" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard"><svg><use href="#i-gh"/></svg> GitHub</a>
+    </div>
+    <div class="ver">Latest desktop release <b>v1.2.0 — Onyx Design System</b> · GPL-3.0 · Free &amp; open source</div>
+
+    <div class="stats reveal">
       <div class="stat"><b>38,592+</b><span>Trained words &amp; typo rules</span></div>
       <div class="stat"><b>225,000+</b><span>Inflected words via stemmer</span></div>
       <div class="stat"><b>1,021</b><span>Regular verb conjugations</span></div>
@@ -273,101 +443,54 @@
 </header>
 
 <!-- ── Interactive Live Bangla Web Studio ── -->
-<section id="studio" class="studio-sec">
+<section id="studio" class="alt">
   <div class="wrap">
-    <div class="sec-head" style="margin-bottom:28px">
-      <span class="kick" style="color:var(--accent)">Interactive Web Studio</span>
-      <h2 style="color:var(--txt)">Try MatraKi in your browser</h2>
-      <p style="color:var(--mut)">Type phonetic English below to see live AI suggestions, Harper grammar engine, and instant conversions in action.</p>
+    <div class="sec-head reveal" style="margin-bottom:32px">
+      <span class="kick">Interactive Web Studio</span>
+      <h2>Try MatraKi in your browser</h2>
+      <p>Type phonetic English below — or tap the keyboard — to see live AI suggestions, the Harper grammar engine, and instant conversions in action.</p>
     </div>
-    <div class="studio-card">
+    <div class="studio-card reveal">
       <div class="studio-bar">
         <div class="left">
-          <span class="studio-pill"><span class="studio-dot"></span> বাংলা ফনেটিক (AI Mode)</span>
-          <span style="color:var(--mut); font-size:13px">Harper ব্যাকরণ সক্রিয়</span>
+          <span class="studio-pill"><span class="studio-dot"></span> <span id="modeLabel">বাংলা ফনেটিক (AI Mode)</span></span>
+          <span class="studio-meta">Harper ব্যাকরণ সক্রিয় · শর্টকাট: <code style="color:var(--accent); font-family:var(--mono)">Space</code> · <code style="color:var(--accent); font-family:var(--mono)">=</code> · <code style="color:var(--accent); font-family:var(--mono)">!</code></span>
         </div>
-        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
-          <span style="color:var(--mut); font-size:12.5px">
-            শর্টকাট: <code style="color:var(--accent); font-family:var(--mono)">Space</code> · <code style="color:var(--accent); font-family:var(--mono)">=</code> · <code style="color:var(--accent); font-family:var(--mono)">!</code>
-          </span>
+        <div class="studio-ctrls">
+          <label for="layoutSelect" style="position:absolute; left:-9999px">Keyboard layout</label>
+          <select id="layoutSelect" class="layout-select">
+            <option value="phonetic">Avro Phonetic (AI)</option>
+            <option value="probhat">Probhat</option>
+            <option value="national">National (Jatiya)</option>
+            <option value="munir">Munir Optima</option>
+            <option value="borno">Borno</option>
+            <option value="avro_easy">Avro Easy</option>
+          </select>
           <button id="demoToggleBtn" class="demo-btn" type="button" onclick="toggleAutoDemo()">⏸ অটো টাইপিং চলছে</button>
         </div>
       </div>
-      <textarea id="liveInput" class="studio-input" placeholder="এখানে লিখুন অথবা নিচের কীবোর্ডে ক্লিক করুন... (যেমন: ami banglay gan gai, =500*15%, !salam, @today)"></textarea>
-      <div class="studio-output-label">✦ লাইভ রূপান্তর ও AI ব্যাকরণ প্রিভিউ:</div>
-      <div id="liveOutput" class="studio-output">...</div>
+      <div class="studio-io">
+        <div>
+          <label class="io-label" for="liveInput">⌨ ইনপুট</label>
+          <textarea id="liveInput" class="studio-input" placeholder="এখানে লিখুন অথবা নিচের কীবোর্ডে ক্লিক করুন... (যেমন: ami banglay gan gai, =500*15%, !salam, @today)"></textarea>
+        </div>
+        <div>
+          <div class="io-label">✦ লাইভ রূপান্তর ও AI ব্যাকরণ প্রিভিউ</div>
+          <div id="liveOutput" class="studio-output" aria-live="polite">...</div>
+        </div>
+      </div>
       <div id="liveCands" class="kb-cands" aria-live="polite"></div>
 
-      <!-- ── Onyx Interactive Live Keyboard ── -->
-      <div id="liveKeyboard" class="kb-chassis" aria-label="Interactive Bangla Phonetic Keyboard"></div>
+      <!-- ── Onyx Interactive Live Keyboard (responsive) ── -->
+      <div id="liveKeyboard" class="kb-chassis" role="group" aria-label="Interactive Bangla Phonetic Keyboard"></div>
 
       <div class="studio-tags">
-        <span class="st-tag" onclick="testSnippet('ami banglay gan gai')">ami banglay gan gai</span>
-        <span class="st-tag" onclick="testSnippet('shuvo sokal kemon achen?')">shuvo sokal</span>
-        <span class="st-tag" onclick="testSnippet('=500*15%')">=500*15%</span>
-        <span class="st-tag" onclick="testSnippet('=10km')">=10km</span>
-        <span class="st-tag" onclick="testSnippet('!salam')">!salam</span>
-        <span class="st-tag" onclick="testSnippet('@today')">@today</span>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Interface Showcase ── -->
-<section id="screenshots" class="shots-sec">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="kick">Redesigned Interface</span>
-      <h2>Crafted with the Onyx Design System</h2>
-      <p>Clean, minimalistic, and adaptive. Designed natively to flow seamlessly with modern Linux desktops.</p>
-      <div class="shots-switch" style="margin-top:20px">
-        <button class="switch-btn active" onclick="setThemeShot('dark')">Dark Onyx</button>
-        <button class="switch-btn" onclick="setThemeShot('light')">Light Paper</button>
-      </div>
-    </div>
-
-    <div class="shots-grid">
-      <div class="shot-card">
-        <div class="shot-frame"><img id="imgAbout" src="screenshots/about_dark.png" alt="MatraKi About Dialog"></div>
-        <div class="cap">
-          <h4>About Dialog</h4>
-          <p>Tiro Bangla typography, AI vocabulary statistics, and shortcut summary card.</p>
-        </div>
-      </div>
-      <div class="shot-card">
-        <div class="shot-frame"><img id="imgUpdate" src="screenshots/update_dark.png" alt="MatraKi Update Dialog"></div>
-        <div class="cap">
-          <h4>Software Update</h4>
-          <p>Brass pill buttons, release highlights, and a built-in one-click downloader with auto-restart.</p>
-        </div>
-      </div>
-      <div class="shot-card">
-        <div class="shot-frame"><img id="imgSettings" src="screenshots/settings_dark.png" alt="MatraKi Settings Dialog"></div>
-        <div class="cap">
-          <h4>Preferences &amp; Engine Tuning</h4>
-          <p>Dark Onyx / Light Paper selector, candidate orientation, and pill toggle controls.</p>
-        </div>
-      </div>
-      <div class="shot-card">
-        <div class="shot-frame"><img id="imgLayout" src="screenshots/layout_dark.png" alt="MatraKi Layout Viewer"></div>
-        <div class="cap">
-          <h4>About Current Layout</h4>
-          <p>Layout version chip, trained vocabulary stats, and maintainer card.</p>
-        </div>
-      </div>
-      <div class="shot-card">
-        <div class="shot-frame"><img id="imgHarper" src="screenshots/harper_dark.png" alt="MatraKi Harper Dialog"></div>
-        <div class="cap">
-          <h4>Harper AI Grammar Engine</h4>
-          <p>Real-time contextual spelling and grammar verification diagnostics.</p>
-        </div>
-      </div>
-      <div class="shot-card">
-        <div class="shot-frame"><img id="imgTopBar" src="screenshots/topbar_dark.png" alt="MatraKi Floating TopBar"></div>
-        <div class="cap">
-          <h4>Floating Pill Toolbar</h4>
-          <p>Frameless, draggable, theme-aware toolbar with instant layout switcher and vector icons.</p>
-        </div>
+        <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('ami banglay gan gai')">ami banglay gan gai</span>
+        <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('shuvo sokal kemon achen?')">shuvo sokal</span>
+        <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('=500*15%')">=500*15%</span>
+        <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('=10km')">=10km</span>
+        <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('!salam')">!salam</span>
+        <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('@today')">@today</span>
       </div>
     </div>
   </div>
@@ -375,217 +498,291 @@
 
 <section id="features">
   <div class="wrap">
-    <div class="sec-head">
+    <div class="sec-head reveal">
       <span class="kick">Key Features</span>
       <h2>Everything a modern Bangla keyboard should be</h2>
       <p>Legacy keyboards stopped evolving years ago. MatraKi rebuilds Bangla input from the engine up —
          smarter vocabulary, real grammar, and productivity tools right inside your keyboard.</p>
     </div>
     <div class="fgrid">
-      <div class="fcard"><div class="fic">🧠</div><h3>AI Language Intelligence</h3>
+      <div class="fcard reveal"><div class="fic">🧠</div><h3>AI Language Intelligence</h3>
         <p>38,592+ pre-trained words with smart agglutinative suffix stemming — automatically recognizes 225,000+ inflected forms like -গুলো, -দের, -টা, -কে.</p></div>
-      <div class="fcard"><div class="fic">🔮</div><h3>Next-Word Prediction</h3>
+      <div class="fcard reveal"><div class="fic">🔮</div><h3>Next-Word Prediction</h3>
         <p>Context-aware prediction with 130+ conversational bigram contexts. Press Tab to accept natural follow-up words as you type.</p></div>
-      <div class="fcard"><div class="fic">👤</div><h3>Subject-Verb Concordance</h3>
+      <div class="fcard reveal"><div class="fic">👤</div><h3>Subject-Verb Concordance</h3>
         <p>Detects subject pronouns and re-ranks candidates — আমি করব, তুমি করবে, আপনি করবেন — automatically correct.</p></div>
-      <div class="fcard"><div class="fic">📖</div><h3>Bangla Academy Grammar</h3>
+      <div class="fcard reveal"><div class="fic">📖</div><h3>Bangla Academy Grammar</h3>
         <p>Auto-fixes ণ-ত্ব, ষ-ত্ব and legacy spelling errors: সান্তনা → সান্ত্বনা, পুরষ্কার → পুরস্কার, শারিরীক → শারীরিক.</p></div>
-      <div class="fcard"><div class="fic">🧮</div><h3>Live Math &amp; Unit Converter</h3>
+      <div class="fcard reveal"><div class="fic">🧮</div><h3>Live Math &amp; Unit Converter</h3>
         <p>Type =500*15% → ৭৫, =10km → মাইল, =5kg → পাউন্ড, =100c → ফারেনহাইট, =1bigha → শতক — instantly, inline.</p></div>
-      <div class="fcard"><div class="fic">✨</div><h3>Snippets, Dates &amp; Emoji</h3>
+      <div class="fcard reveal"><div class="fic">✨</div><h3>Snippets, Dates &amp; Emoji</h3>
         <p>!salam, !bismillah, @today for live Bangla date, 1la → ১লা, 500tk → ৳৫০০, and :smile → 😊 without leaving the keyboard.</p></div>
     </div>
   </div>
 </section>
 
-<section id="shortcuts" class="band">
+<section id="layouts" class="alt">
   <div class="wrap">
-    <div class="sec-head">
+    <div class="sec-head reveal">
+      <span class="kick">Keyboard Layouts</span>
+      <h2>Your layout, your muscle memory</h2>
+      <p>Phonetic for speed, fixed layouts for professionals. Switch any time — and try each one in the Live Studio above.</p>
+    </div>
+    <div class="lgrid">
+      <div class="lcard reveal"><div class="lt"><h3>Avro Phonetic (AI Enhanced)</h3><span class="glyph">আ</span></div>
+        <p>Type Bangla the way it sounds in English letters — with AI suggestions, stemming and grammar fixes.</p>
+        <button class="try" type="button" data-layout="phonetic">Try it live →</button></div>
+      <div class="lcard reveal"><div class="lt"><h3>Probhat</h3><span class="glyph">প</span></div>
+        <p>The popular fixed layout with logical vowel and consonant placement.</p>
+        <button class="try" type="button" data-layout="probhat">Try it live →</button></div>
+      <div class="lcard reveal"><div class="lt"><h3>National (Jatiya)</h3><span class="glyph">জ</span></div>
+        <p>Bangladesh's national standard keyboard layout.</p>
+        <button class="try" type="button" data-layout="national">Try it live →</button></div>
+      <div class="lcard reveal"><div class="lt"><h3>Munir Optima</h3><span class="glyph">ম</span></div>
+        <p>Ergonomic fixed layout optimised for frequent Bangla letters.</p>
+        <button class="try" type="button" data-layout="munir">Try it live →</button></div>
+      <div class="lcard reveal"><div class="lt"><h3>Borno</h3><span class="glyph">ব</span></div>
+        <p>Fixed layout for typists coming from the Borno keyboard.</p>
+        <button class="try" type="button" data-layout="borno">Try it live →</button></div>
+      <div class="lcard reveal"><div class="lt"><h3>Avro Easy</h3><span class="glyph">ই</span></div>
+        <p>A simple fixed layout from the Avro family.</p>
+        <button class="try" type="button" data-layout="avro_easy">Try it live →</button></div>
+    </div>
+    <p class="lnote">On Android: <b>Phonetic, Probhat, Unijoy, Borno &amp; English</b> layouts.</p>
+  </div>
+</section>
+
+<!-- ── Interface Showcase ── -->
+<section id="screenshots">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="kick">Redesigned Interface</span>
+      <h2>Crafted with the Onyx Design System</h2>
+      <p>Clean, minimalistic, and adaptive. Designed natively to flow seamlessly with modern desktops.</p>
+      <div class="shots-switch" role="group" aria-label="Screenshot theme">
+        <button class="switch-btn active" type="button" onclick="setThemeShot('dark')">Dark Onyx</button>
+        <button class="switch-btn" type="button" onclick="setThemeShot('light')">Light Paper</button>
+      </div>
+    </div>
+
+    <div class="shots-grid">
+      <div class="shot-card reveal">
+        <div class="shot-frame"><img id="imgAbout" src="screenshots/about_dark.png" alt="MatraKi About Dialog" loading="lazy"></div>
+        <div class="cap"><h4>About Dialog</h4><p>Tiro Bangla typography, AI vocabulary statistics, and shortcut summary card.</p></div>
+      </div>
+      <div class="shot-card reveal">
+        <div class="shot-frame"><img id="imgUpdate" src="screenshots/update_dark.png" alt="MatraKi Update Dialog" loading="lazy"></div>
+        <div class="cap"><h4>Software Update</h4><p>Brass pill buttons, release highlights, and a built-in one-click downloader with auto-restart.</p></div>
+      </div>
+      <div class="shot-card reveal">
+        <div class="shot-frame"><img id="imgSettings" src="screenshots/settings_dark.png" alt="MatraKi Settings Dialog" loading="lazy"></div>
+        <div class="cap"><h4>Preferences &amp; Engine Tuning</h4><p>Dark Onyx / Light Paper selector, candidate orientation, and pill toggle controls.</p></div>
+      </div>
+      <div class="shot-card reveal">
+        <div class="shot-frame"><img id="imgLayout" src="screenshots/layout_dark.png" alt="MatraKi Layout Viewer" loading="lazy"></div>
+        <div class="cap"><h4>About Current Layout</h4><p>Layout version chip, trained vocabulary stats, and maintainer card.</p></div>
+      </div>
+      <div class="shot-card reveal">
+        <div class="shot-frame"><img id="imgHarper" src="screenshots/harper_dark.png" alt="MatraKi Harper Dialog" loading="lazy"></div>
+        <div class="cap"><h4>Harper AI Grammar Engine</h4><p>Real-time contextual spelling and grammar verification diagnostics.</p></div>
+      </div>
+      <div class="shot-card reveal">
+        <div class="shot-frame"><img id="imgTopBar" src="screenshots/topbar_dark.png" alt="MatraKi Floating TopBar" loading="lazy"></div>
+        <div class="cap"><h4>Floating Pill Toolbar</h4><p>Frameless, draggable, theme-aware toolbar with instant layout switcher and vector icons.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="shortcuts" class="alt">
+  <div class="wrap">
+    <div class="sec-head reveal">
       <span class="kick">Cheat Sheet</span>
       <h2>Smart shortcuts you'll use every minute</h2>
       <p>Everything is triggered right from the keyboard — no dialogs, no mode switching.</p>
     </div>
     <div class="cheat">
-      <div class="row"><span class="kbd">Ctrl + Space</span><span class="d"><b>Toggle Bangla ⟷ English</b>Switch phonetic mode instantly</span></div>
-      <div class="row"><span class="kbd">Space ×2</span><span class="d"><b>Bangla Dari (। )</b>Double space commits the dari</span></div>
-      <div class="row"><span class="kbd">Tab</span><span class="d"><b>Accept prediction</b>Takes the highlighted next word</span></div>
-      <div class="row"><span class="kbd">1 – 9</span><span class="d"><b>Pick snippet</b>Commit numbered candidates immediately</span></div>
-      <div class="row"><span class="kbd">= &lt;math&gt;</span><span class="d"><b>Live Calculator</b>=500*15% evaluates inline to ৭৫</span></div>
-      <div class="row"><span class="kbd">= &lt;unit&gt;</span><span class="d"><b>Unit Converter</b>=10km converts to miles, =5kg to lbs</span></div>
-      <div class="row"><span class="kbd">!salam</span><span class="d"><b>Instant Greeting</b>Expands to আসসালামু আলাইকুম</span></div>
-      <div class="row"><span class="kbd">!jobbn</span><span class="d"><b>Full Job Application</b>Inserts complete formal Bangla letter</span></div>
-      <div class="row"><span class="kbd">@today</span><span class="d"><b>Bangla Calendar Date</b>Outputs today's date in Bengali</span></div>
-      <div class="row"><span class="kbd">500tk</span><span class="d"><b>Currency auto-fix</b>Converts to ৳৫০০ immediately</span></div>
-      <div class="row"><span class="kbd">1la, 21she</span><span class="d"><b>Bangla Ordinals</b>১লা, ২১শে converted automatically</span></div>
-      <div class="row"><span class="kbd">:smile</span><span class="d"><b>Smart Emoji</b>Inserts 😊 directly without emoji picker</span></div>
+      <div class="row reveal"><span class="kbd">Ctrl + Space</span><span class="d"><b>Toggle Bangla ⟷ English</b>Switch phonetic mode instantly</span></div>
+      <div class="row reveal"><span class="kbd">Space ×2</span><span class="d"><b>Bangla Dari (। )</b>Double space commits the dari</span></div>
+      <div class="row reveal"><span class="kbd">Tab</span><span class="d"><b>Accept prediction</b>Takes the highlighted next word</span></div>
+      <div class="row reveal"><span class="kbd">1 – 9</span><span class="d"><b>Pick snippet</b>Commit numbered candidates immediately</span></div>
+      <div class="row reveal"><span class="kbd">= &lt;math&gt;</span><span class="d"><b>Live Calculator</b>=500*15% evaluates inline to ৭৫</span></div>
+      <div class="row reveal"><span class="kbd">= &lt;unit&gt;</span><span class="d"><b>Unit Converter</b>=10km converts to miles, =5kg to lbs</span></div>
+      <div class="row reveal"><span class="kbd">!salam</span><span class="d"><b>Instant Greeting</b>Expands to আসসালামু আলাইকুম</span></div>
+      <div class="row reveal"><span class="kbd">!jobbn</span><span class="d"><b>Full Job Application</b>Inserts complete formal Bangla letter</span></div>
+      <div class="row reveal"><span class="kbd">@today</span><span class="d"><b>Bangla Calendar Date</b>Outputs today's date in Bengali</span></div>
+      <div class="row reveal"><span class="kbd">500tk</span><span class="d"><b>Currency auto-fix</b>Converts to ৳৫০০ immediately</span></div>
+      <div class="row reveal"><span class="kbd">1la, 21she</span><span class="d"><b>Bangla Ordinals</b>১লা, ২১শে converted automatically</span></div>
+      <div class="row reveal"><span class="kbd">:smile</span><span class="d"><b>Smart Emoji</b>Inserts 😊 directly without emoji picker</span></div>
     </div>
   </div>
 </section>
 
 <section id="compare">
   <div class="wrap">
-    <div class="sec-head">
+    <div class="sec-head reveal">
       <span class="kick">Why MatraKi?</span>
       <h2>A generational leap over traditional tools</h2>
       <p>Compare MatraKi with legacy Linux Bangla tools built over a decade ago.</p>
     </div>
-    <div class="tbl-wrap">
+    <div class="tbl-wrap reveal">
       <table>
         <thead>
-          <tr>
-            <th>Capability</th>
-            <th>MatraKi (v1.2.0)</th>
-            <th>Traditional Avro (IBus)</th>
-            <th>Bijoy 52</th>
-          </tr>
+          <tr><th>Capability</th><th>MatraKi (v1.2.0)</th><th>Traditional Avro (IBus)</th><th>Bijoy 52</th></tr>
         </thead>
         <tbody>
-          <tr class="hl">
-            <td>UI &amp; Architecture</td>
-            <td class="ok">✦ Onyx Design System (Dark Onyx / Light Paper)</td>
-            <td class="no">Legacy GTK2 / unmaintained</td>
-            <td class="no">Windows-only legacy</td>
-          </tr>
-          <tr>
-            <td>Input Method Protocol</td>
-            <td class="ok">✓ Modern Fcitx5 &amp; IBus Native</td>
-            <td class="no">IBus only</td>
-            <td class="no">No Linux support</td>
-          </tr>
-          <tr class="hl">
-            <td>Wayland &amp; X11 Compatibility</td>
-            <td class="ok">✓ 100% Wayland &amp; X11</td>
-            <td class="no">Broken on Wayland</td>
-            <td class="no">None</td>
-          </tr>
-          <tr>
-            <td>AI Grammar Checking</td>
-            <td class="ok">✓ Integrated Harper AI Engine</td>
-            <td class="no">None</td>
-            <td class="no">None</td>
-          </tr>
-          <tr class="hl">
-            <td>Vocabulary &amp; Suffix Stemming</td>
-            <td class="ok">✓ 225,000+ inflections via stemmer</td>
-            <td class="no">Static ~10k dictionary</td>
-            <td class="no">None</td>
-          </tr>
-          <tr>
-            <td>Inline Calculator &amp; Unit Converter</td>
-            <td class="ok">✓ Built-in (=500*15%, =10km)</td>
-            <td class="no">None</td>
-            <td class="no">None</td>
-          </tr>
-          <tr class="hl">
-            <td>Custom Snippets &amp; Templates</td>
-            <td class="ok">✓ !salam, !jobbn, !cvbn, @today</td>
-            <td class="no">None</td>
-            <td class="no">None</td>
-          </tr>
+          <tr><td>UI &amp; Architecture</td><td class="ok">✦ Onyx Design System (Dark Onyx / Light Paper)</td><td class="no">Legacy GTK2 / unmaintained</td><td class="no">Windows-only legacy</td></tr>
+          <tr><td>Input Method Protocol</td><td class="ok">✓ Modern Fcitx5 &amp; IBus Native</td><td class="no">IBus only</td><td class="no">No Linux support</td></tr>
+          <tr><td>Wayland &amp; X11 Compatibility</td><td class="ok">✓ 100% Wayland &amp; X11</td><td class="no">Broken on Wayland</td><td class="no">None</td></tr>
+          <tr><td>AI Grammar Checking</td><td class="ok">✓ Integrated Harper AI Engine</td><td class="no">None</td><td class="no">None</td></tr>
+          <tr><td>Vocabulary &amp; Suffix Stemming</td><td class="ok">✓ 225,000+ inflections via stemmer</td><td class="no">Static ~10k dictionary</td><td class="no">None</td></tr>
+          <tr><td>Inline Calculator &amp; Unit Converter</td><td class="ok">✓ Built-in (=500*15%, =10km)</td><td class="no">None</td><td class="no">None</td></tr>
+          <tr><td>Custom Snippets &amp; Templates</td><td class="ok">✓ !salam, !jobbn, !cvbn, @today</td><td class="no">None</td><td class="no">None</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 </section>
 
-<section id="download" class="band">
+<section id="download" class="alt">
   <span id="downloads"></span>
   <div class="wrap">
-    <div class="sec-head">
+    <div class="sec-head reveal">
       <span class="kick">Download v1.2.0</span>
-      <h2>Pick your package</h2>
+      <h2>Pick your platform</h2>
       <p>Native builds for Windows, macOS, every major Linux distribution — and Android.</p>
     </div>
     <div class="dl-grid">
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe">
-        <span class="fmt">.exe · Windows 64-bit</span><span class="name">Windows Installer</span>
-        <span class="os">Windows 10 / 11 — system-wide Bangla IME</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip">
-        <span class="fmt">.zip · Windows Portable</span><span class="name">Windows Portable ZIP</span>
-        <span class="os">Extract &amp; run without installation</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg">
-        <span class="fmt">.dmg · macOS</span><span class="name">macOS Disk Image</span>
-        <span class="os">macOS 11+ (Apple Silicon &amp; InputMethodKit)</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb">
-        <span class="fmt">.deb · Linux 64-bit</span><span class="name">Debian Package</span>
-        <span class="os">Ubuntu · Debian · Mint · Deepin · Pop!_OS</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage">
-        <span class="fmt">.AppImage · 64-bit</span><span class="name">Standalone AppImage</span>
-        <span class="os">Any Linux distro — just download &amp; run</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm">
-        <span class="fmt">.rpm · 64-bit</span><span class="name">RPM Package</span>
-        <span class="os">Fedora · RHEL · openSUSE · CentOS</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz">
-        <span class="fmt">.tar.gz · 64-bit</span><span class="name">Portable Tarball</span>
-        <span class="os">Arch · Manjaro · generic portable</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_i386.deb">
-        <span class="fmt">.deb · 32-bit</span><span class="name">Debian Package (i386)</span>
-        <span class="os">Older 32-bit systems</span></a>
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0.tar.gz">
-        <span class="fmt">.tar.gz · source</span><span class="name">Build from Source</span>
-        <span class="os">Universal — full source code</span></a>
-    </div>
-    <div id="android" class="sec-head" style="margin:48px auto 22px">
-      <span class="kick">Android v3.1</span>
-      <h2>MatraKi for Android <span class="bn">মাত্রা-কী</span></h2>
-      <p>Phonetic, Probhat, Unijoy, Borno &amp; English layouts — suggestions, glide typing, translate, emoji search and clipboard on your phone.</p>
-    </div>
-    <div class="dl-grid">
-      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.1.apk">
-        <span class="fmt">.apk · Android 7.0+</span><span class="name">Android Keyboard APK</span>
-        <span class="os">Install, then enable MatraKi in the app and choose it as your keyboard</span></a>
-    </div>
-    <p style="text-align:center; color:var(--mut); font-size:13px; margin-top:12px">Sideloaded APK: Play Protect may show a warning — tap “Install anyway”. Source in <a style="color:var(--accent)" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/tree/main/android">android/</a>.</p>
-    <div class="install"><span class="cm"># Debian / Ubuntu / Mint / Deepin</span>
+      <!-- Windows -->
+      <div class="pcard reveal" id="dl-windows">
+        <div class="phead"><span class="pic"><svg><use href="#i-win"/></svg></span>
+          <div><h3>Windows</h3><p>Windows 10 / 11 · 64-bit</p></div><span class="badge">v1.2.0</span></div>
+        <div class="dl-list">
+          <a class="dl primary" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe">
+            <span class="fmt">.exe</span><span class="meta"><span class="name">Windows Installer</span><span class="os">Windows 10 / 11 — system-wide Bangla IME</span></span><span class="arrow">↓</span></a>
+          <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip">
+            <span class="fmt">.zip</span><span class="meta"><span class="name">Windows Portable ZIP</span><span class="os">Extract &amp; run without installation</span></span><span class="arrow">↓</span></a>
+        </div>
+      </div>
+      <!-- macOS -->
+      <div class="pcard reveal" id="dl-mac">
+        <div class="phead"><span class="pic"><svg><use href="#i-mac"/></svg></span>
+          <div><h3>macOS</h3><p>macOS 11+ · Apple Silicon</p></div><span class="badge">v1.2.0</span></div>
+        <div class="dl-list">
+          <a class="dl primary" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg">
+            <span class="fmt">.dmg</span><span class="meta"><span class="name">macOS Disk Image</span><span class="os">macOS 11+ (Apple Silicon &amp; InputMethodKit)</span></span><span class="arrow">↓</span></a>
+        </div>
+      </div>
+      <!-- Linux -->
+      <div class="pcard span2 reveal" id="dl-linux">
+        <div class="phead"><span class="pic"><svg><use href="#i-linux"/></svg></span>
+          <div><h3>Linux</h3><p>Fcitx5 &amp; IBus · Wayland &amp; X11</p></div><span class="badge">v1.2.0</span></div>
+        <div class="dl-list cols">
+          <a class="dl primary" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb">
+            <span class="fmt">.deb</span><span class="meta"><span class="name">Debian Package</span><span class="os">Ubuntu · Debian · Mint · Deepin · Pop!_OS</span></span><span class="arrow">↓</span></a>
+          <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage">
+            <span class="fmt">.AppImage</span><span class="meta"><span class="name">Standalone AppImage</span><span class="os">Any Linux distro — just download &amp; run</span></span><span class="arrow">↓</span></a>
+          <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm">
+            <span class="fmt">.rpm</span><span class="meta"><span class="name">RPM Package</span><span class="os">Fedora · RHEL · openSUSE · CentOS</span></span><span class="arrow">↓</span></a>
+          <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz">
+            <span class="fmt">.tar.gz</span><span class="meta"><span class="name">Portable Tarball</span><span class="os">Arch · Manjaro · generic portable</span></span><span class="arrow">↓</span></a>
+          <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_i386.deb">
+            <span class="fmt">.deb 32</span><span class="meta"><span class="name">Debian Package (i386)</span><span class="os">Older 32-bit systems</span></span><span class="arrow">↓</span></a>
+        </div>
+        <div class="install"><span class="cm"># Debian / Ubuntu / Mint / Deepin</span>
 wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb
 sudo apt install -y ./matraki-keyboard_1.2.0_amd64.deb</div>
-    <div class="install"><span class="cm"># Or clone &amp; build from source</span>
+      </div>
+      <!-- Android -->
+      <div class="pcard android reveal" id="android">
+        <div class="phead"><span class="pic"><svg><use href="#i-android"/></svg></span>
+          <div><h3>Android <span class="bn" style="color:var(--accent); font-weight:400">মাত্রা-কী</span></h3><p>Android 7.0+</p></div><span class="badge">v3.1 · New</span></div>
+        <p class="note">Phonetic, Probhat, Unijoy, Borno &amp; English layouts — suggestions, glide typing, translate, emoji search and clipboard on your phone.</p>
+        <div class="dl-list">
+          <a class="dl primary" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.1.apk">
+            <span class="fmt">.apk</span><span class="meta"><span class="name">Android Keyboard APK</span><span class="os">Install, then enable MatraKi in the app and choose it as your keyboard</span></span><span class="arrow">↓</span></a>
+        </div>
+        <p class="note">Sideloaded APK: Play Protect may show a warning — tap “Install anyway”. Source in <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/tree/main/android">android/</a>.</p>
+      </div>
+      <!-- Source -->
+      <div class="pcard reveal" id="dl-source">
+        <div class="phead"><span class="pic"><svg><use href="#i-code"/></svg></span>
+          <div><h3>Source code</h3><p>Universal · GPL-3.0</p></div><span class="badge">v1.2.0</span></div>
+        <div class="dl-list">
+          <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0.tar.gz">
+            <span class="fmt">.tar.gz</span><span class="meta"><span class="name">Build from Source</span><span class="os">Universal — full source code</span></span><span class="arrow">↓</span></a>
+        </div>
+        <div class="install"><span class="cm"># Or clone &amp; build from source</span>
 git clone https://github.com/sojibcreates-maker/MatraKi-Keyboard.git
 cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
-    <div style="text-align:center; margin-top:26px">
-      <a class="btn btn-mint" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases">All releases →</a>
+      </div>
+    </div>
+    <div class="all-rel">
+      <a class="btn btn-ghost" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases">All releases →</a>
     </div>
   </div>
 </section>
 
 <section id="faq">
   <div class="wrap">
-    <div class="sec-head">
+    <div class="sec-head reveal">
       <span class="kick">FAQ</span>
       <h2>Frequently asked questions</h2>
     </div>
     <div class="faq">
-      <details><summary>How do I switch between English and Bangla?</summary>
-        <p>Press <code>Ctrl + Space</code> or configure your preferred Fcitx5 hotkey in settings. You can also click the floating MatraKi TopBar pill to toggle layouts.</p></details>
-      <details><summary>Does MatraKi work on Wayland?</summary>
-        <p>Yes! MatraKi uses the native Fcitx5 input method protocol with first-class support on GNOME, KDE Plasma, Deepin, Hyprland and Sway — as well as X11.</p></details>
-      <details><summary>Can I add my own words and shortcuts?</summary>
-        <p>Absolutely. Open Settings → <b>Dictionary</b> to search 38,592+ entries and add custom phonetic patterns with live preview. Custom snippets go in <code>~/.local/share/matraki-keyboard/snippets.json</code>.</p></details>
-      <details><summary>Is there an Android version?</summary>
-        <p>Yes — <a href="#android">MatraKi for Android v3.1</a> (Android 7.0+) with Phonetic, Probhat, Unijoy, Borno and English layouts. It installs as an APK; Play Protect may warn because it is sideloaded.</p></details>
-      <details><summary>Which keyboard layouts are supported?</summary>
-        <p>Avro Phonetic (AI Enhanced), Probhat, National (Jatiya), Munir Optima, Borno, and Avro Easy.</p></details>
+      <details class="reveal"><summary>How do I switch between English and Bangla?</summary>
+        <div class="ans">Press <code>Ctrl + Space</code> or configure your preferred Fcitx5 hotkey in settings. You can also click the floating MatraKi TopBar pill to toggle layouts.</div></details>
+      <details class="reveal"><summary>Does MatraKi work on Wayland?</summary>
+        <div class="ans">Yes! MatraKi uses the native Fcitx5 input method protocol with first-class support on GNOME, KDE Plasma, Deepin, Hyprland and Sway — as well as X11.</div></details>
+      <details class="reveal"><summary>Can I add my own words and shortcuts?</summary>
+        <div class="ans">Absolutely. Open Settings → <b>Dictionary</b> to search 38,592+ entries and add custom phonetic patterns with live preview. Custom snippets go in <code>~/.local/share/matraki-keyboard/snippets.json</code>.</div></details>
+      <details class="reveal"><summary>Is there an Android version?</summary>
+        <div class="ans">Yes — <a href="#android">MatraKi for Android v3.1</a> (Android 7.0+) with Phonetic, Probhat, Unijoy, Borno and English layouts. It installs as an APK; Play Protect may warn because it is sideloaded.</div></details>
+      <details class="reveal"><summary>Which keyboard layouts are supported?</summary>
+        <div class="ans">Avro Phonetic (AI Enhanced), Probhat, National (Jatiya), Munir Optima, Borno, and Avro Easy.</div></details>
     </div>
   </div>
 </section>
 
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="support reveal">
+      <span class="kick" style="margin:0">Free forever</span>
+      <h2>Love MatraKi? Help keep it growing.</h2>
+      <p>MatraKi is 100% free &amp; open source, built by one developer with passion for Bangla computing.</p>
+      <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center">
+        <a class="btn btn-primary" href="https://www.supportkori.com/sojib">💖 Support &amp; Donate</a>
+        <a class="btn btn-ghost" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard"><svg><use href="#i-gh"/></svg> Star on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
 <footer>
   <div class="wrap">
     <div class="foot-in">
-      <a class="brand" href="#">
-        <img src="logo.png" alt="MatraKi Logo">
-        MatraKi
-      </a>
-      <div class="foot-links">
-        <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard">GitHub</a>
+      <div class="foot-about">
+        <a class="brand" href="#top"><img src="logo.png" alt="MatraKi Logo" width="34" height="34"> MatraKi <span class="bn">মাত্রা-কী</span></a>
+        <p>AI-powered Bangla keyboard for Windows, macOS, Linux &amp; Android. Made by Md Sojib Hossain.</p>
+      </div>
+      <div class="foot-col">
+        <h4>Product</h4>
+        <a href="#studio">Live Studio</a>
+        <a href="#download">Download</a>
+        <a href="#android">Android</a>
         <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases">Releases</a>
-        <a href="https://www.supportkori.com/sojib" style="color:#D96A55; font-weight:700">💖 Support &amp; Donate</a>
-        <a href="https://facebook.com/hossain.sojibs">Facebook</a>
+      </div>
+      <div class="foot-col">
+        <h4>Connect</h4>
+        <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard">GitHub</a>
+        <a href="https://www.facebook.com/hossain.sojibs">Facebook</a>
+        <a class="donate" href="https://www.supportkori.com/sojib">💖 Support &amp; Donate</a>
       </div>
     </div>
     <div class="copyright">
-      <span>© 2026 Md Sojib Hossain · MatraKi is 100% free &amp; open source</span>
-      <span>GNU General Public License v3.0 · Crafted with passion for Bangla computing</span>
+      <span>© 2026 <a href="https://www.facebook.com/hossain.sojibs">Md Sojib Hossain</a> · MatraKi is 100% free &amp; open source</span>
+      <span><a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/blob/main/LICENSE">GNU General Public License v3.0</a> · Crafted with passion for Bangla computing</span>
     </div>
   </div>
 </footer>
@@ -593,6 +790,55 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
 <script src="matraki-data.js"></script>
 <script src="matraki-live-engine.js"></script>
 <script>
+  /* ── Site chrome: theme, mobile menu, reveal, OS detection ── */
+  (function(){
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeBtn');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    function applyTheme(t){
+      root.setAttribute('data-theme', t);
+      if (meta) meta.setAttribute('content', t === 'light' ? '#EDE9E0' : '#0A0B0C');
+    }
+    applyTheme(root.getAttribute('data-theme') || 'dark');
+    themeBtn.addEventListener('click', () => {
+      const t = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      applyTheme(t);
+      try { localStorage.setItem('matraki-theme', t); } catch(e){}
+    });
+
+    const menuBtn = document.getElementById('menuBtn');
+    const navLinks = document.getElementById('navLinks');
+    menuBtn.addEventListener('click', () => {
+      const open = navLinks.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+      navLinks.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false');
+    }));
+
+    const els = document.querySelectorAll('.reveal');
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+      }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+      els.forEach(el => io.observe(el));
+    } else {
+      els.forEach(el => el.classList.add('in'));
+    }
+
+    const ua = (navigator.userAgent || '').toLowerCase();
+    let os = '';
+    if (ua.includes('android')) os = 'android';
+    else if (ua.includes('windows')) os = 'windows';
+    else if (ua.includes('mac os') && !('ontouchend' in document)) os = 'mac';
+    else if (ua.includes('linux') || ua.includes('x11')) os = 'linux';
+    if (os) { const p = document.querySelector('.plat[data-os="' + os + '"]'); if (p) p.classList.add('is-you'); }
+
+    document.querySelectorAll('.st-tag').forEach(t => t.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); }
+    }));
+  })();
+
   function setThemeShot(mode) {
     const isDark = (mode === 'dark');
     const sec = document.getElementById('screenshots');
@@ -615,6 +861,8 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
   const liveCands = document.getElementById('liveCands');
   const liveKeyboardEl = document.getElementById('liveKeyboard');
   const demoToggleBtn = document.getElementById('demoToggleBtn');
+  const layoutSelect = document.getElementById('layoutSelect');
+  const modeLabel = document.getElementById('modeLabel');
 
   const phoneticMap = {
     'ami banglay gan gai': 'আমি বাংলায় গান গাই',
@@ -628,13 +876,14 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
     '@today': new Date().toLocaleDateString('bn-BD', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
   };
 
+  /* opt:true keys are hidden on narrow phones so every row fits the screen width */
   const KB_ROWS = [
     [
-      { k: '`', s: '~', bn: '`' }, { k: '1', s: '!', bn: '১' }, { k: '2', s: '@', bn: '২' },
+      { k: '`', s: '~', bn: '`', opt: true }, { k: '1', s: '!', bn: '১' }, { k: '2', s: '@', bn: '২' },
       { k: '3', s: '#', bn: '৩' }, { k: '4', s: '$', bn: '৪' }, { k: '5', s: '%', bn: '৫' },
       { k: '6', s: '^', bn: '৬' }, { k: '7', s: '&', bn: '৭' }, { k: '8', s: '*', bn: '৮' },
-      { k: '9', s: '(', bn: '৯' }, { k: '0', s: ')', bn: '০' }, { k: '-', s: '_', bn: '-' },
-      { k: '=', s: '+', bn: '=' }, { k: 'Backspace', label: '⌫ Back', cls: 'fn wide' }
+      { k: '9', s: '(', bn: '৯' }, { k: '0', s: ')', bn: '০' }, { k: '-', s: '_', bn: '-', opt: true },
+      { k: '=', s: '+', bn: '=' }, { k: 'Backspace', icon: '⌫', label: 'Back', cls: 'fn wide', aria: 'Backspace' }
     ],
     [
       { k: 'q', s: 'Q', bn: 'ক্ব', sbn: 'ঙ' }, { k: 'w', s: 'W', bn: 'ও', sbn: 'ঊ' },
@@ -642,39 +891,58 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       { k: 't', s: 'T', bn: 'ত', sbn: 'ট' }, { k: 'y', s: 'Y', bn: 'য়', sbn: 'য' },
       { k: 'u', s: 'U', bn: 'উ', sbn: 'ঊ' }, { k: 'i', s: 'I', bn: 'ই', sbn: 'ঈ' },
       { k: 'o', s: 'O', bn: 'অ', sbn: 'ও' }, { k: 'p', s: 'P', bn: 'প', sbn: 'ফ' },
-      { k: '[', s: '{', bn: '[' }, { k: ']', s: '}', bn: ']' }
+      { k: '[', s: '{', bn: '[', opt: true }, { k: ']', s: '}', bn: ']', opt: true }
     ],
     [
       { k: 'a', s: 'A', bn: 'আ', sbn: 'া' }, { k: 's', s: 'S', bn: 'স', sbn: 'শ' },
       { k: 'd', s: 'D', bn: 'দ', sbn: 'ড' }, { k: 'f', s: 'F', bn: 'ফ', sbn: 'ফ' },
       { k: 'g', s: 'G', bn: 'গ', sbn: 'ঘ' }, { k: 'h', s: 'H', bn: 'হ', sbn: 'ঃ' },
       { k: 'j', s: 'J', bn: 'জ', sbn: 'ঝ' }, { k: 'k', s: 'K', bn: 'ক', sbn: 'খ' },
-      { k: 'l', s: 'L', bn: 'ল', sbn: 'ল' }, { k: ';', s: ':', bn: ';' },
-      { k: "'", s: '"', bn: "'" }, { k: 'Enter', label: '↵ Enter', cls: 'fn wide' }
+      { k: 'l', s: 'L', bn: 'ল', sbn: 'ল' }, { k: ';', s: ':', bn: ';', opt: true },
+      { k: "'", s: '"', bn: "'", opt: true }, { k: 'Enter', icon: '↵', label: 'Enter', cls: 'fn wide', aria: 'Enter' }
     ],
     [
-      { k: 'Shift', label: '⇧ Shift', cls: 'fn wide', id: 'shiftL' },
+      { k: 'Shift', icon: '⇧', label: 'Shift', cls: 'fn wide', id: 'shiftL', aria: 'Shift' },
       { k: 'z', s: 'Z', bn: 'য', sbn: 'ঝ' }, { k: 'x', s: 'X', bn: 'ক্স', sbn: 'ক্ষ' },
       { k: 'c', s: 'C', bn: 'চ', sbn: 'ছ' }, { k: 'v', s: 'V', bn: 'ভ', sbn: 'ভ' },
       { k: 'b', s: 'B', bn: 'ব', sbn: 'ভ' }, { k: 'n', s: 'N', bn: 'ন', sbn: 'ণ' },
       { k: 'm', s: 'M', bn: 'ম', sbn: 'ম' }, { k: ',', s: '<', bn: ',' },
-      { k: '.', s: '>', bn: '।' }, { k: '/', s: '?', bn: '/' },
-      { k: 'Shift', label: '⇧ Shift', cls: 'fn wide', id: 'shiftR' }
+      { k: '.', s: '>', bn: '।' }, { k: '/', s: '?', bn: '/', opt: true },
+      { k: 'Shift', icon: '⇧', label: 'Shift', cls: 'fn wide', id: 'shiftR', aria: 'Shift' }
     ],
     [
-      { k: '!', label: '! স্নিপেট', cls: 'fn' },
-      { k: '@', label: '@ তারিখ', cls: 'fn' },
-      { k: ' ', label: 'Space · মাত্রা-কী বাংলা ফনেটিক', cls: 'space' },
-      { k: '=', label: '= হিসাব', cls: 'fn' },
-      { k: 'Clear', label: '✕ Clear', cls: 'fn' }
+      { k: '!', icon: '!', label: 'স্নিপেট', cls: 'fn', aria: 'Snippet !' },
+      { k: '@', icon: '@', label: 'তারিখ', cls: 'fn', aria: 'Date @' },
+      { k: ' ', label: 'Space', cls: 'space', aria: 'Space' },
+      { k: '=', icon: '=', label: 'হিসাব', cls: 'fn', aria: 'Calculate =' },
+      { k: 'Clear', icon: '✕', label: 'Clear', cls: 'fn', aria: 'Clear' }
     ]
   ];
 
   let isShift = false;
+  let kbLayout = 'phonetic';   // 'phonetic' or a key of MatraKiLiveEngine.FIXED_LAYOUTS
   const keyElements = new Map();
+
+  function fixedMap() {
+    if (kbLayout === 'phonetic' || !window.MatraKiLiveEngine || !window.MatraKiLiveEngine.FIXED_LAYOUTS) return null;
+    return window.MatraKiLiveEngine.FIXED_LAYOUTS[kbLayout] || null;
+  }
+  function layoutName() {
+    const fm = fixedMap();
+    return fm ? fm.name : 'বাংলা ফনেটিক';
+  }
+  /* For fixed layouts: the Bangla character a raw key produces (falls back to the raw char) */
+  function fixedChar(ch) {
+    const fm = fixedMap();
+    if (!fm) return ch;
+    if (fm.shift && Object.prototype.hasOwnProperty.call(fm.shift, ch)) return fm.shift[ch];
+    if (fm.normal && Object.prototype.hasOwnProperty.call(fm.normal, ch)) return fm.normal[ch];
+    return ch;
+  }
 
   function renderKeyboard() {
     keyElements.clear();
+    const fm = fixedMap();
     const wrap = document.createElement('div');
     wrap.className = 'kb-rows';
     KB_ROWS.forEach(row => {
@@ -683,18 +951,25 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       row.forEach(def => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'kb-key' + (def.cls ? ' ' + def.cls : '');
+        btn.className = 'kb-key' + (def.cls ? ' ' + def.cls : '') + (def.opt ? ' opt' : '');
         if (def.k === 'Shift' && isShift) btn.classList.add('shift-on');
         btn.dataset.key = def.k;
         if (def.s) btn.dataset.shift = def.s;
+        if (def.aria) btn.setAttribute('aria-label', def.aria);
 
         if (def.cls && def.cls.includes('space')) {
-          btn.innerHTML = `<span class="bn">${def.label}</span>`;
+          btn.innerHTML = `<span class="tx">${def.label}</span><span class="sub">${fm ? fm.name : 'মাত্রা-কী বাংলা ফনেটিক'}</span>`;
         } else if (def.cls && def.cls.includes('fn')) {
-          btn.innerHTML = `<span class="en">${def.label}</span>`;
+          btn.innerHTML = `<span class="ic" aria-hidden="true">${def.icon}</span><span class="tx">${def.label}</span>`;
         } else {
           const topLbl = isShift && def.s ? def.s : def.k.toUpperCase();
-          const bnLbl = isShift && def.sbn ? def.sbn : (def.bn || '');
+          let bnLbl;
+          if (fm) {
+            const raw = isShift && def.s ? def.s : def.k;
+            bnLbl = fixedChar(raw);
+          } else {
+            bnLbl = isShift && def.sbn ? def.sbn : (def.bn || '');
+          }
           btn.innerHTML = `<span class="en">${topLbl}</span><span class="bn">${bnLbl}</span>`;
         }
 
@@ -721,6 +996,16 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
 
   function updateShiftLabels() {
     renderKeyboard();
+  }
+
+  function setLayout(name) {
+    const fm = (name !== 'phonetic' && window.MatraKiLiveEngine && window.MatraKiLiveEngine.FIXED_LAYOUTS)
+      ? window.MatraKiLiveEngine.FIXED_LAYOUTS[name] : null;
+    kbLayout = fm ? name : 'phonetic';
+    if (layoutSelect && layoutSelect.value !== kbLayout) layoutSelect.value = kbLayout;
+    if (modeLabel) modeLabel.textContent = fm ? (fm.name + ' (Fixed Layout)') : 'বাংলা ফনেটিক (AI Mode)';
+    renderKeyboard();
+    liveInput.dispatchEvent(new Event('input'));
   }
 
   function flashKey(ch, withShift) {
@@ -757,7 +1042,7 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       return;
     }
     if (def.k === 'Backspace') {
-      liveInput.value = liveInput.value.slice(0, -1);
+      liveInput.value = Array.from(liveInput.value).slice(0, -1).join('');
       liveInput.dispatchEvent(new Event('input'));
       return;
     }
@@ -766,7 +1051,9 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       liveInput.dispatchEvent(new Event('input'));
       return;
     }
-    const ch = (isShift && def.s) ? def.s : def.k;
+    let ch = (isShift && def.s) ? def.s : def.k;
+    // in a fixed layout, letter/number keys type Bangla directly (bottom-row helper keys stay literal)
+    if (fixedMap() && !(def.cls && def.cls.includes('fn'))) ch = fixedChar(ch);
     liveInput.value += ch;
     if (isShift) {
       isShift = false;
@@ -843,6 +1130,17 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       return;
     }
 
+    // Fixed layouts type Bangla directly: output mirrors the input (commands still work)
+    if (fixedMap()) {
+      if (liveCands) liveCands.innerHTML = '';
+      if (window.MatraKiLiveEngine && (val.startsWith('=') || val.startsWith('!') || val.startsWith('@') || val.startsWith(':'))) {
+        const c = window.MatraKiLiveEngine.getSmartCandidates(val);
+        if (c && c.length > 0) { liveOutput.textContent = c[0].commitText || c[0].display; return; }
+      }
+      liveOutput.textContent = rawVal;
+      return;
+    }
+
     renderCandidates(rawVal);
 
     if (window.MatraKiLiveEngine) {
@@ -886,11 +1184,33 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
   liveInput.addEventListener('keydown', (e) => {
     stopAutoDemo();
     flashKey(e.key, e.shiftKey);
+    // Fixed layout: translate physical keystrokes to Bangla (except when a command like = ! @ is being typed)
+    const fm = fixedMap();
+    if (fm && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+      const v = liveInput.value.trim();
+      const isCmd = v.startsWith('=') || v.startsWith('!') || v.startsWith('@') || v.startsWith(':');
+      const mapped = fixedChar(e.key);
+      if (!isCmd && mapped !== e.key) {
+        e.preventDefault();
+        const s = liveInput.selectionStart, en = liveInput.selectionEnd;
+        liveInput.value = liveInput.value.slice(0, s) + mapped + liveInput.value.slice(en);
+        liveInput.selectionStart = liveInput.selectionEnd = s + mapped.length;
+        liveInput.dispatchEvent(new Event('input'));
+      }
+    }
   });
   liveInput.addEventListener('focus', () => stopAutoDemo());
 
+  if (layoutSelect) layoutSelect.addEventListener('change', () => { stopAutoDemo(); setLayout(layoutSelect.value); });
+  document.querySelectorAll('.lcard .try').forEach(b => b.addEventListener('click', () => {
+    stopAutoDemo();
+    setLayout(b.dataset.layout);
+    document.getElementById('studio').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+
   function testSnippet(text) {
     stopAutoDemo();
+    if (kbLayout !== 'phonetic') setLayout('phonetic');
     liveInput.value = text;
     liveInput.dispatchEvent(new Event('input'));
   }
@@ -949,6 +1269,7 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
 
   function startAutoDemo() {
     if (demoRunning) return;
+    if (kbLayout !== 'phonetic') setLayout('phonetic');
     demoRunning = true;
     phraseIdx = 0;
     charIdx = 0;
