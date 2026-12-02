@@ -1,15 +1,15 @@
 {
-  "latest_version": "android-v3.7",
-  "release_title": "MatraKi for Android v3.7 — নতুন লেআউট, হাতে লেখা ও ভয়েস টাইপিং",
+  "latest_version": "android-v3.8",
+  "release_title": "MatraKi for Android v3.8: Whisper AI voice typing",
   "website_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/",
   "download_page_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.7",
-  "changelog": "**⬇ APK ডাউনলোড / Download:** https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.7.apk\n\n`MatraKi-Keyboard-v3.7.apk` · versionCode 20 · Android 7.0+ · 4,295,705 bytes · SHA-256 `6a8af5e27e3f10b663326c30af6178a1cf0f0c10bc5326776aa7c953a382ba93`\n\n## বাংলা\n- **নতুন বাংলা লেআউট:** জাতীয় (BCC স্ট্যান্ডার্ড), বিজয় (ক্লাসিক: ি ে ৈ আগে টাইপ, র্ পরে), ইনস্ক্রিপ্ট ও অভ্র ইজি। সেটিংস › লেআউট থেকে চালু করুন, স্পেস বারে লং-প্রেস করে বদলান।\n- **হাতে লেখা:** «হাতে লেখা» লেআউটে আঙুল দিয়ে বাংলা বা ইংরেজি লিখুন, থামলেই শব্দ চিনে সাজেশন বারে দেখায়। ইন্টারনেট লাগে; শুধু আঁকা রেখা পাঠানো হয়; ইনকগনিটো ও পাসওয়ার্ডের ঘরে বন্ধ।\n- **ভয়েস টাইপিং:** টুলবারের মাইক বোতামে চাপুন, ফোনের স্পিচ সার্ভিস (Google) শুনে লিখে দেয়: বাংলা লেআউটে বাংলা, English-এ ইংরেজি।\n- **ভয়েস ক্লিনআপ:** উম, আ, মানে মানে বাদ দেয়, বাক্যের শেষে । বসায় (সেটিংসে বন্ধ করা যায়)।\n- নতুন কোনো অনুমতি লাগেনি; মাইক্রোফোন অনুমতিও নেই।\n\n## English\n- **New Bangla layouts:** National (Jatiya, BCC standard), Bijoy (classic order: ি ে ৈ typed first, র্ after), InScript and Avro Easy. Turn them on in Settings › Layouts; long-press space to switch.\n- **Handwriting:** write Bangla or English with ",
+  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.8",
+  "changelog": "## মাত্রা-কী v3.8 (versionCode 21)\n\n**⬇ APK:** [MatraKi-Keyboard-v3.8.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.8.apk) · 4,311,665 bytes · SHA-256 `7efcbc903d4b81a4d40f853b0f803c8baa203f324d4efd92403aaecb2173c903`\n\n### বাংলা\n- **Whisper AI ভয়েস টাইপিং:** সেটিংস › ভয়েস › «ভয়েস ইঞ্জিন» → Whisper AI (Groq)। নিজের ফ্রি Groq কী দিন (console.groq.com/keys), «টেস্ট» চাপুন। এরপর মাইক চাপলে কিবোর্ডের ভেতরেই রেকর্ড হয় (জ্বলজ্বলে মাইক, লেভেল মিটার, টাইমার, ✓ পাঠান, ✕ বাতিল) আর নির্ভুল বাংলা বা ইংরেজি লেখা আসে।\n- **AI ক্লিনআপ:** উম, আ, মানে বাদ; «৬টায়, না না ৭টায়» → «৭টায়»; ঠিক দাঁড়ি-কমা; ভাষা বা অর্থ বদলায় না।\n- চুপ থাকলে ২ সেকেন্ডে নিজেই থামে (সেটিংসে বদলানো যায়), সর্বোচ্চ ৫ মিনিট; «দ্রুত মোড» আছে।\n- কী শুধু ফোনে থাকে, ব্যাকআপ ফাইলে যায় না; রেকর্ডিং পাঠানোর পর মুছে যায়। ইনকগনিটো ও পাসওয়ার্ডের ঘরে ভয়েস বন্ধ।\n- **নতুন অনুমতি: মাইক্রোফোন**, শুধু Whisper মোডে আর মাইক চাপলেই চালু। ফোনের ভয়েস (Google) আগের মতোই কাজ করে।\n- «কিবোর্ড খুললে শুরু হবে»-তে এখন জাতীয়, বিজয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও হাতে লেখাও আছে।\n\n### English\n- **Whisper AI voice typing:** Settings › Voice › engine → Whisper AI (Groq). Add your own free Groq A",
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "android-v3.7",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.7",
+      "latest-version": "android-v3.8",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.8",
       "appimage-url": "",
       "rpm-url": "",
       "changelog": "MatraKi v1.2.0 (Onyx Design System) - Edge-to-edge frameless UI, vector icon engine, in-app updater, brand new keycap aesthetics & adaptive theme"
