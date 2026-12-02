@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MatraKi (মাত্রা-কী) v1.2.0 — AI Smart Bangla Keyboard for Linux</title>
-<meta name="description" content="MatraKi — Next-generation AI-powered Bangla phonetic keyboard for Linux. 38,592+ trained words, Harper grammar engine, live math calculator & unit converter. Free & open source.">
+<meta name="description" content="MatraKi — Next-generation AI-powered Bangla phonetic keyboard for Linux. 38,592+ trained words, Harper grammar engine, live math calculator & unit converter. Now on Android too. Free & open source.">
 <link rel="icon" type="image/png" href="logo.png">
 
 <!-- Google Fonts: Tiro Bangla, Plus Jakarta Sans, JetBrains Mono -->
@@ -242,6 +242,7 @@
       <a href="#shortcuts">Shortcuts</a>
       <a href="#compare">Compare</a>
       <a href="#download">Download</a>
+      <a href="#android">Android</a>
       <a href="#faq">FAQ</a>
       <a class="nav-cta" href="#download">Download v1.2.0</a>
     </div>
@@ -255,9 +256,10 @@
     <div class="tag">Type Smarter. Write Better.</div>
     <p class="sub">The next-generation AI-powered Bangla phonetic &amp; fixed-layout keyboard for Linux —
       built with a Rust phonetic engine, C++ AI language layer, and the Harper grammar checker.
-      Native Fcitx5 &amp; IBus support on Wayland and X11.</p>
+      Native Fcitx5 &amp; IBus support on Wayland and X11 — and now on Android.</p>
     <div class="cta">
       <a class="btn btn-primary" href="#download">⬇ Download for Linux</a>
+      <a class="btn btn-ghost" href="#android">📱 Android APK</a>
       <a class="btn btn-ghost" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard">★ GitHub</a>
     </div>
     <div class="ver">Latest release <b>v1.2.0 — Onyx Design System</b> · GPL-3.0 · Free &amp; open source</div>
@@ -492,7 +494,7 @@
     <div class="sec-head">
       <span class="kick">Download v1.2.0</span>
       <h2>Pick your package</h2>
-      <p>Native builds for Windows, macOS, and every major Linux distribution.</p>
+      <p>Native builds for Windows, macOS, every major Linux distribution — and Android.</p>
     </div>
     <div class="dl-grid">
       <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe">
@@ -523,6 +525,17 @@
         <span class="fmt">.tar.gz · source</span><span class="name">Build from Source</span>
         <span class="os">Universal — full source code</span></a>
     </div>
+    <div id="android" class="sec-head" style="margin:48px auto 22px">
+      <span class="kick">Android v3.1</span>
+      <h2>MatraKi for Android <span class="bn">মাত্রা-কী</span></h2>
+      <p>Phonetic, Probhat, Unijoy, Borno &amp; English layouts — suggestions, glide typing, translate, emoji search and clipboard on your phone.</p>
+    </div>
+    <div class="dl-grid">
+      <a class="dl" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.1.apk">
+        <span class="fmt">.apk · Android 7.0+</span><span class="name">Android Keyboard APK</span>
+        <span class="os">Install, then enable MatraKi in the app and choose it as your keyboard</span></a>
+    </div>
+    <p style="text-align:center; color:var(--mut); font-size:13px; margin-top:12px">Sideloaded APK: Play Protect may show a warning — tap “Install anyway”. Source in <a style="color:var(--accent)" href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/tree/main/android">android/</a>.</p>
     <div class="install"><span class="cm"># Debian / Ubuntu / Mint / Deepin</span>
 wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb
 sudo apt install -y ./matraki-keyboard_1.2.0_amd64.deb</div>
@@ -548,6 +561,8 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
         <p>Yes! MatraKi uses the native Fcitx5 input method protocol with first-class support on GNOME, KDE Plasma, Deepin, Hyprland and Sway — as well as X11.</p></details>
       <details><summary>Can I add my own words and shortcuts?</summary>
         <p>Absolutely. Open Settings → <b>Dictionary</b> to search 38,592+ entries and add custom phonetic patterns with live preview. Custom snippets go in <code>~/.local/share/matraki-keyboard/snippets.json</code>.</p></details>
+      <details><summary>Is there an Android version?</summary>
+        <p>Yes — <a href="#android">MatraKi for Android v3.1</a> (Android 7.0+) with Phonetic, Probhat, Unijoy, Borno and English layouts. It installs as an APK; Play Protect may warn because it is sideloaded.</p></details>
       <details><summary>Which keyboard layouts are supported?</summary>
         <p>Avro Phonetic (AI Enhanced), Probhat, National (Jatiya), Munir Optima, Borno, and Avro Easy.</p></details>
     </div>
