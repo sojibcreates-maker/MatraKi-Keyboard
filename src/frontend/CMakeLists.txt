@@ -16,6 +16,8 @@ set(SRC_GUI TopBar.cpp
         UpdateDialog.cpp
         AboutDialog.cpp
         AboutLayoutDialog.cpp
+        BijoyConverter.cpp
+        BijoyConverterDialog.cpp
         HarperDialog.cpp
         LayoutViewer.cpp
         SettingsDialog.cpp

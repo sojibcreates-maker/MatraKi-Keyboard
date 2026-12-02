@@ -227,7 +227,7 @@ private:
             if (txt) {
                 res.preedit = txt;
                 res.candidates.push_back(txt);
-                std::free(txt);
+                riti_string_free(txt);
             }
             return;
         }
@@ -240,6 +240,7 @@ private:
         for (uintptr_t i = 0; i < len; ++i) {
             if (arr[i]) {
                 res.candidates.emplace_back(arr[i]);
+                riti_string_free(arr[i]);
             }
         }
         if (!res.candidates.empty()) {

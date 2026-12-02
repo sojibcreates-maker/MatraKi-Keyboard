@@ -314,6 +314,8 @@ Suggestion *riti_get_suggestion_for_key(RitiContext *ptr,
 
 void riti_suggestion_free(Suggestion *ptr);
 
+void riti_string_free(char *ptr);
+
 char *riti_suggestion_get_auxiliary_text(const Suggestion *ptr);
 
 uintptr_t riti_suggestion_get_length(const Suggestion *ptr);

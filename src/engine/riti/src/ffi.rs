@@ -181,6 +181,15 @@ pub extern "C" fn riti_suggestion_get_length(ptr: *const Suggestion) -> usize {
     suggestion.len()
 }
 
+#[no_mangle]
+pub extern "C" fn riti_string_free(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        unsafe {
+            drop(CString::from_raw(ptr));
+        }
+    }
+}
+
 /// Returns `true` when the `Suggestion` struct is a **lonely** one, otherwise returns `false`.
 ///
 /// A *lonely* `Suggestion` struct means that the struct has only one suggestion.

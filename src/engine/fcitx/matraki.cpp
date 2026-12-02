@@ -345,6 +345,13 @@ public:
     }
 
     auto *ctx = engine_->context(ic_);
+    if (ic_->capabilityFlags().test(CapabilityFlag::Password)) {
+      if (riti_context_ongoing_input_session(ctx)) {
+        reset();
+      }
+      return;
+    }
+
     if (!riti_context_ongoing_input_session(ctx)) {
       engine_->reloadConfig();
     }
@@ -546,13 +553,14 @@ public:
 
     auto ctrlKey = key.states().test(KeyState::Ctrl);
     auto altKey = key.states().test(KeyState::Alt);
+    auto superKey = key.states().test(KeyState::Super);
 
     // Convert the key value into riti's key value.
     auto ritiKey = keySymToRitiKey(key.sym());
 
-    // Reject the key which has only Ctrl or Alt (not the right one) combination
-    // and riti doesn't handle.
-    if ((ctrlKey && !altKey) || (!ctrlKey && altKey && !altGrPressed_) ||
+    // Reject the key which has Super, or only Ctrl/Alt (not AltGr),
+    // or riti doesn't handle.
+    if (superKey || (ctrlKey && !altKey) || (!ctrlKey && altKey && !altGrPressed_) ||
         ritiKey == VC_UNKNOWN) {
       if (riti_context_ongoing_input_session(ctx)) {
         commit();

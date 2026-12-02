@@ -18,7 +18,8 @@
  */
 
 #include <QSystemTrayIcon>
-#include <QDesktopWidget>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QMouseEvent>
@@ -34,6 +35,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include "FileSystem.h"
+#include "BijoyConverterDialog.h"
 #ifdef _WIN32
 #include "../engine/windows/WinInputEngine.h"
 #endif
@@ -146,26 +148,22 @@ TopBar::~TopBar() {
 }
 
 void TopBar::SetupTopBar() {
-  this->setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+  this->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
   this->setAttribute(Qt::WA_TranslucentBackground);
+  this->setAttribute(Qt::WA_ShowWithoutActivating);
   this->setFixedSize(QSize(this->width(), this->height()));
 
+  QScreen *scr = QGuiApplication::primaryScreen();
+  const QRect geo = scr ? scr->availableGeometry() : QRect(0, 0, 1280, 720);
+
   if (gSettings->getTopBarWindowPosition() == QPoint(0, 0)) {
-    int width = this->frameGeometry().width();
-    int height = this->frameGeometry().height();
-    QDesktopWidget wid;
-
-    int screenWidth = wid.screen()->width();
-    int screenHeight = wid.screen()->height();
-
-    this->setGeometry((screenWidth / 2) - (width / 2), 40, width, height);
+    const int width = this->frameGeometry().width();
+    const int height = this->frameGeometry().height();
+    this->setGeometry(geo.x() + (geo.width() / 2) - (width / 2), geo.y() + 40, width, height);
   } else {
-    QDesktopWidget wid;
-    int screenWidth = wid.screen()->width();
-    int screenHeight = wid.screen()->height();
-    QPoint pos = gSettings->getTopBarWindowPosition();
-    int x = qBound(10, pos.x(), qMax(10, screenWidth - this->width() - 10));
-    int y = qBound(10, pos.y(), qMax(10, screenHeight - this->height() - 10));
+    const QPoint pos = gSettings->getTopBarWindowPosition();
+    const int x = qBound(geo.left() + 10, pos.x(), qMax(geo.left() + 10, geo.right() - this->width() - 10));
+    const int y = qBound(geo.top() + 10, pos.y(), qMax(geo.top() + 10, geo.bottom() - this->height() - 10));
     move(x, y);
   }
 }
@@ -271,6 +269,19 @@ void TopBar::SetupPopupMenus() {
       MatraKiIcons::pixmap(MatraKiIcons::SpellCheck, p.icon, 18), harperToggle);
   connect(harperToggle, &MatraKiToggle::toggled, this, [this](bool on) {
     harperDialog->setHarperEnabled(on);
+  });
+
+  QAction *iconMenuBijoy = iconMenu->addRow(
+      QStringLiteral("বিজয় ↔ ইউনিকোড কনভার্টার"),
+      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18),
+      QStringLiteral("নতুন"));
+  connect(iconMenuBijoy, &QAction::triggered, this, [this]() {
+    if (!bijoyDialog) {
+      bijoyDialog = new BijoyConverterDialog(this);
+    }
+    bijoyDialog->show();
+    bijoyDialog->raise();
+    bijoyDialog->activateWindow();
   });
 
   iconMenu->addSeparatorRow();

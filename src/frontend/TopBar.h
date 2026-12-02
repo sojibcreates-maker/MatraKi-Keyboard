@@ -48,6 +48,8 @@ class AutoCorrectDialog;
 
 class HarperDialog;
 
+class BijoyConverterDialog;
+
 class QSimpleUpdater;
 
 class TopBar : public QMainWindow {
@@ -112,6 +114,7 @@ private:
   LayoutViewer *layoutViewer;
   SettingsDialog *settingsDialog;
   HarperDialog *harperDialog;
+  BijoyConverterDialog *bijoyDialog = nullptr;
 
   /* Layout Popup Menu */
   MatraKiMenu *layoutMenu;

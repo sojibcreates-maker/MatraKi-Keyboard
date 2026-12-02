@@ -30,6 +30,8 @@ endif (NOT CMAKE_BUILD_TYPE)
 # Compiler Optimization Flags
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG -pipe -fomit-frame-pointer")
+elseif (MSVC)
+    add_compile_options(/utf-8)
 endif ()
 
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
