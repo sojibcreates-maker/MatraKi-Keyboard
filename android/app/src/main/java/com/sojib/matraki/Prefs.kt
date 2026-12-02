@@ -1,0 +1,221 @@
+package com.sojib.matraki
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Color
+
+class Theme(val bg: Int, val key: Int, val keyPressed: Int, val special: Int, val text: Int, val hint: Int,
+            val accent: Int, val accentText: Int, val strip: Int, val shadow: Int, val border: Int = 0, val dark: Boolean = true)
+
+object Themes {
+    private fun t(bg: Long, key: Long, kp: Long, sp: Long, tx: Long, hint: Long, acc: Long, accT: Long, strip: Long, sh: Long, br: Long, dark: Boolean) =
+        Theme(bg.toInt(), key.toInt(), kp.toInt(), sp.toInt(), tx.toInt(), hint.toInt(), acc.toInt(), accT.toInt(), strip.toInt(), sh.toInt(), br.toInt(), dark)
+    // Onyx Design System (MatraKi): Dark Onyx / Light Paper, brass accent
+    val onyx = Theme(0xFF0A0B0C.toInt(), 0xFF191C1F.toInt(), 0xFF2C3033.toInt(), 0xFF121416.toInt(), 0xFFF2EEE6.toInt(), 0xFF96988F.toInt(),
+        0xFFC9A961.toInt(), 0xFF15130E.toInt(), 0xFF0E1012.toInt(), 0x66000000, 0xFF2C3033.toInt(), true)
+    val paper = Theme(0xFFEDE9E0.toInt(), 0xFFFAF8F3.toInt(), 0xFFEFE6D1.toInt(), 0xFFE2DCCF.toInt(), 0xFF1A1A18.toInt(), 0xFF6E6A60.toInt(),
+        0xFF8A6A2F.toInt(), Color.WHITE, 0xFFF1EDE4.toInt(), 0x22000000, 0xFFD8D1C2.toInt(), false)
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(s: Int) = ((((a shr s) and 255) * (1 - t) + ((b shr s) and 255) * t).toInt() and 255) shl s
+        return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+    }
+    fun lum(c: Int) = (0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)) / 255.0
+    fun custom(bg: Int, key: Int, text: Int, accent: Int): Theme {
+        val dark = lum(bg) < 0.5
+        return Theme(bg, key, mix(key, text, 0.16f), mix(key, bg, 0.45f), text, mix(text, bg, 0.42f), accent,
+            if (lum(accent) > 0.55) 0xFF15130E.toInt() else Color.WHITE, mix(bg, key, 0.35f), if (dark) 0x66000000 else 0x22000000, mix(key, text, 0.12f), dark)
+    }
+    val all = linkedMapOf(
+        "auto" to ("সিস্টেম অনুযায়ী" to onyx),
+        "onyx" to ("Dark Onyx" to onyx),
+        "paper" to ("Light Paper" to paper),
+        "amoled" to ("AMOLED কালো" to Theme(Color.BLACK, 0xFF141414.toInt(), 0xFF2A2A2A.toInt(), 0xFF0B0B0B.toInt(), 0xFFEDEDED.toInt(), 0xFF8A8A8A.toInt(), 0xFFC9A961.toInt(), Color.BLACK, Color.BLACK, 0, 0xFF222222.toInt(), true)),
+        "green" to ("সবুজ বাংলা" to Theme(0xFF06281F.toInt(), 0xFF0C3B2E.toInt(), 0xFF13533F.toInt(), 0xFF082F25.toInt(), 0xFFF2EEE6.toInt(), 0xFF8FB8A8.toInt(), 0xFFD96A55.toInt(), Color.WHITE, 0xFF052219.toInt(), 0x44000000, 0xFF164A3A.toInt(), true)),
+        "rose" to ("গোলাপি" to t(0xFFF3E9EA, 0xFFFFFFFF, 0xFFF6D3D7, 0xFFF0D5D8, 0xFFC2424F, 0xFFB57A82, 0xFFE85A6A, 0xFFFFFFFF, 0xFFF8F0F1, 0x18000000, 0xFFEBD8DA, false)),
+        "sky" to ("আকাশি" to t(0xFFE6EEF6, 0xFFFFFFFF, 0xFFCFE0F2, 0xFFD3E1EF, 0xFF15304D, 0xFF6C819A, 0xFF1F6FD1, 0xFFFFFFFF, 0xFFF0F5FA, 0x18000000, 0xFFD2DEEA, false)),
+        "mint" to ("পুদিনা" to t(0xFFE5F1EC, 0xFFFFFFFF, 0xFFCDE7DC, 0xFFD2E6DD, 0xFF153A2E, 0xFF6A8A7E, 0xFF14876A, 0xFFFFFFFF, 0xFFEFF7F3, 0x18000000, 0xFFD0E2DA, false)),
+        "lavender" to ("ল্যাভেন্ডার" to t(0xFFECE8F5, 0xFFFFFFFF, 0xFFDCD3F0, 0xFFDDD6EE, 0xFF2D2148, 0xFF7E7596, 0xFF7651C9, 0xFFFFFFFF, 0xFFF4F1FA, 0x18000000, 0xFFDCD5EC, false)),
+        "sand" to ("বালুকা" to t(0xFFF1E6D3, 0xFFFFFBF3, 0xFFEBD7B4, 0xFFE6D3B3, 0xFF3B2A12, 0xFF8C7656, 0xFFC0782A, 0xFFFFFFFF, 0xFFF7EEDF, 0x1A000000, 0xFFE3D2B4, false)),
+        "midnight" to ("মিডনাইট নীল" to t(0xFF0B1220, 0xFF16203A, 0xFF24345C, 0xFF101A30, 0xFFE8EEFB, 0xFF8796B8, 0xFF5B8CFF, 0xFFFFFFFF, 0xFF0D1526, 0x66000000, 0xFF22304F, true)),
+        "plum" to ("বেগুনি রাত" to t(0xFF160E1F, 0xFF241830, 0xFF3A2650, 0xFF1C1328, 0xFFF1E9F8, 0xFFA393B5, 0xFFC27BFF, 0xFF160E1F, 0xFF1A1124, 0x66000000, 0xFF33244A, true)),
+        "coffee" to ("কফি" to t(0xFF1E1612, 0xFF2C211B, 0xFF453329, 0xFF241B16, 0xFFF3E7DC, 0xFFB09A88, 0xFFD9A066, 0xFF1E1612, 0xFF221914, 0x66000000, 0xFF3A2C24, true)),
+        "teal" to ("নীলাভ সবুজ" to t(0xFF07211F, 0xFF0F3431, 0xFF175049, 0xFF0B2A27, 0xFFE6F5F2, 0xFF86ABA5, 0xFF2EC4A9, 0xFF07211F, 0xFF092522, 0x55000000, 0xFF184541, true)),
+        "crimson" to ("লাল-সবুজ" to t(0xFF0D2A1E, 0xFF14382A, 0xFF1F4E3B, 0xFF0F3023, 0xFFF4F1EA, 0xFF95B5A6, 0xFFE63946, 0xFFFFFFFF, 0xFF0B2419, 0x55000000, 0xFF1E4A38, true)),
+        "graphite" to ("গ্রাফাইট" to t(0xFF202124, 0xFF3C4043, 0xFF5F6368, 0xFF2D2E31, 0xFFE8EAED, 0xFF9AA0A6, 0xFF8AB4F8, 0xFF202124, 0xFF202124, 0x44000000, 0xFF4A4E52, true)),
+        "snow" to ("সাদা" to t(0xFFF1F3F4, 0xFFFFFFFF, 0xFFDADCE0, 0xFFDDE1E5, 0xFF202124, 0xFF70757A, 0xFF1A73E8, 0xFFFFFFFF, 0xFFF8F9FA, 0x14000000, 0xFFDADCE0, false))
+    )
+}
+
+val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
+
+class Prefs(ctx: Context) {
+    val sp: SharedPreferences = ctx.getSharedPreferences("matraki", Context.MODE_PRIVATE)
+    var theme: String get() = sp.getString("theme", "auto")!!; set(v) = sp.edit().putString("theme", v).apply()
+    var vibrate: Boolean get() = sp.getBoolean("vibrate", true); set(v) = sp.edit().putBoolean("vibrate", v).apply()
+    var vibrateMs: Int get() = sp.getInt("vibrate_ms", 18); set(v) = sp.edit().putInt("vibrate_ms", v).apply()
+    var sound: Boolean get() = sp.getBoolean("sound", false); set(v) = sp.edit().putBoolean("sound", v).apply()
+    var popup: Boolean get() = sp.getBoolean("popup", true); set(v) = sp.edit().putBoolean("popup", v).apply()
+    var numberRow: Boolean get() = sp.getBoolean("number_row", true); set(v) = sp.edit().putBoolean("number_row", v).apply()
+    var heightPct: Int get() = sp.getInt("height", 100); set(v) = sp.edit().putInt("height", v).apply()
+    var autoCorrect: Boolean get() = sp.getBoolean("autocorrect", true); set(v) = sp.edit().putBoolean("autocorrect", v).apply()
+    var autoCap: Boolean get() = sp.getBoolean("autocap", true); set(v) = sp.edit().putBoolean("autocap", v).apply()
+    var doubleSpace: Boolean get() = sp.getBoolean("double_space", true); set(v) = sp.edit().putBoolean("double_space", v).apply()
+    var phoneticDict: Boolean get() = sp.getBoolean("phonetic_dict", true); set(v) = sp.edit().putBoolean("phonetic_dict", v).apply()
+    var banglaDigits: Boolean get() = sp.getBoolean("bangla_digits", true); set(v) = sp.edit().putBoolean("bangla_digits", v).apply()
+    var nextWord: Boolean get() = sp.getBoolean("next_word", true); set(v) = sp.edit().putBoolean("next_word", v).apply()
+    var mode: String get() = sp.getString("mode", "PHONETIC")!!; set(v) = sp.edit().putString("mode", v).apply()
+    var enabledModes: Set<String>
+        get() = sp.getStringSet("modes", setOf("ENGLISH", "PHONETIC", "PROBHAT"))!!
+        set(v) = sp.edit().putStringSet("modes", v).apply()
+    var pins: List<String>
+        get() = (sp.getString("clip_pins", "") ?: "").split("\u0001").filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("clip_pins", v.joinToString("\u0001")).apply()
+    var clips: List<String>
+        get() = (sp.getString("clips", "") ?: "").split("\u0001").filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("clips", v.joinToString("\u0001")).apply()
+    var recentEmoji: List<String>
+        get() = (sp.getString("recent_emoji", "") ?: "").split(" ").filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("recent_emoji", v.joinToString(" ")).apply()
+
+    var keyBorders: Boolean get() = sp.getBoolean("key_borders", true); set(v) = sp.edit().putBoolean("key_borders", v).apply()
+    var glide: Boolean get() = sp.getBoolean("glide", true); set(v) = sp.edit().putBoolean("glide", v).apply()
+    var glideTrail: Boolean get() = sp.getBoolean("glide_trail", true); set(v) = sp.edit().putBoolean("glide_trail", v).apply()
+    var oneHand: Int get() = sp.getInt("one_hand", 0); set(v) = sp.edit().putInt("one_hand", v).apply()
+    var incognito: Boolean get() = sp.getBoolean("incognito", false); set(v) = sp.edit().putBoolean("incognito", v).apply()
+    var smartTools: Boolean get() = sp.getBoolean("smart_tools", true); set(v) = sp.edit().putBoolean("smart_tools", v).apply()
+    var emojiSuggest: Boolean get() = sp.getBoolean("emoji_suggest", true); set(v) = sp.edit().putBoolean("emoji_suggest", v).apply()
+    var spellFix: Boolean get() = sp.getBoolean("spell_fix", true); set(v) = sp.edit().putBoolean("spell_fix", v).apply()
+    var banglaFont: Boolean get() = sp.getBoolean("tiro_font", true); set(v) = sp.edit().putBoolean("tiro_font", v).apply()
+    var emojiRow: Boolean get() = sp.getBoolean("emoji_row", true); set(v) = sp.edit().putBoolean("emoji_row", v).apply()
+    private var freqCache: LinkedHashMap<String, Int>? = null
+    private var freqRaw: String? = null
+    /** Re-reads when the stored string changed (restore / reset from the app), so a stale cache never overwrites it. */
+    private fun emojiFreq(): LinkedHashMap<String, Int> {
+        val raw = sp.getString("emoji_freq", "") ?: ""
+        freqCache?.let { if (raw == freqRaw) return it }
+        val m = LinkedHashMap<String, Int>()
+        raw.split('\u0001').forEach { val i = it.lastIndexOf('\t'); if (i > 0) m[it.substring(0, i)] = it.substring(i + 1).toIntOrNull() ?: 0 }
+        freqCache = m; freqRaw = raw
+        return m
+    }
+    fun countEmoji(e: String) {
+        val m = emojiFreq(); m[e] = (m[e] ?: 0) + 1
+        if (m.size > 60) m.entries.sortedBy { it.value }.take(m.size - 60).forEach { m.remove(it.key) }
+        val raw = m.entries.joinToString("\u0001") { "${it.key}\t${it.value}" }
+        freqRaw = raw; sp.edit().putString("emoji_freq", raw).apply()
+    }
+    fun topEmoji(n: Int): List<String> {
+        val used = emojiFreq().entries.sortedByDescending { it.value }.map { it.key }
+        return (used + DEFAULT_EMOJI.filter { it !in used }).take(n)
+    }
+    var uiEnglish: Boolean get() = sp.getBoolean("ui_en", false); set(v) = sp.edit().putBoolean("ui_en", v).apply()
+    /** 0 = system tick, 1 light, 2 medium, 3 strong, 4 custom ms */
+    var hapticLevel: Int get() = sp.getInt("haptic_level", 2); set(v) = sp.edit().putInt("haptic_level", v).apply()
+    var soundVol: Int get() = sp.getInt("sound_vol", 50); set(v) = sp.edit().putInt("sound_vol", v).apply()
+    var textScale: Int get() = sp.getInt("text_scale", 100); set(v) = sp.edit().putInt("text_scale", v).apply()
+    var keyRadius: Int get() = sp.getInt("key_radius", 9); set(v) = sp.edit().putInt("key_radius", v).apply()
+    var keyGap: Int get() = sp.getInt("key_gap", 100); set(v) = sp.edit().putInt("key_gap", v).apply()
+    var spaceCursor: Boolean get() = sp.getBoolean("space_cursor", true); set(v) = sp.edit().putBoolean("space_cursor", v).apply()
+    var swipeDelete: Boolean get() = sp.getBoolean("swipe_delete", true); set(v) = sp.edit().putBoolean("swipe_delete", v).apply()
+    var showHints: Boolean get() = sp.getBoolean("show_hints", true); set(v) = sp.edit().putBoolean("show_hints", v).apply()
+    var suggestions: Boolean get() = sp.getBoolean("suggestions", true); set(v) = sp.edit().putBoolean("suggestions", v).apply()
+    var autoSpace: Boolean get() = sp.getBoolean("auto_space", true); set(v) = sp.edit().putBoolean("auto_space", v).apply()
+    var clipHistory: Boolean get() = sp.getBoolean("clip_history", true); set(v) = sp.edit().putBoolean("clip_history", v).apply()
+    var skinTone: Int get() = sp.getInt("skin_tone", 0); set(v) = sp.edit().putInt("skin_tone", v).apply()
+    var bnFontName: String get() = sp.getString("bn_font", "tiro")!!; set(v) = sp.edit().putString("bn_font", v).apply()
+    var mixEnglish: Boolean get() = sp.getBoolean("mix_en", true); set(v) = sp.edit().putBoolean("mix_en", v).apply()
+    var otpCards: Boolean get() = sp.getBoolean("otp_cards", true); set(v) = sp.edit().putBoolean("otp_cards", v).apply()
+    var dictStamp: Long get() = sp.getLong("dict_stamp", 0); set(v) = sp.edit().putLong("dict_stamp", v).apply()
+    fun cColor(k: String, def: Int) = sp.getInt("c_$k", def)
+    fun setCColor(k: String, v: Int) = sp.edit().putInt("c_$k", v).apply()
+    fun customSig() = listOf("bg", "key", "text", "accent", "grad").joinToString(",") { sp.getInt("c_$it", 0).toString() }
+    var fancy: Int get() = sp.getInt("fancy", 0); set(v) = sp.edit().putInt("fancy", v).apply()
+    var bgImage: Boolean get() = sp.getBoolean("bg_image", false); set(v) = sp.edit().putBoolean("bg_image", v).apply()
+    var bgDim: Int get() = sp.getInt("bg_dim", 35); set(v) = sp.edit().putInt("bg_dim", v).apply()
+    var bgStamp: Long get() = sp.getLong("bg_stamp", 0); set(v) = sp.edit().putLong("bg_stamp", v).apply()
+    // typing statistics (counts only, never the words)
+    fun countSugg() = sp.edit().putInt("stat_sugg", sp.getInt("stat_sugg", 0) + 1).apply()
+    fun countWord(bangla: Boolean) {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val e = sp.edit()
+        if (sp.getString("stat_day", "") != today) { e.putString("stat_day", today); e.putInt("stat_today", 0) }
+        e.putInt("stat_today", (if (sp.getString("stat_day", "") == today) sp.getInt("stat_today", 0) else 0) + 1)
+        e.putInt("stat_words", sp.getInt("stat_words", 0) + 1)
+        e.putInt(if (bangla) "stat_bn" else "stat_en", sp.getInt(if (bangla) "stat_bn" else "stat_en", 0) + 1)
+        e.apply()
+    }
+    fun stat(k: String): Int {
+        if (k == "stat_today") {
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            if (sp.getString("stat_day", "") != today) return 0
+        }
+        return sp.getInt(k, 0)
+    }
+    var spaceLabel: Boolean get() = sp.getBoolean("space_label", true); set(v) = sp.edit().putBoolean("space_label", v).apply()
+    var startMode: String get() = sp.getString("start_mode", "LAST") ?: "LAST"; set(v) = sp.edit().putString("start_mode", v).apply()
+    var deleteRepeatMs: Int get() = sp.getInt("del_repeat", 45); set(v) = sp.edit().putInt("del_repeat", v).apply()
+    var bottomPad: Int get() = sp.getInt("bottom_pad", 0); set(v) = sp.edit().putInt("bottom_pad", v).apply()
+    var emojiCount: Int get() = sp.getInt("emoji_count", 9); set(v) = sp.edit().putInt("emoji_count", v).apply()
+    var longPressMs: Int get() = sp.getInt("long_press", 320); set(v) = sp.edit().putInt("long_press", v).apply()
+    /** user snippets: "trigger\tvalue" lines */
+    var snippets: List<Pair<String, String>>
+        get() = (sp.getString("snippets", "") ?: "").split("\u0001").mapNotNull { val i = it.indexOf('\t'); if (i > 0) it.substring(0, i) to it.substring(i + 1) else null }
+        set(v) = sp.edit().putString("snippets", v.joinToString("\u0001") { "${it.first}\t${it.second}" }).apply()
+
+    // v3.1
+    var translateOn: Boolean get() = sp.getBoolean("translate_on", true); set(v) = sp.edit().putBoolean("translate_on", v).apply()
+    var swipeUp: Boolean get() = sp.getBoolean("swipe_up", true); set(v) = sp.edit().putBoolean("swipe_up", v).apply()
+    /** Clipboard items older than this many hours are removed (pins stay). 0 = keep. */
+    var clipExpireH: Int get() = sp.getInt("clip_expire_h", 0); set(v) = sp.edit().putInt("clip_expire_h", v).apply()
+    private var clipTimes: List<Long>
+        get() = (sp.getString("clip_ts", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
+        set(v) = sp.edit().putString("clip_ts", v.joinToString(",")).apply()
+    /** Adds a copied text at the top of the history, with its time. */
+    fun addClip(t: String) {
+        val old = clips; val times = clipTimes
+        val now = System.currentTimeMillis()
+        val pairs = (listOf(t to now) + old.mapIndexed { i, c -> c to (times.getOrNull(i) ?: now) }.filter { it.first != t }).take(30)
+        clips = pairs.map { it.first }; clipTimes = pairs.map { it.second }
+    }
+    /** Drops clipboard items past the auto-expire time. */
+    fun pruneClips() {
+        val h = clipExpireH; if (h <= 0) return
+        val old = clips; val times = clipTimes; val now = System.currentTimeMillis()
+        val keep = old.indices.filter { i -> val ts = times.getOrNull(i) ?: now; now - ts < h * 3_600_000L }
+        if (keep.size != old.size) { clips = keep.map { old[it] }; clipTimes = keep.map { times.getOrNull(it) ?: now } }
+    }
+    fun removeClip(t: String) {
+        val old = clips; val times = clipTimes
+        val keep = old.indices.filter { old[it] != t }
+        clips = keep.map { old[it] }; clipTimes = keep.map { times.getOrNull(it) ?: System.currentTimeMillis() }
+    }
+    fun clearClips(keepPinned: Boolean) {
+        val pins = this.pins; val old = clips; val times = clipTimes
+        val keep = if (keepPinned) old.indices.filter { old[it] in pins } else emptyList()
+        clips = keep.map { old[it] }; clipTimes = keep.map { times.getOrNull(it) ?: System.currentTimeMillis() }
+    }
+
+    fun baseTheme(ctx: Context): Theme {
+        if (theme == "custom") return Themes.custom(cColor("bg", 0xFF101826.toInt()), cColor("key", 0xFF1E2A3D.toInt()), cColor("text", 0xFFF2EEE6.toInt()), cColor("accent", 0xFFC9A961.toInt()))
+        if (theme == "auto") {
+            val night = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            return if (night) Themes.onyx else Themes.paper
+        }
+        return (Themes.all[theme] ?: Themes.all["onyx"]!!).second
+    }
+
+    /** Second color of the custom theme's gradient background, 0 = none. */
+    fun gradient() = if (theme == "custom") cColor("grad", 0) else 0
+
+    fun themeObj(ctx: Context): Theme {
+        val b = baseTheme(ctx)
+        if (gradient() != 0 && !(bgImage && java.io.File(ctx.filesDir, "kb_bg.jpg").exists())) {
+            fun g(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
+            return Theme(0, g(b.key, 0xD0), g(b.keyPressed, 0xF0), g(b.special, 0xC0), b.text, b.hint, b.accent, b.accentText, g(b.strip, 0x60), 0, g(b.border, 0x99), b.dark)
+        }
+        if (!bgImage || !java.io.File(ctx.filesDir, "kb_bg.jpg").exists()) return b
+        fun a(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
+        // photo theme: see-through keys over the user's picture
+        return Theme(0, a(b.key, 0xB8), a(b.keyPressed, 0xE0), a(b.special, 0xC8), b.text, b.hint, b.accent, b.accentText, a(b.strip, 0x8C), 0, a(b.border, 0x99), b.dark)
+    }
+}

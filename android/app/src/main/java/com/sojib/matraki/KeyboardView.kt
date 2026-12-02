@@ -1,0 +1,421 @@
+package com.sojib.matraki
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.*
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.abs
+import kotlin.math.hypot
+
+interface KeyListener {
+    fun onText(text: String)
+    fun onSpecial(k: Key)
+    fun onCursor(delta: Int)
+    fun onDeleteWord()
+    fun onLongSpecial(k: Key)
+    fun feedback(k: Key?)
+    fun onGesture(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float)
+    fun onOneHand(action: Int) // 0 exit, 1 swap side
+}
+
+class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
+    var theme: Theme = Themes.onyx
+    var rows: List<List<Key>> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidate() }
+    var shift = 0; set(v) { field = v; invalidate() }
+    var enterLabel = "⏎"; set(v) { field = v; invalidate() }
+    var spaceLabel = ""; set(v) { field = v; invalidate() }
+    var showPreview = true
+    var keyHeightPx = dp(54f)
+    var numberRowIndex = -1
+    var glideEnabled = false
+    var glideTrail = true
+    var borders = true
+    var longPressMs = 320L
+    var deleteRepeatMs = 45L
+    var oneHand = 0; set(v) { field = v; layoutKeys(); invalidate() }
+    var banglaFace: Typeface? = null
+    var incognito = false; set(v) { field = v; invalidate() }
+    var textScale = 1f
+    var radiusDp = 9f
+    var gapScale = 1f
+    var spaceCursor = true
+    var swipeDelete = true
+    var showHints = true
+    var swipeUp = true
+
+    /** What a swipe-up on a key types: its first digit/symbol alternate, else its first alternate. */
+    private fun swipeChar(k: Key): String? {
+        if (k.type != KType.CHAR && k.type != KType.PUNCT) return null
+        val pop = (if (shift > 0) k.shiftPopup else k.popup).filter { it.isNotEmpty() }
+        return pop.firstOrNull { p -> p.none { it.isLetter() } } ?: pop.firstOrNull()
+    }
+    private var origKey: Key? = null
+    private var origX = 0f; private var origY = 0f
+    private var swipedUp = false
+
+    private val sansFace = Typeface.create("sans-serif", Typeface.NORMAL)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val trail = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val rect = RectF()
+    private val h = Handler(Looper.getMainLooper())
+
+    private var pressed: Key? = null
+    private var downX = 0f; private var downY = 0f
+    private var pointerId = -1
+    private var popupKey: Key? = null
+    private var popupItems: List<String> = emptyList()
+    private var popupSel = 0
+    private val popupRect = RectF()
+    private var cursorMode = false; private var cursorAnchor = 0f
+    private var deleteSwipe = false
+    private var repeated = false
+    private var consumed = false
+
+    // glide
+    private var gliding = false
+    private val gx = FloatArray(600); private val gy = FloatArray(600); private var gn = 0
+    private val trailPath = Path()
+    private val fadeRunnable = Runnable { gn = 0; trailPath.reset(); invalidate() }
+
+    // one-hand side panel
+    private val sidePanel = RectF()
+
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+    private fun sp(v: Float) = v * resources.displayMetrics.scaledDensity
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        var total = 0f
+        rows.indices.forEach { total += rowH(it) }
+        setMeasuredDimension(w, (total + dp(8f)).toInt())
+    }
+
+    private fun rowH(i: Int) = if (i == numberRowIndex) keyHeightPx * 0.78f else keyHeightPx
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys() }
+
+    private fun layoutKeys() {
+        val full = width.toFloat(); if (full <= 0) return
+        val W = if (oneHand != 0) full * 0.84f else full
+        val x0 = if (oneHand == 2) full - W else 0f
+        if (oneHand != 0) sidePanel.set(if (oneHand == 1) W else 0f, 0f, if (oneHand == 1) full else full - W, height.toFloat()) else sidePanel.setEmpty()
+        var y = dp(4f)
+        val charUnits = rows.filterIndexed { i, r -> i != numberRowIndex && r.all { it.type == KType.CHAR } }
+            .maxOfOrNull { r -> r.sumOf { it.weight.toDouble() } }?.toFloat() ?: 10f
+        rows.forEachIndexed { ri, row ->
+            val units = row.sumOf { it.weight.toDouble() }.toFloat()
+            val allChar = row.all { it.type == KType.CHAR }
+            val unitW = if (allChar && ri != numberRowIndex) W / maxOf(units, charUnits) else W / units
+            var x = x0 + (W - unitW * units) / 2f
+            val rh = rowH(ri)
+            for (k in row) { k.x = x; k.y = y; k.w = unitW * k.weight; k.h = rh; x += k.w }
+            y += rh
+        }
+    }
+
+    private fun isSpecial(k: Key) = k.type != KType.CHAR && k.type != KType.SPACE && k.type != KType.PUNCT
+
+    private fun labelFor(k: Key): String = when (k.type) {
+        KType.CHAR, KType.PUNCT -> if (shift > 0) k.shiftLabel else k.label
+        KType.ENTER -> enterLabel
+        KType.SPACE -> if (k.label == " ") "" else spaceLabel
+        KType.SHIFT -> if (shift == 2) "⇪" else "⇧"
+        else -> k.label
+    }
+
+    private fun faceFor(s: String): Typeface? = if (banglaFace != null && s.any { it in '\u0980'..'\u09FF' }) banglaFace else sansFace
+
+    /** Vowel signs / hasanta drawn on a no-break space so no dotted circle appears (display only; output is untouched). */
+    private val dispCache = HashMap<String, String>()
+    private val langRect = RectF()
+    private val globe: android.graphics.drawable.Drawable? by lazy { runCatching { context.getDrawable(R.drawable.lc_globe)?.mutate() }.getOrNull() }
+
+    private fun disp(s: String): String = dispCache.getOrPut(s) {
+        val f = s.firstOrNull() ?: return@getOrPut s
+        val mark = f in '\u09BE'..'\u09CD' || f in '\u0981'..'\u0983' || f == '\u09D7' || f == '\u09BC' || f in '\u09E2'..'\u09E3'
+        if (mark) "\u00A0" + s else s
+    }
+
+    private fun drawLabel(c: Canvas, raw: String, cx: Float, cy: Float) {
+        val s = disp(raw)
+        text.typeface = faceFor(s)
+        if (s.isNotEmpty() && s[0] == '\u00A0') {
+            // vowel signs have odd side-bearings: center on the real ink bounds, not the advance
+            text.getTextBounds(s, 0, s.length, inkBounds)
+            val a = text.textAlign; text.textAlign = Paint.Align.LEFT
+            c.drawText(s, cx - inkBounds.exactCenterX(), cy - inkBounds.exactCenterY(), text)
+            text.textAlign = a
+        } else c.drawText(s, cx, cy - (text.descent() + text.ascent()) / 2f, text)
+    }
+    private val inkBounds = Rect()
+
+    override fun onDraw(c: Canvas) {
+        c.drawColor(theme.bg)
+        val mx = dp(2.8f) * gapScale; val my = dp(4.2f) * gapScale; val r = dp(radiusDp)
+        stroke.strokeWidth = dp(1f)
+        for ((ri, row) in rows.withIndex()) for (k in row) {
+            rect.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
+            val isPressed = k === pressed && popupKey == null && !gliding
+            val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
+            val fill = when {
+                isPressed -> theme.keyPressed
+                accentKey -> theme.accent
+                isSpecial(k) -> theme.special
+                else -> theme.key
+            }
+            if (theme.shadow != 0) { paint.color = theme.shadow; rect.offset(0f, dp(1.2f)); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -dp(1.2f)) }
+            paint.color = fill; c.drawRoundRect(rect, r, r, paint)
+            if (borders && theme.border != 0 && !accentKey) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+            val lbl = labelFor(k)
+            text.color = if (accentKey) theme.accentText else theme.text
+            text.isFakeBoldText = false
+            text.textSize = when {
+                k.type == KType.SPACE -> sp(12.5f)
+                lbl.codePointCount(0, lbl.length) >= 3 && k.type != KType.CHAR -> sp(14f)
+                ri == numberRowIndex -> sp(16f) * textScale
+                k.type == KType.CHAR && lbl.any { it in '\u0980'..'\u09FF' } -> sp(23f) * textScale
+                else -> sp(21f) * textScale
+            }
+            if (k.type == KType.LANG) {
+                // modern language key: tinted capsule, outline globe and the current layout's name
+                val inset = dp(4f)
+                langRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
+                paint.color = (theme.accent and 0x00FFFFFF) or 0x2E000000
+                c.drawRoundRect(langRect, r, r, paint)
+                val g = globe; val gs = dp(15f).toInt(); val gx = rect.centerX().toInt(); val gy = (rect.centerY() - dp(7f)).toInt()
+                if (g != null) { g.setTint(theme.accent); g.setBounds(gx - gs / 2, gy - gs / 2, gx + gs / 2, gy + gs / 2); g.draw(c) }
+                text.color = theme.accent; text.isFakeBoldText = true
+                text.textSize = if (lbl.length > 5) sp(9.5f) else sp(11f)
+                text.typeface = faceFor(lbl)
+                drawLabel(c, lbl, rect.centerX(), rect.centerY() + dp(10f))
+                text.isFakeBoldText = false
+            } else if (k.type == KType.SPACE) {
+                text.color = theme.hint
+                drawLabel(c, if (incognito) "🕶 $lbl" else lbl, rect.centerX(), rect.centerY())
+                // brass underline like the MatraKi pill
+                paint.color = theme.accent; val lw = dp(22f)
+                c.drawRoundRect(rect.centerX() - lw / 2, rect.bottom - dp(7f), rect.centerX() + lw / 2, rect.bottom - dp(5f), dp(1f), dp(1f), paint)
+            } else drawLabel(c, lbl, rect.centerX(), rect.centerY())
+            val hint = if (showHints && (k.type == KType.CHAR || k.type == KType.PUNCT)) k.hint(shift > 0) else null
+            if (hint != null && hint != lbl && ri != numberRowIndex) {
+                text.textSize = if (hint.codePointAt(0) > 0x2000 && hint[0] !in '\u0980'..'\u09FF') sp(8f) else sp(10f)
+                text.color = theme.hint; text.typeface = faceFor(hint)
+                drawLabel(c, hint, rect.right - dp(10f), rect.top + dp(9.5f))
+            }
+        }
+        if (oneHand != 0) {
+            paint.color = theme.special; c.drawRect(sidePanel, paint)
+            text.color = theme.accent; text.textSize = sp(22f)
+            drawLabel(c, "⇆", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.33f)
+            drawLabel(c, "⤢", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.66f)
+        }
+        if (gn > 1 && glideTrail) {
+            trail.color = theme.accent; trail.strokeWidth = dp(5f); trail.alpha = 200
+            c.drawPath(trailPath, trail)
+        }
+        val p = pressed
+        if (showPreview && p != null && popupKey == null && !cursorMode && !gliding && (p.type == KType.CHAR || p.type == KType.PUNCT)) {
+            val pw = p.w * 1.18f; val ph = p.h * 1.28f
+            val top = (p.y - ph + dp(8f)).coerceAtLeast(0f)
+            val left = (p.x + p.w / 2 - pw / 2).coerceIn(0f, width - pw)
+            rect.set(left, top, left + pw, top + ph)
+            paint.color = theme.shadow; rect.offset(0f, dp(2f)); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -dp(2f))
+            paint.color = theme.key; c.drawRoundRect(rect, r, r, paint)
+            stroke.color = theme.accent; c.drawRoundRect(rect, r, r, stroke)
+            text.textSize = sp(30f); text.color = theme.text
+            drawLabel(c, (if (swipedUp) swipeChar(p) else null) ?: labelFor(p), rect.centerX(), rect.centerY())
+        }
+        if (popupKey != null) {
+            paint.color = theme.shadow; val pr = RectF(popupRect); pr.offset(0f, dp(3f)); c.drawRoundRect(pr, r, r, paint)
+            paint.color = theme.key; c.drawRoundRect(popupRect, r, r, paint)
+            stroke.color = theme.border; c.drawRoundRect(popupRect, r, r, stroke)
+            val cw = popupRect.width() / popupItems.size
+            popupItems.forEachIndexed { i, s ->
+                val cell = RectF(popupRect.left + i * cw, popupRect.top, popupRect.left + (i + 1) * cw, popupRect.bottom)
+                if (i == popupSel) { paint.color = theme.accent; cell.inset(dp(2f), dp(2f)); c.drawRoundRect(cell, r, r, paint) }
+                text.color = if (i == popupSel) theme.accentText else theme.text
+                text.textSize = if (s.length > 2) sp(15f) else sp(22f)
+                drawLabel(c, s, cell.centerX(), cell.centerY())
+            }
+        }
+        if (cursorMode) {
+            text.textSize = sp(12f); text.color = theme.accent
+            pressed?.let { drawLabel(c, "◀  কার্সর  ▶", it.x + it.w / 2, it.y + it.h / 2) }
+        }
+    }
+
+    private fun keyAt(x: Float, y: Float): Key? {
+        for (row in rows) for (k in row) if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) return k
+        var best: Key? = null; var bd = Float.MAX_VALUE
+        for (row in rows) for (k in row) {
+            val dx = (k.x + k.w / 2) - x; val dy = (k.y + k.h / 2) - y; val d = dx * dx + dy * dy
+            if (d < bd) { bd = d; best = k }
+        }
+        return best
+    }
+
+    fun letterCenters(): Map<Char, Pair<Float, Float>> {
+        val m = HashMap<Char, Pair<Float, Float>>()
+        for (row in rows) for (k in row) if (k.type == KType.CHAR && k.label.length == 1 && k.label[0] in 'a'..'z') m[k.label[0]] = (k.x + k.w / 2) to (k.y + k.h / 2)
+        return m
+    }
+
+    private val longPressRunnable = Runnable { onLongPress() }
+    private val repeatRunnable = object : Runnable {
+        override fun run() {
+            val k = pressed ?: return
+            if (k.type == KType.DELETE && !deleteSwipe) { repeated = true; listener.onSpecial(k); h.postDelayed(this, deleteRepeatMs) }
+        }
+    }
+
+    private fun onLongPress() {
+        val k = pressed ?: return
+        if (cursorMode || deleteSwipe || gliding) return
+        when (k.type) {
+            KType.CHAR, KType.PUNCT -> {
+                val items = (if (shift > 0) k.shiftPopup else k.popup).filter { it.isNotEmpty() }
+                if (items.isEmpty()) return
+                popupItems = items; popupKey = k; popupSel = 0
+                val cw = k.w.coerceAtMost(dp(44f)); val pw = cw * items.size
+                val left = (k.x + k.w / 2 - cw / 2).coerceIn(0f, (width - pw).coerceAtLeast(0f))
+                val top = (k.y - k.h * 1.05f).coerceAtLeast(0f)
+                popupRect.set(left, top, left + pw, top + k.h)
+                listener.feedback(k); invalidate()
+            }
+            KType.SPACE, KType.LANG, KType.ENTER, KType.SYMBOLS -> { listener.feedback(k); listener.onLongSpecial(k); pressed = null; invalidate(); consumed = true }
+            else -> {}
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (oneHand != 0 && sidePanel.contains(e.x, e.y)) {
+                    listener.onOneHand(if (e.y < sidePanel.centerY()) 1 else 0); return true
+                }
+                startPointer(e, 0)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (gliding) return true
+                if (pressed != null) release()
+                startPointer(e, e.actionIndex)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val idx = e.findPointerIndex(pointerId); if (idx < 0) return true
+                if (gliding) for (hI in 0 until e.historySize) addGlide(e.getHistoricalX(idx, hI), e.getHistoricalY(idx, hI))
+                move(e.getX(idx), e.getY(idx))
+            }
+            MotionEvent.ACTION_POINTER_UP -> { if (e.getPointerId(e.actionIndex) == pointerId) release() }
+            MotionEvent.ACTION_UP -> { if (pressed != null || gliding) release() }
+            MotionEvent.ACTION_CANCEL -> cancelAll()
+        }
+        return true
+    }
+
+    private fun startPointer(e: MotionEvent, index: Int) {
+        pointerId = e.getPointerId(index)
+        downX = e.getX(index); downY = e.getY(index)
+        val k = keyAt(downX, downY) ?: return
+        pressed = k; cursorMode = false; deleteSwipe = false; repeated = false; consumed = false; gliding = false
+        origKey = k; origX = downX; origY = downY; swipedUp = false
+        popupKey = null
+        h.removeCallbacksAndMessages(null)
+        gn = 0; trailPath.reset()
+        listener.feedback(k)
+        if (k.type == KType.DELETE) h.postDelayed(repeatRunnable, 380) else h.postDelayed(longPressRunnable, longPressMs)
+        invalidate()
+    }
+
+    private fun addGlide(x: Float, y: Float) {
+        if (gn > 0 && hypot(x - gx[gn - 1], y - gy[gn - 1]) < dp(4f)) return
+        if (gn >= gx.size) return
+        gx[gn] = x; gy[gn] = y
+        if (gn == 0) trailPath.moveTo(x, y) else trailPath.lineTo(x, y)
+        gn++
+    }
+
+    private fun isLetterKey(k: Key) = k.type == KType.CHAR && k.label.length == 1 && k.label[0] in 'a'..'z'
+
+    private fun move(x: Float, y: Float) {
+        val k = pressed ?: return
+        if (gliding) { addGlide(x, y); invalidate(); return }
+        if (popupKey != null) {
+            val cw = popupRect.width() / popupItems.size
+            val sel = ((x - popupRect.left) / cw).toInt().coerceIn(0, popupItems.size - 1)
+            if (sel != popupSel) { popupSel = sel; invalidate() }
+            return
+        }
+        val dx = x - downX
+        if (k.type == KType.SPACE) {
+            if (spaceCursor && !cursorMode && abs(dx) > dp(18f)) { cursorMode = true; cursorAnchor = x; h.removeCallbacks(longPressRunnable); invalidate() }
+            if (cursorMode) {
+                val step = dp(11f)
+                while (x - cursorAnchor > step) { listener.onCursor(1); cursorAnchor += step }
+                while (cursorAnchor - x > step) { listener.onCursor(-1); cursorAnchor -= step }
+            }
+            return
+        }
+        if (k.type == KType.DELETE) {
+            if (swipeDelete && !deleteSwipe && dx < -dp(45f)) { deleteSwipe = true; h.removeCallbacks(repeatRunnable); invalidate() }
+            return
+        }
+        if (isSpecial(k)) return
+        val ok = origKey
+        if (swipedUp) return
+        if (swipeUp && ok != null && origY - y > ok.h * 0.6f && abs(x - origX) < ok.w * 0.9f && swipeChar(ok) != null && !(glideEnabled && isLetterKey(ok))) {
+            swipedUp = true; pressed = ok; h.removeCallbacks(longPressRunnable); invalidate(); return
+        }
+        if (glideEnabled && isLetterKey(k) && hypot(dx, y - downY) > k.w * 0.75f) {
+            gliding = true; h.removeCallbacks(longPressRunnable)
+            gn = 0; trailPath.reset(); addGlide(downX, downY); addGlide(x, y); invalidate(); return
+        }
+        val nk = keyAt(x, y)
+        if (nk != null && nk !== k && (abs(dx) > dp(10f) || abs(y - downY) > dp(10f))) {
+            pressed = nk; downX = x; downY = y
+            h.removeCallbacks(longPressRunnable); h.postDelayed(longPressRunnable, longPressMs); invalidate()
+        }
+    }
+
+    private fun release() {
+        h.removeCallbacksAndMessages(null)
+        if (gliding) {
+            gliding = false; pressed = null
+            // a short straight swipe up from a letter is the swipe-up alternate, not a glide word
+            val ok = origKey
+            if (swipeUp && ok != null && gn >= 2) {
+                var maxDx = 0f; for (i in 0 until gn) maxDx = maxOf(maxDx, abs(gx[i] - origX))
+                val rise = origY - gy[gn - 1]
+                val ch = swipeChar(ok)
+                if (ch != null && maxDx < ok.w * 0.9f && rise > ok.h * 0.6f && rise < ok.h * 1.6f) {
+                    gn = 0; trailPath.reset(); listener.onText(ch); invalidate(); return
+                }
+            }
+            val cs = letterCenters()
+            val kw = rows.flatten().filter { isLetterKey(it) }.map { it.w }.average().toFloat()
+            listener.onGesture(gx.copyOf(gn), gy.copyOf(gn), gn, cs, kw)
+            h.postDelayed(fadeRunnable, 220); invalidate(); return
+        }
+        val k = pressed
+        if (k != null && !consumed) {
+            when {
+                popupKey != null -> popupItems.getOrNull(popupSel)?.let { listener.onText(it) }
+                swipedUp -> swipeChar(k)?.let { listener.onText(it) }
+                cursorMode -> {}
+                deleteSwipe -> listener.onDeleteWord()
+                k.type == KType.DELETE -> if (!repeated) listener.onSpecial(k)
+                k.type == KType.CHAR -> listener.onText(labelFor(k))
+                else -> listener.onSpecial(k)
+            }
+        }
+        pressed = null; popupKey = null; cursorMode = false; deleteSwipe = false; consumed = false; swipedUp = false
+        invalidate()
+    }
+
+    private fun cancelAll() { h.removeCallbacksAndMessages(null); pressed = null; popupKey = null; cursorMode = false; gliding = false; gn = 0; trailPath.reset(); invalidate() }
+}

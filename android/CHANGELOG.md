@@ -1,0 +1,34 @@
+# MatraKi v3.1 (versionCode 13)
+
+## Translate (user report: «Translate option কাজ করে না»)
+- New real translation: toolbar 文A (lc_languages) opens TranslatePanel (Translate.kt). Source = selected text, else the current line before the cursor (max 1200 chars).
+- Auto direction (Bangla text → English, else → বাংলা) with ⇄ swap chip; result buttons «বসান» (replaces the source), «কপি», «বন্ধ»; loading text; Bangla errors (ইন্টারনেট নেই, সময় শেষ, অনেক বেশি অনুরোধ, সার্ভার কোড); tap the error to retry.
+- Google gtx endpoint on a background thread (HttpURLConnection, 8 s timeouts, org.json), result posted to the main thread; stale results ignored.
+- Off in incognito and in password/number fields (toast). Setting «অনুবাদ (ইন্টারনেট লাগে)» (prefs.translateOn, default on) explains only the translated text goes to Google. INTERNET permission added.
+- Banglish → বাংলা convert kept as its own toolbar tool with a new wand icon (lc_wand).
+
+## Bugs fixed
+- Number/phone/date fields used the symbols layer with Bangla digits (apps reject them) → new number pad with ASCII digits (phone variant with + * #).
+- Number/phone/date fields allowed smart tools (=, @…), learning and stats → now restricted like password fields (OTP chip still works in number fields).
+- Fields with NO_SUGGESTIONS flag were learned from → no learning there.
+- Emoji search stayed active after switching fields or opening a panel (typing went into the search) → reset on field start / panel open.
+- Composing word was dropped on field change / keyboard hide → finished (kept as shown) in onFinishInputView / onFinishInput.
+- Edit panel «সিলেক্ট» mode stayed on after leaving the panel or field → reset; the button now shows its on/off state.
+- Incognito leaks: emoji recents, emoji frequency (incl. emoji search pick), typing stats and suggestion counts were still saved → all skipped in incognito / restricted fields.
+- Toolbar incognito/fancy state went stale when changed from the app settings → refreshed on every field start.
+- Photo theme decoded kb_bg.jpg at full size → sampled to screen width (OOM risk).
+- Clipboard listener: getItemAt(0) on an empty clip, history saved even with history off, huge clips → guarded; size cap 20 000 chars.
+- Dictionary: learning/forgetting a word while the word list was still loading could break loading (concurrent change) → ignored until ready.
+- Emoji-frequency cache in the keyboard was stale after restore/reset in the app and could overwrite restored data → cache re-reads when the stored value changes.
+- Settings text used the keyboard theme's text color (custom/colored themes made the app unreadable, e.g. dark text on Onyx) → app ink/muted always Onyx/Paper colors.
+- Backup file contained clipboard history and OTP codes → excluded (new prefs are included automatically).
+- Settings loaded its own Tiro typeface every open → uses the shared cached font (Ui.bnFont); removed unused static typeface in the IME.
+- Long-press on space/🌐/⏎/?123 gave no haptic → now does.
+
+## New features (offline)
+- Long-press space: suggestion bar lists the enabled layouts (✓ current) plus «⌨ অন্য কিবোর্ড».
+- Swipe up on a key types its corner number/symbol (setting under Glide & gestures, prefs.swipeUp). Works alongside glide typing (short straight swipe only).
+- Edit panel tools: «Aa কেস» (lower → Title → UPPER) and «১২৩ ⇄ 123» for the selection (stays selected), «শব্দ গণনা» (selection or whole field), one-tap «তারিখ» / «সময়», and ⌫.
+- Clipboard auto-expire: never / 1 hour / 1 day / 7 days (pinned items stay), prefs.clipExpireH.
+- Shortcut (!snippet) editing: tap to edit (key and text), Delete button in the dialog, long-press delete now asks first.
+- Updated tips/guide and quick help for translate, wand convert, layout picker, swipe-up, edit panel, number pad.

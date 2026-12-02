@@ -1,0 +1,832 @@
+package com.sojib.matraki
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.*
+
+/**
+ * MatraKi app — three tabs (লেআউট / থিম / সেটিংস), Onyx design language:
+ * warm paper or onyx surfaces, brass accent, Tiro Bangla headings, rounded cards.
+ */
+class SettingsActivity : Activity() {
+    private lateinit var prefs: Prefs
+    private lateinit var th: Theme
+    private var tiro: Typeface? = null
+    private lateinit var body: FrameLayout
+    private lateinit var nav: LinearLayout
+    private var tab = 0
+    private var subPage: String? = null
+
+    private val surface get() = if (th.dark) 0xFF121416.toInt() else 0xFFFAF8F3.toInt()
+    private val surface2 get() = if (th.dark) 0xFF191C1F.toInt() else 0xFFF1EDE4.toInt()
+    private val line get() = if (th.dark) 0xFF2C3033.toInt() else 0xFFD8D1C2.toInt()
+    private val page get() = if (th.dark) 0xFF0A0B0C.toInt() else 0xFFEDE9E0.toInt()
+    private val soft get() = if (th.dark) 0xFF282216.toInt() else 0xFFEFE6D1.toInt()
+    // app text always uses the Onyx / Paper ink, never the keyboard theme's text color (a custom or colored theme made settings unreadable)
+    private val ink get() = if (th.dark) 0xFFF2EEE6.toInt() else 0xFF1A1A18.toInt()
+    private val mut get() = if (th.dark) 0xFF96988F.toInt() else 0xFF6E6A60.toInt()
+    private val brass get() = th.accent
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        tiro = Ui.bnFont(this, "tiro")
+        tab = savedInstanceState?.getInt("tab") ?: 0
+        buildShell()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
+
+    private fun buildShell() {
+        th = prefs.themeObj(this)
+        window.statusBarColor = page; window.navigationBarColor = surface
+        if (android.os.Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility =
+            if (th.dark) 0 else (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(page) }
+        // app bar
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(18), dp(10), dp(10)) }
+        bar.addView(ImageView(this).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        tcol.addView(TextView(this).apply { text = "MatraKi মাত্রা-কী"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f); setTextColor(ink); typeface = Typeface.create(tiro, Typeface.BOLD) })
+        tcol.addView(TextView(this).apply { text = "Type Smarter. Write Better."; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(mut) })
+        bar.addView(tcol, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(TextView(this).apply {
+            text = if (prefs.uiEnglish) "বাং" else "EN"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(brass); gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); background = Ui.bgStroke(soft, dp(16).toFloat(), brass, dp(1))
+            setOnClickListener { prefs.uiEnglish = !prefs.uiEnglish; buildShell() }
+        }, LinearLayout.LayoutParams(dp(46), dp(32)).apply { marginEnd = dp(4) })
+        bar.addView(iconBtn(R.drawable.ic_help_outline) { help() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        root.addView(bar)
+        body = FrameLayout(this)
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(surface); setPadding(dp(10), dp(8), dp(10), dp(10)) }
+        root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+        root.addView(nav)
+        setContentView(root)
+        show(tab)
+    }
+
+    private fun show(t: Int) {
+        tab = t; subPage = null
+        nav.removeAllViews()
+        listOf(Triple(R.drawable.ic_keyboard, L("লেআউট", "Layouts"), 0), Triple(R.drawable.ic_palette, L("থিম", "Themes"), 1), Triple(R.drawable.ic_settings, L("সেটিংস", "Settings"), 2)).forEach { (ic, label, i) ->
+            val sel = i == tab
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(6))
+                background = if (sel) Ui.bg(soft, dp(22).toFloat()) else null
+                setOnClickListener { show(i) }
+            }
+            item.addView(ImageView(this).apply { setImageResource(ic); setColorFilter(if (sel) brass else mut) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            item.addView(TextView(this).apply { text = label; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(if (sel) brass else mut); gravity = Gravity.CENTER })
+            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), 0, dp(6), 0) })
+        }
+        body.removeAllViews()
+        body.addView(when (t) { 0 -> layoutsTab(); 1 -> themesTab(); else -> settingsTab() })
+    }
+
+    override fun onBackPressed() {
+        if (subPage != null) show(2) else if (tab != 0) show(0) else super.onBackPressed()
+    }
+
+    override fun onResume() { super.onResume(); if (tab == 0 && ::body.isInitialized) show(0) }
+
+    // =============================================================== Layouts tab
+    private fun layoutsTab(): View {
+        val (sv, col) = scrollCol()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val selected = (Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: "").startsWith(packageName)
+        if (!selected) {
+            val c = card(col)
+            c.addView(title(if (!enabled) L("MatraKi চালু করুন", "Enable MatraKi") else L("MatraKi বেছে নিন", "Select MatraKi"), 18f))
+            c.addView(small(if (!enabled) L("সেটিংসে MatraKi-র পাশের সুইচ অন করুন। সতর্কবার্তা এলে OK চাপুন, এটা সব কিবোর্ডেই দেখায়।", "Turn on the switch next to MatraKi. Tap OK on the warning; Android shows it for every keyboard.") else L("প্রায় শেষ! এখন কিবোর্ড তালিকা থেকে MatraKi বেছে নিন।", "Almost done! Now pick MatraKi from the keyboard list.")))
+            c.addView(primary(if (!enabled) L("কিবোর্ড চালু করুন", "Enable keyboard") else L("MatraKi বেছে নিন", "Select MatraKi")) {
+                if (!enabled) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) else imm.showInputMethodPicker()
+            })
+        }
+        col.addView(title(L("টাইপিং স্টাইল বেছে নিন", "Choose your typing style"), 22f).apply { setPadding(dp(4), dp(10), 0, dp(4)) })
+        col.addView(small(L("যেগুলো চালু রাখবেন, কিবোর্ডের অ/প্র/EN বোতামে সেগুলো পালাক্রমে আসবে।", "Enabled layouts rotate on the keyboard's 🌐 language key.")).apply { setPadding(dp(4), 0, 0, dp(6)) })
+        val grid = GridLayout(this).apply { columnCount = 2 }
+        val modes = listOf(
+            Triple(Mode.PHONETIC, L("ফনেটিক  abc → বাংলা", "Phonetic  abc → বাংলা"), listOf(listOf("আমার", "amar", "আমারো"), listOf("q", "w", "e", "r", "t", "y"))),
+            Triple(Mode.ENGLISH, "English", listOf(listOf("Beauty", "beautiful"), listOf("q", "w", "e", "r", "t", "y"))),
+            Triple(Mode.PROBHAT, L("প্রভাত", "Probhat"), listOf(listOf("দ", "ূ", "ী", "র", "ট", "এ"), listOf("া", "স", "ড", "ত", "গ", "হ"))),
+            Triple(Mode.UNIJOY, L("ইউনিজয় (বিজয়ের মতো)", "Unijoy (Bijoy-style)"), listOf(listOf("ঙ", "য", "ড", "প", "ট", "চ"), listOf("ৃ", "ু", "ি", "া", "্", "ব"))),
+            Triple(Mode.BORNO, L("বর্ণমালা (সহজ)", "Alphabet (easy)"), listOf(listOf("ক", "খ", "গ", "ঘ", "ঙ", "চ"), listOf("ট", "ঠ", "ড", "ঢ", "ণ", "ত"))))
+        modes.forEach { (m, name, preview) -> grid.addView(modeTile(m, name, preview), gridLp()) }
+        grid.addView(voiceTile(), gridLp())
+        col.addView(grid)
+        col.addView(title(L("এখানে লিখে দেখুন", "Try it here"), 16f).apply { setPadding(dp(4), dp(16), 0, dp(6)) })
+        col.addView(EditText(this).apply {
+            hint = "ami banglay gan gai  ·  =500*15%  ·  @today"; setHintTextColor(mut); setTextColor(ink); typeface = tiro
+            background = Ui.bgStroke(surface, dp(16).toFloat(), line, dp(1)); setPadding(dp(16), dp(14), dp(16), dp(14)); minLines = 3; gravity = Gravity.TOP
+        })
+        return sv
+    }
+
+    private fun modeTile(m: Mode, name: String, preview: List<List<String>>): View {
+        val on = m.name in prefs.enabledModes
+        val t = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = if (on) Ui.bgStroke(soft, dp(20).toFloat(), brass, dp(2)) else Ui.bgStroke(surface, dp(20).toFloat(), line, dp(1))
+        }
+        val pv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(surface2, dp(12).toFloat()); setPadding(dp(5), dp(5), dp(5), dp(5)) }
+        preview.forEachIndexed { ri, row ->
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.forEach { k ->
+                r.addView(TextView(this).apply {
+                    text = if (k.length == 1 && k[0] in '\u09BE'..'\u09CD') "\u00A0$k" else k
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (ri == 0 && (m == Mode.PHONETIC || m == Mode.ENGLISH)) 11f else 13f); gravity = Gravity.CENTER; setTextColor(ink); typeface = tiro; isSingleLine = true
+                    background = if (ri == 0 && (m == Mode.PHONETIC || m == Mode.ENGLISH)) null else Ui.bg(surface, dp(6).toFloat())
+                }, LinearLayout.LayoutParams(0, dp(26), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            pv.addView(r)
+        }
+        t.addView(pv)
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(10), 0, 0) }
+        foot.addView(TextView(this).apply { text = name; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(if (on) brass else ink) }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (on) foot.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); setColorFilter(brass) }, LinearLayout.LayoutParams(dp(22), dp(22)))
+        t.addView(foot)
+        t.setOnClickListener {
+            val s = prefs.enabledModes.toMutableSet()
+            if (m.name in s) { if (s.size > 1) s.remove(m.name) else toast(L("অন্তত একটি লেআউট চালু থাকতে হবে", "Keep at least one layout on")) } else s.add(m.name)
+            prefs.enabledModes = s; show(0)
+        }
+        return t
+    }
+
+    private fun voiceTile(): View {
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = Ui.bgStroke(surface, dp(20).toFloat(), line, dp(1)) }
+        val pv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = Ui.bg(surface2, dp(12).toFloat()); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        pv.addView(ImageView(this).apply { setImageResource(R.drawable.ic_mic); setColorFilter(brass); background = Ui.bg(surface, dp(20).toFloat()); setPadding(dp(8), dp(8), dp(8), dp(8)) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        pv.addView(small(L("বলে লিখুন…", "Speak to type…")).apply { setPadding(dp(8), 0, 0, 0) })
+        t.addView(pv, LinearLayout.LayoutParams(-1, dp(66)))
+        t.addView(TextView(this).apply { text = L("ভয়েস টাইপিং", "Voice typing"); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(ink); setPadding(dp(2), dp(10), 0, 0) })
+        t.setOnClickListener { toast(L("কিবোর্ডের টুলবারে 🎤 চাপুন", "Tap 🎤 in the keyboard toolbar")) }
+        return t
+    }
+
+    private fun gridLp() = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
+        width = 0; setMargins(dp(5), dp(5), dp(5), dp(5))
+    }
+
+    private val themeEn = mapOf("auto" to "System auto", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
+        "rose" to "Rose", "sky" to "Sky", "mint" to "Mint", "lavender" to "Lavender", "sand" to "Sand", "midnight" to "Midnight Blue", "plum" to "Plum Night",
+        "coffee" to "Coffee", "teal" to "Teal", "crimson" to "Red & Green", "graphite" to "Graphite", "snow" to "Snow")
+
+    // =============================================================== Themes tab
+    private fun themesTab(): View {
+        val (sv, col) = scrollCol()
+        val c = card(col)
+        c.addView(title(L("থিম", "Themes"), 18f))
+        val grid = GridLayout(this).apply { columnCount = 3 }
+        Themes.all.forEach { (id, pair) -> grid.addView(themeTile(id, pair.first, pair.second), gridLp()) }
+        c.addView(grid)
+        // ---- custom color theme builder
+        val cc = card(col)
+        cc.addView(title(L("নিজের রঙে থিম", "Make your own theme"), 18f))
+        cc.addView(small(L("প্রতিটা সারি থেকে একটা রং বেছে নিন। গ্রেডিয়েন্ট দিলে পটভূমি দুই রঙে মিশে যাবে।", "Pick a color in each row. Add a gradient to blend the background into a second color.")))
+        val palette = listOf(0xFF0A0B0C, 0xFF101826, 0xFF0F2A24, 0xFF2A1033, 0xFF3A0F14, 0xFF1C1C1E, 0xFF263238, 0xFF5D4037,
+            0xFFEDE9E0, 0xFFFFFFFF, 0xFFE3F2FD, 0xFFFCE4EC, 0xFFE8F5E9, 0xFFFFF8E1).map { it.toInt() }
+        val keyPal = listOf(0xFF191C1F, 0xFF1E2A3D, 0xFF173B33, 0xFF3D1A4A, 0xFF4A1A20, 0xFF2C2C2E, 0xFF37474F, 0xFF6D4C41,
+            0xFFFAF8F3, 0xFFFFFFFF, 0xFFBBDEFB, 0xFFF8BBD0, 0xFFC8E6C9, 0xFFFFECB3).map { it.toInt() }
+        val textPal = listOf(0xFFF2EEE6, 0xFFFFFFFF, 0xFFFFE082, 0xFF80DEEA, 0xFFA5D6A7, 0xFF1A1A18, 0xFF0D47A1, 0xFF4A148C, 0xFF880E4F, 0xFF3E2723).map { it.toInt() }
+        val accPal = listOf(0xFFC9A961, 0xFF8A6A2F, 0xFF1E88E5, 0xFF00897B, 0xFF43A047, 0xFFE53935, 0xFFD81B60, 0xFF8E24AA, 0xFFFB8C00, 0xFF6D4C41, 0xFF00ACC1, 0xFF546E7A).map { it.toInt() }
+        val gradPal = listOf(0) + listOf(0xFF1A237E, 0xFF4A148C, 0xFF004D40, 0xFFBF360C, 0xFF880E4F, 0xFF0D47A1, 0xFF1B5E20, 0xFF3E2723, 0xFFFFCCBC, 0xFFB3E5FC, 0xFFE1BEE7).map { it.toInt() }
+        fun swatchRow(label: String, key: String, pal: List<Int>, def: Int) {
+            cc.addView(TextView(this).apply { text = label; typeface = tiro; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, dp(10), 0, dp(4)) })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val cur = prefs.cColor(key, def)
+            pal.forEach { col ->
+                val sel = prefs.theme == "custom" && cur == col
+                row.addView(TextView(this).apply {
+                    text = if (col == 0) "✕" else ""; gravity = Gravity.CENTER; setTextColor(mut)
+                    background = Ui.bgStroke(if (col == 0) surface2 else col, dp(17).toFloat(), if (sel) brass else line, dp(if (sel) 3 else 1))
+                    setOnClickListener {
+                        if (prefs.theme != "custom") listOf("bg" to 0xFF101826.toInt(), "key" to 0xFF1E2A3D.toInt(), "text" to 0xFFF2EEE6.toInt(), "accent" to 0xFFC9A961.toInt()).forEach { (k, d) -> if (!prefs.sp.contains("c_$k")) prefs.setCColor(k, d) }
+                        prefs.setCColor(key, col); prefs.theme = "custom"; tab = 1; buildShell()
+                    }
+                }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(8) })
+            }
+            cc.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+        }
+        swatchRow(L("পটভূমি", "Background"), "bg", palette, 0xFF101826.toInt())
+        swatchRow(L("কী", "Keys"), "key", keyPal, 0xFF1E2A3D.toInt())
+        swatchRow(L("লেখা", "Text"), "text", textPal, 0xFFF2EEE6.toInt())
+        swatchRow(L("অ্যাকসেন্ট", "Accent"), "accent", accPal, 0xFFC9A961.toInt())
+        swatchRow(L("গ্রেডিয়েন্ট (দ্বিতীয় রং)", "Gradient (second color)"), "grad", gradPal, 0)
+        if (prefs.theme == "custom") cc.addView(small(L("✓ আপনার নিজের থিম চালু আছে", "✓ Your own theme is on")).apply { setTextColor(brass); setPadding(0, dp(10), 0, 0) })
+
+        val cp = card(col)
+        cp.addView(title(L("নিজের ছবি দিয়ে থিম", "Photo theme"), 18f))
+        cp.addView(small(L("গ্যালারি থেকে ছবি বেছে নিন, কী-গুলো স্বচ্ছ হয়ে ছবির উপরে বসবে। ওপরের থিমের রং লেখায় থাকবে।", "Pick a photo from your gallery; keys turn see-through on top of it. The theme above sets the text colors.")))
+        cp.addView(primary(if (prefs.bgImage) L("ছবি বদলান", "Change photo") else L("+ ছবি বেছে নিন", "+ Choose photo")) {
+            try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 43) }
+            catch (_: Exception) { try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 43) } catch (_: Exception) { toast(L("গ্যালারি খোলা যায়নি", "Couldn't open gallery")) } }
+        })
+        if (prefs.bgImage) {
+            slider(cp, L("ছবি গাঢ় করুন", "Dim photo"), 0, 80, prefs.bgDim, "%") { prefs.bgDim = it }
+            cp.addView(secondary(L("ছবি সরিয়ে ফেলুন", "Remove photo")) { prefs.bgImage = false; java.io.File(filesDir, "kb_bg.jpg").delete(); prefs.bgStamp = System.currentTimeMillis(); show(1) })
+        }
+        val c2 = card(col)
+        c2.addView(title(L("কিবোর্ডের চেহারা", "Keyboard look"), 18f))
+        pill(c2, L("কী-এর বর্ডার", "Key borders"), prefs.keyBorders) { prefs.keyBorders = it }
+        pill(c2, L("বিশেষ বাংলা ফন্টে কী দেখান", "Custom Bangla font on keys"), prefs.banglaFont) { prefs.banglaFont = it; tab = 1; buildShell() }
+        if (prefs.banglaFont) {
+            c2.addView(small(L("কী আর সাজেশনের ফন্ট (লেখা অ্যাপের নিজের ফন্টেই যাবে)", "Font for keys and suggestions (typed text uses the app's own font)")).apply { setPadding(0, dp(4), 0, dp(6)) })
+            val fr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            Ui.bnFonts.keys.forEach { k ->
+                val sel = prefs.bnFontName == k
+                fr.addView(TextView(this).apply {
+                    text = "অআক"; typeface = Ui.bnFont(this@SettingsActivity, k); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); gravity = Gravity.CENTER
+                    setTextColor(if (sel) th.accentText else ink); background = if (sel) Ui.bg(brass, dp(12).toFloat()) else Ui.bgStroke(surface2, dp(12).toFloat(), line, dp(1))
+                    setPadding(dp(14), dp(8), dp(14), dp(8)); setOnClickListener { prefs.bnFontName = k; tab = 1; buildShell() }
+                }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            }
+            c2.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(fr) })
+        }
+        c2.addView(small(L("ইমোজির গায়ের রং", "Emoji skin tone")).apply { setTextColor(ink); setPadding(0, dp(12), 0, dp(6)) })
+        segmented(c2, listOf("👋" to 0, "👋🏻" to 1, "👋🏼" to 2, "👋🏽" to 3, "👋🏾" to 4, "👋🏿" to 5), prefs.skinTone) { prefs.skinTone = it; tab = 1; buildShell() }
+        pill(c2, L("সংখ্যার সারি", "Number row"), prefs.numberRow) { prefs.numberRow = it }
+        pill(c2, L("ইমোজি সারি (বেশি ব্যবহৃত ইমোজি)", "Emoji row (most-used emoji)"), prefs.emojiRow) { prefs.emojiRow = it }
+        pill(c2, L("চাপলে বড় অক্ষর প্রিভিউ", "Key press preview"), prefs.popup) { prefs.popup = it }
+        pill(c2, L("কী-এর কোণে বিকল্প অক্ষর", "Show alternate letters on keys"), prefs.showHints) { prefs.showHints = it }
+        slider(c2, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 75, 135, prefs.heightPct, "%") { prefs.heightPct = it }
+        slider(c2, L("অক্ষরের আকার", "Letter size"), 80, 125, prefs.textScale, "%") { prefs.textScale = it }
+        slider(c2, L("কী-এর কোণ গোলাকার", "Key corner roundness"), 0, 22, prefs.keyRadius, " dp") { prefs.keyRadius = it }
+        slider(c2, L("কী-এর মাঝের ফাঁক", "Key spacing"), 40, 180, prefs.keyGap, "%") { prefs.keyGap = it }
+        return sv
+    }
+
+    private fun themeTile(id: String, name: String, t: Theme): View {
+        val sel = prefs.theme == id
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        val tile = FrameLayout(this).apply {
+            background = if (id == "auto") GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Themes.onyx.bg, Themes.onyx.bg, Themes.paper.bg, Themes.paper.bg)).apply { cornerRadius = dp(14).toFloat() }
+            else Ui.bg(t.bg, dp(14).toFloat())
+            foreground = if (sel) Ui.bgStroke(0, dp(14).toFloat(), brass, dp(3)) else Ui.bgStroke(0, dp(14).toFloat(), line, dp(1))
+        }
+        tile.addView(TextView(this).apply { text = "অ Aa"; typeface = tiro; setTextColor(if (id == "auto") Themes.paper.text else t.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); gravity = Gravity.CENTER
+            if (id == "auto") setShadowLayer(4f, 0f, 0f, 0x88FFFFFF.toInt()) },
+            FrameLayout.LayoutParams(-1, dp(44), Gravity.TOP).apply { topMargin = dp(8) })
+        tile.addView(View(this).apply { background = Ui.bg(t.key, dp(4).toFloat()) }, FrameLayout.LayoutParams(dp(44), dp(10), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(12)) })
+        tile.addView(View(this).apply { background = Ui.bg(t.accent, dp(8).toFloat()) }, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(10), dp(9)) })
+        wrap.addView(tile, LinearLayout.LayoutParams(-1, dp(84)))
+        wrap.addView(TextView(this).apply { text = if (prefs.uiEnglish) themeEn[id] ?: name else name; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(if (sel) brass else ink); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(4)) })
+        wrap.setOnClickListener { prefs.theme = id; tab = 1; buildShell() }
+        return wrap
+    }
+
+    // =============================================================== Settings tab
+    private data class Entry(val id: String, val icon: Int, val title: String, val sub: String, val keys: String, val titleEn: String, val subEn: String)
+
+    private val entries = listOf(
+        Entry("typing", R.drawable.ic_keyboard, "টাইপিং ও সাজেশন", "স্মার্ট অভিধান, অটো-কারেক্ট, প্রেডিকশন", "typing suggestion autocorrect dictionary বানান prediction digits সংখ্যা", "Typing & suggestions", "Smart dictionary, autocorrect, prediction"),
+        Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
+        Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, ইউনিট, তারিখ, ইমোজি কোড", "calculator unit date emoji @today = smart", "Smart tools", "Calculator, units, date, emoji codes"),
+        Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
+        Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, সংখ্যার সারি, লং-প্রেস", "height size one hand number row emoji row long press ইমোজি", "Height & one-handed mode", "Size, number row, long press"),
+        Entry("sound", R.drawable.ic_volume_up, "শব্দ ও কম্পন", "হ্যাপটিক ও কী-এর শব্দ", "sound vibration haptic", "Sound & vibration", "Haptic feedback and key sound"),
+        Entry("privacy", R.drawable.ic_visibility_off, "প্রাইভেসি ও ডেটা", "ইনকগনিটো, শেখা শব্দ ও ক্লিপবোর্ড মুছুন", "privacy incognito clear data clipboard translate অনুবাদ ক্লিপবোর্ড", "Privacy & data", "Incognito, clear learned words & clipboard"),
+        Entry("dict", R.drawable.ic_keyboard, "আমার অভিধান", "শেখা শব্দ দেখুন, যোগ করুন বা মুছুন", "dictionary words learned অভিধান শব্দ", "My dictionary", "See, add or remove learned words"),
+        Entry("tips", R.drawable.ic_info, "কীভাবে ব্যবহার করবেন", "সব ফিচারের ছোট গাইড", "help tips tutorial guide গাইড translate অনুবাদ", "How to use", "A short guide to every feature"),
+        Entry("stats", R.drawable.ic_auto_fix_high, "টাইপিং পরিসংখ্যান", "কত শব্দ লিখলেন, সাজেশন কতটা কাজে লাগল", "stats statistics words count পরিসংখ্যান", "Typing stats", "Words typed and suggestions used"),
+        Entry("backup", R.drawable.ic_edit, "ব্যাকআপ ও রিস্টোর", "সেটিংস, শর্টকাট ও শেখা শব্দ সেভ করুন", "backup restore export import ব্যাকআপ", "Backup & restore", "Save settings, shortcuts and learned words"),
+        Entry("lang", R.drawable.ic_translate, "অ্যাপের ভাষা", "বাংলা বা English", "language english bangla", "App language", "Bangla or English"),
+        Entry("about", R.drawable.ic_info, "সম্পর্কে", "সংস্করণ, ওয়েবসাইট, লাইসেন্স", "about version website support facebook সাপোর্ট ফেসবুক", "About", "Version, website, licenses"))
+
+    private fun settingsTab(): View {
+        val (sv, col) = scrollCol()
+        val search = EditText(this).apply {
+            hint = L("সেটিংস খুঁজুন", "Search settings"); setHintTextColor(mut); setTextColor(ink); typeface = tiro; isSingleLine = true
+            background = Ui.bg(surface, dp(26).toFloat()); setPadding(dp(18), dp(14), dp(18), dp(14))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0); compoundDrawablePadding = dp(12)
+            compoundDrawablesRelative[0]?.setTint(mut)
+        }
+        col.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        val listCard = card(col)
+        val rows = entries.map { e ->
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(13), dp(4), dp(13))
+                setOnClickListener { openSub(e) }
+            }
+            r.addView(ImageView(this).apply { setImageResource(e.icon); setColorFilter(brass); background = Ui.bg(soft, dp(12).toFloat()); setPadding(dp(8), dp(8), dp(8), dp(8)) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+            tx.addView(TextView(this).apply { text = L(e.title, e.titleEn); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(ink) })
+            tx.addView(small(L(e.sub, e.subEn)))
+            r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply { setImageResource(R.drawable.ic_chevron_right); setColorFilter(mut) }, LinearLayout.LayoutParams(dp(22), dp(22)))
+            listCard.addView(r); e to r
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                val q = s.toString().trim().lowercase()
+                rows.forEach { (e, r) -> r.visibility = if (q.isEmpty() || (e.title + " " + e.sub + " " + e.titleEn + " " + e.subEn + " " + e.keys).lowercase().contains(q)) View.VISIBLE else View.GONE }
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        return sv
+    }
+
+    private fun openSub(e: Entry) {
+        subPage = e.id
+        val (sv, col) = scrollCol()
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
+        head.addView(iconBtn(R.drawable.ic_arrow_back) { show(2) }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        head.addView(title(L(e.title, e.titleEn), 20f).apply { setPadding(dp(6), 0, 0, 0) })
+        col.addView(head)
+        val c = card(col)
+        when (e.id) {
+            "typing" -> {
+                pill(c, L("ফনেটিকে ইংরেজি শব্দও সাজেশনে", "English words in phonetic suggestions"), prefs.mixEnglish, "frien → ফ্রেন · friend") { prefs.mixEnglish = it }
+                pill(c, L("স্মার্ট অভিধান", "Smart dictionary"), prefs.phoneticDict, "amra → আমরা, khoma → ক্ষমা") { prefs.phoneticDict = it }
+                pill(c, L("পরের শব্দের প্রেডিকশন", "Next-word prediction"), prefs.nextWord) { prefs.nextWord = it }
+                pill(c, L("বাংলা একাডেমি বানান সংশোধন", "Bangla Academy spelling fixes"), prefs.spellFix, L("পুরষ্কার → পুরস্কার", "পুরষ্কার → পুরস্কার")) { prefs.spellFix = it }
+                pill(c, L("শব্দের সাথে ইমোজি সাজেশন", "Emoji suggestions"), prefs.emojiSuggest) { prefs.emojiSuggest = it }
+                pill(c, L("ইংরেজি অটো-কারেক্ট", "English autocorrect"), prefs.autoCorrect, L("⌫ চাপলে আগের শব্দ ফিরে আসে", "Backspace undoes a correction")) { prefs.autoCorrect = it }
+                pill(c, L("বাক্যের শুরুতে বড় হাতের অক্ষর", "Auto-capitalization"), prefs.autoCap) { prefs.autoCap = it }
+                pill(c, L("দুইবার স্পেস = দাঁড়ি", "Double-space period"), prefs.doubleSpace, L("বাংলায় । , ইংরেজিতে .", "। in Bangla, . in English")) { prefs.doubleSpace = it }
+                pill(c, L("বাংলা সংখ্যা ১২৩", "Bangla digits ১২৩"), prefs.banglaDigits) { prefs.banglaDigits = it }
+                c.addView(small(L("কিবোর্ড খুললে শুরু হবে", "Start the keyboard in")).apply { setPadding(0, dp(12), 0, dp(4)) })
+                val sm = listOf("LAST", "PHONETIC", "ENGLISH", "PROBHAT", "UNIJOY", "BORNO")
+                segmented(c, listOf(L("শেষটা", "Last") to 0, L("ফনেটিক", "Phonetic") to 1, "English" to 2, L("প্রভাত", "Probhat") to 3, L("ইউনিজয়", "Unijoy") to 4, L("বর্ণ", "Alpha") to 5),
+                    sm.indexOf(prefs.startMode).coerceAtLeast(0)) { prefs.startMode = sm[it]; openSub(e) }
+                c.addView(small(L("সাজেশন বারে কোনো শব্দ চেপে ধরলে সেটা আর আসবে না।", "Long-press a suggestion to never see it again.")).apply { setPadding(0, dp(8), 0, 0) })
+            }
+            "glide" -> {
+                pill(c, L("গ্লাইড টাইপিং", "Glide typing"), prefs.glide, L("ইংরেজি ও ফনেটিকে আঙুল টেনে লিখুন", "Swipe across letters in English and Phonetic")) { prefs.glide = it }
+                pill(c, L("গ্লাইডের রেখা দেখান", "Show glide trail"), prefs.glideTrail) { prefs.glideTrail = it }
+                pill(c, L("স্পেসবার টেনে কার্সর সরান", "Space bar cursor control"), prefs.spaceCursor) { prefs.spaceCursor = it }
+                pill(c, L("⌫ থেকে বামে টেনে শব্দ মুছুন", "Swipe left on ⌫ to delete a word"), prefs.swipeDelete) { prefs.swipeDelete = it }
+                pill(c, L("কী থেকে উপরে টেনে সংখ্যা/চিহ্ন", "Swipe up on a key for its number/symbol"), prefs.swipeUp, L("কী-এর কোণে যে সংখ্যা বা চিহ্ন দেখায় সেটা আসবে", "Types the number or symbol shown in the key's corner")) { prefs.swipeUp = it }
+                c.addView(small(L("স্পেস চেপে ধরলে সাজেশন বারে সব লেআউট আর «অন্য কিবোর্ড» আসবে।", "Long-press space to pick a layout or another keyboard.")).apply { setPadding(0, dp(8), 0, 0) })
+            }
+            "smart" -> {
+                pill(c, L("স্মার্ট টুলস চালু", "Smart tools on"), prefs.smartTools) { prefs.smartTools = it }
+                listOf("=500*15%" to L("ক্যালকুলেটর → ৭৫", "Calculator → ৭৫"), "=10km" to L("ইউনিট → ৬.২১ মাইল", "Units → ৬.২১ miles"), "=5kg" to L("→ ১১.০২ পাউন্ড", "→ ১১.০২ lb"),
+                    "=1bigha" to L("জমি → ৩৩ শতক", "Land → ৩৩ decimals"), "@today" to L("আজকের বাংলা ও বঙ্গাব্দ তারিখ", "Today in Bangla + Bangla calendar"), "@time" to L("এখনকার সময়", "Current time"), "@hijri" to L("আজকের হিজরি তারিখ", "Today's Hijri date"), "=1250000" to L("কথায়: বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র", "In words: বারো লক্ষ পঞ্চাশ হাজার"),
+                    "500tk" to "৳৫০০", "1la · 21she" to "১লা · ২১শে", ":smile" to "😊")
+                    .forEach { (k, v) -> c.addView(shortcutRow(k, v)) }
+            }
+            "snippets" -> {
+                c.addView(small(L("! লিখে শর্টকাট দিন, যেমন !salam → আসসালামু আলাইকুম। নিজেরটা যোগ করুন, বদলাতে ট্যাপ করুন, মুছতে চেপে ধরুন।",
+                    "Type ! and a shortcut, e.g. !salam → আসসালামু আলাইকুম. Add your own; tap to edit, long-press to delete.")))
+                c.addView(primary(L("+ নতুন শর্টকাট", "+ New shortcut")) { addSnippet() })
+                prefs.snippets.forEach { (k, v) ->
+                    c.addView(shortcutRow("!$k", v).apply {
+                        setOnClickListener { addSnippet(k, v) }
+                        setOnLongClickListener { confirm(L("«!$k» শর্টকাট মুছে যাবে।", "Delete the «!$k» shortcut?")) { prefs.snippets = prefs.snippets.filter { it.first != k }; openSub(e) }; true }
+                    })
+                }
+                c.addView(title(L("বিল্ট-ইন", "Built-in"), 15f).apply { setPadding(0, dp(14), 0, dp(4)) })
+                SmartTools.builtInSnippets.forEach { (k, v) -> c.addView(shortcutRow("!$k", v)) }
+            }
+            "layout" -> {
+                slider(c, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 75, 135, prefs.heightPct, "%") { prefs.heightPct = it }
+                pill(c, L("সংখ্যার সারি", "Number row"), prefs.numberRow) { prefs.numberRow = it }
+                pill(c, L("ইমোজি সারি", "Emoji row"), prefs.emojiRow, L("যে ইমোজি বেশি ব্যবহার করেন সেগুলো আগে আসবে", "Your most-used emoji come first")) { prefs.emojiRow = it }
+                c.addView(small(L("এক হাতের মোড", "One-handed mode")).apply { setPadding(0, dp(12), 0, dp(4)) })
+                segmented(c, listOf(L("বন্ধ", "Off") to 0, L("বাম হাত", "Left") to 1, L("ডান হাত", "Right") to 2), prefs.oneHand) { prefs.oneHand = it; openSub(e) }
+                slider(c, L("লং-প্রেসের সময়", "Long-press delay"), 200, 700, prefs.longPressMs, " ms") { prefs.longPressMs = it }
+                slider(c, L("⌫ চেপে ধরলে মোছার গতি", "Backspace repeat speed"), 25, 120, prefs.deleteRepeatMs, " ms") { prefs.deleteRepeatMs = it }
+                slider(c, L("ইমোজি সারিতে কয়টি ইমোজি", "Emoji in the emoji row"), 5, 12, prefs.emojiCount, "") { prefs.emojiCount = it }
+                slider(c, L("নিচে ফাঁকা জায়গা", "Bottom padding"), 0, 40, prefs.bottomPad, " dp") { prefs.bottomPad = it }
+                pill(c, L("স্পেসবারে লেআউটের নাম", "Layout name on space bar"), prefs.spaceLabel) { prefs.spaceLabel = it }
+            }
+            "sound" -> {
+                pill(c, L("হ্যাপটিক ফিডব্যাক", "Haptic feedback"), prefs.vibrate, L("প্রতিটি কী চাপলে হালকা কম্পন", "A short buzz on every key press")) { prefs.vibrate = it }
+                c.addView(small(L("কম্পনের ধরন", "Vibration strength")).apply { setPadding(0, dp(12), 0, dp(4)) })
+                segmented(c, listOf(L("সিস্টেম", "System") to 0, L("হালকা", "Light") to 1, L("মাঝারি", "Medium") to 2, L("জোরালো", "Strong") to 3, L("কাস্টম", "Custom") to 4), prefs.hapticLevel) {
+                    prefs.hapticLevel = it; previewHaptic(it); openSub(e)
+                }
+                if (prefs.hapticLevel == 4) slider(c, L("কম্পনের সময়", "Vibration length"), 5, 60, prefs.vibrateMs, " ms") { prefs.vibrateMs = it }
+                pill(c, L("চাপার শব্দ", "Key press sound"), prefs.sound) { prefs.sound = it }
+                slider(c, L("শব্দের মাত্রা", "Sound volume"), 5, 100, prefs.soundVol, "%") { prefs.soundVol = it }
+            }
+            "privacy" -> {
+                pill(c, L("ইনকগনিটো মোড", "Incognito mode"), prefs.incognito, L("কিছু শিখবে না, ক্লিপবোর্ড সেভ হবে না", "Learns nothing, saves no clipboard")) { prefs.incognito = it }
+                pill(c, L("কপি করা OTP কোড এক ট্যাপে", "One-tap copied OTP codes"), prefs.otpCards, L("৩ মিনিটের মধ্যে কপি করা কোড সাজেশনে দেখায়", "Shows a code copied in the last 3 minutes")) { prefs.otpCards = it }
+                pill(c, L("ক্লিপবোর্ড হিস্টরি রাখুন", "Keep clipboard history"), prefs.clipHistory, L("শেষ ৩০টি কপি", "Last 30 copied items")) { prefs.clipHistory = it }
+                c.addView(small(L("ক্লিপবোর্ডের পুরোনো লেখা নিজে থেকে মুছে যাবে (পিন করা থাকবে)", "Auto-delete old clipboard items (pinned stay)")).apply { setTextColor(ink); setPadding(0, dp(10), 0, dp(6)) })
+                val exp = listOf(0, 1, 24, 168)
+                segmented(c, listOf(L("কখনো না", "Never") to 0, L("১ ঘণ্টা", "1 hour") to 1, L("১ দিন", "1 day") to 2, L("৭ দিন", "7 days") to 3), exp.indexOf(prefs.clipExpireH).coerceAtLeast(0)) {
+                    prefs.clipExpireH = exp[it]; prefs.pruneClips(); openSub(e)
+                }
+                pill(c, L("অনুবাদ (ইন্টারনেট লাগে)", "Translation (needs internet)"), prefs.translateOn,
+                    L("টুলবারের অনুবাদ বোতামে চাপলে শুধু সেই লেখাটা অনুবাদের জন্য Google-এ পাঠানো হয়। ইনকগনিটোতে অনুবাদ বন্ধ থাকে।", "Only the text you translate is sent to Google, and only when you tap the translate button. Off in incognito.")) { prefs.translateOn = it }
+                c.addView(small(L("পাসওয়ার্ড ও ইমেইল ঘরে MatraKi নিজে থেকেই কিছু শেখে না।", "MatraKi never learns from password or email fields.")).apply { setPadding(0, dp(6), 0, 0) })
+                c.addView(secondary(L("শেখা শব্দ মুছে ফেলুন", "Clear learned words")) {
+                    confirm(L("শেখা সব শব্দ মুছে যাবে।", "All learned words will be deleted.")) {
+                        MatraKiIME.bn?.clearUser(); MatraKiIME.en?.clearUser(); MatraKiIME.mem?.clear()
+                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt").forEach { java.io.File(filesDir, it).delete() }
+                        toast(L("মুছে ফেলা হয়েছে", "Cleared"))
+                    }
+                })
+                c.addView(secondary(L("ক্লিপবোর্ড হিস্টরি মুছুন", "Clear clipboard history")) { prefs.clearClips(keepPinned = false); toast(L("মুছে ফেলা হয়েছে", "Cleared")) })
+                c.addView(secondary(L("সব সেটিংস ডিফল্টে ফেরান", "Reset all settings")) {
+                    confirm(L("সব সেটিংস আগের মতো হয়ে যাবে।", "All settings go back to default.")) {
+                        val keep = prefs.snippets; prefs.sp.edit().clear().apply(); prefs.snippets = keep; buildShell()
+                    }
+                })
+            }
+            "dict" -> {
+                val fBn = java.io.File(filesDir, "user_bn.txt"); val fEn = java.io.File(filesDir, "user_en.txt"); val fMem = java.io.File(filesDir, "phonetic_memory.txt")
+                fun read(f: java.io.File) = if (f.exists()) f.readLines().mapNotNull { val p = it.split('\t'); if (p.size == 2) p[0] to p[1] else null }.toMutableList() else mutableListOf()
+                fun write(f: java.io.File, l: List<Pair<String, String>>) { f.writeText(l.joinToString("\n") { "${it.first}\t${it.second}" }); prefs.dictStamp = System.currentTimeMillis() }
+                val input = EditText(this).apply { hint = L("নতুন শব্দ লিখুন (বাংলা বা English)", "Type a new word (Bangla or English)"); typeface = tiro; setTextColor(ink); setHintTextColor(mut); background = Ui.bgStroke(surface2, dp(12).toFloat(), line, dp(1)); setPadding(dp(12), dp(10), dp(12), dp(10)); isSingleLine = true }
+                c.addView(input)
+                c.addView(primary(L("অভিধানে যোগ করুন", "Add to dictionary")) {
+                    val w = input.text.toString().trim()
+                    if (w.isEmpty() || w.contains(' ')) { toast(L("একটা শব্দ লিখুন", "Type one word")); return@primary }
+                    val f = if (w.any { it in '\u0980'..'\u09FF' }) fBn else fEn
+                    val l = read(f).filter { it.first != w }.toMutableList(); l.add(w to "8"); write(f, l)
+                    toast(L("যোগ হয়েছে: $w", "Added: $w")); openSub(e)
+                })
+                listOf(L("বাংলা শব্দ", "Bangla words") to fBn, L("ইংরেজি শব্দ", "English words") to fEn).forEach { (label, f) ->
+                    val words = read(f).filter { (it.second.toIntOrNull() ?: 0) > 0 }.sortedByDescending { it.second.toIntOrNull() ?: 0 }
+                    c.addView(title(label + " (" + (if (prefs.uiEnglish) "${words.size}" else SmartTools.bnDigits("${words.size}")) + ")", 15f).apply { setPadding(0, dp(16), 0, dp(4)) })
+                    if (words.isEmpty()) c.addView(small(L("এখনো কিছু শেখেনি", "Nothing learned yet")))
+                    words.take(200).forEach { (w, _) ->
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                        row.addView(TextView(this).apply { text = w; typeface = tiro; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f) }, LinearLayout.LayoutParams(0, -2, 1f))
+                        row.addView(TextView(this).apply { text = "✕"; setTextColor(mut); setPadding(dp(14), dp(4), dp(6), dp(4)); setOnClickListener {
+                            write(f, read(f).map { if (it.first == w) w to "-1" else it }); openSub(e) } })
+                        c.addView(row)
+                    }
+                }
+                val mem = read(fMem)
+                c.addView(title(L("মনে রাখা বানান", "Remembered spellings") + " (" + (if (prefs.uiEnglish) "${mem.size}" else SmartTools.bnDigits("${mem.size}")) + ")", 15f).apply { setPadding(0, dp(16), 0, dp(4)) })
+                mem.take(200).forEach { (r, w) ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                    row.addView(TextView(this).apply { text = "$r → $w"; typeface = tiro; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(TextView(this).apply { text = "✕"; setTextColor(mut); setPadding(dp(14), dp(4), dp(6), dp(4)); setOnClickListener { write(fMem, read(fMem).filter { it.first != r }); openSub(e) } })
+                    c.addView(row)
+                }
+            }
+            "tips" -> {
+                listOf(
+                    L("লেআউট বদলান", "Switch layout") to L("🌐 কী চাপুন বা স্পেসবারে ডানে-বামে টানুন। লং-প্রেস করলে সেটিংস।", "Tap 🌐 or swipe the space bar. Long-press for settings."),
+                    L("গ্লাইড টাইপিং", "Glide typing") to L("আঙুল না তুলে অক্ষরের উপর দিয়ে টানুন, পুরো শব্দ চলে আসবে।", "Slide across letters without lifting your finger."),
+                    L("ইমোজি খুঁজুন", "Search emoji") to L("ইমোজি প্যানেলে 🔍 চাপুন, লিখুন hasi বা heart।", "Tap 🔍 in the emoji panel and type hasi or heart."),
+                    L("অনুবাদ (বাংলা ⇄ English)", "Translate (Bangla ⇄ English)") to L("লেখা সিলেক্ট করুন বা লাইন লিখে টুলবারের অনুবাদ (文A) আইকনে চাপুন। «বসান» দিলে লেখাটা অনুবাদে বদলে যাবে, ⇄ চেপে দিক বদলান। ইন্টারনেট লাগে।", "Select text or type a line, then tap the translate (文A) icon. «বসান» replaces it; tap ⇄ to swap direction. Needs internet."),
+                    L("Banglish → বাংলা", "Banglish → Bangla") to L("ইংরেজি হরফে লিখে টুলবারের জাদুদণ্ড (🪄) আইকনে চাপুন, পুরো লাইন বাংলা হরফে হবে। ইন্টারনেট লাগে না।", "Type in Latin letters, then tap the wand (🪄) icon to turn the line into Bangla script. Works offline."),
+                    L("লেআউট বাছাই", "Pick a layout") to L("স্পেস চেপে ধরুন: সাজেশন বারে সব লেআউট আর «অন্য কিবোর্ড» আসবে।", "Long-press space: the suggestion bar lists your layouts and «other keyboard»."),
+                    L("উপরে টেনে সংখ্যা", "Swipe up for numbers") to L("কোনো কী থেকে আঙুল উপরে টানুন, কোণের সংখ্যা বা চিহ্নটা বসবে।", "Swipe up from a key to type the number or symbol in its corner."),
+                    L("এডিট প্যানেল", "Edit panel") to L("টুলবারের সিলেক্ট আইকনে: কেস বদল (Aa), ১২৩ ⇄ 123, শব্দ গণনা, তারিখ ও সময় এক ট্যাপে।", "From the select icon: change case (Aa), ১২৩ ⇄ 123, word count, date and time in one tap."),
+                    L("ক্যালকুলেটর", "Calculator") to L("টুলবারের ক্যালকুলেটর, অথবা লিখুন =500*15%।", "Toolbar calculator, or type =500*15%."),
+                    L("টাকা কথায়", "Amount in words") to L("=1250000 লিখলে «বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র» পাবেন।", "=1250000 gives the amount in Bangla words."),
+                    L("তারিখ", "Dates") to L("@today লিখলে বাংলা, বঙ্গাব্দ ও হিজরি তারিখ। @hijri শুধু হিজরি।", "@today gives Bangla, Bengali-calendar and Hijri dates."),
+                    L("নিজের শর্টকাট", "Shortcuts") to L("!salam লিখলে পুরো সালাম। সেটিংসে নিজের শর্টকাট বানান, ট্যাপ করে বদলান।", "!salam expands. Make your own in settings; tap one to edit it."),
+                    L("স্টাইল ফন্ট", "Fancy fonts") to L("টুলবারের T চাপুন, English লেখা 𝐁𝐨𝐥𝐝, 𝓢𝓬𝓻𝓲𝓹𝓽 ইত্যাদি হবে।", "Tap T in the toolbar for 𝐁𝐨𝐥𝐝, 𝓢𝓬𝓻𝓲𝓹𝓽 and more."),
+                    L("কার্সর ও মুছা", "Cursor & delete") to L("স্পেসবারে টেনে কার্সর সরান, ⌫ থেকে বামে টেনে অনেকটা মুছুন।", "Drag the space bar to move the cursor; swipe left from ⌫ to delete."),
+                    L("এক হাতে টাইপ", "One-handed") to L("টুলবারের হাত আইকন চাপুন।", "Tap the hand icon in the toolbar."),
+                    L("OTP কোড", "OTP codes") to L("মেসেজ থেকে কোড কপি করলে সাজেশন বারে 📋 কোড আসবে, এক ট্যাপে বসবে।", "Copy a code and it shows as 📋 in the suggestion bar."),
+                    L("সংখ্যার ঘর", "Number fields") to L("ফোন নম্বর বা সংখ্যার ঘরে বড় নম্বর প্যাড আসে, ইংরেজি সংখ্যায় লেখে।", "Phone and number fields get a big number pad with English digits.")
+                ).forEach { (t, d) ->
+                    c.addView(TextView(this).apply { text = t; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setPadding(0, dp(12), 0, dp(2)) })
+                    c.addView(small(d))
+                }
+            }
+            "stats" -> {
+                fun n(k: String) = prefs.stat(k).let { if (prefs.uiEnglish) "%,d".format(it) else SmartTools.bnDigits("%,d".format(it)) }
+                infoRow(c, L("আজ লিখেছেন", "Today"), n("stat_today") + L(" শব্দ", " words"))
+                infoRow(c, L("মোট শব্দ", "Total words"), n("stat_words"))
+                infoRow(c, L("বাংলা শব্দ", "Bangla words"), n("stat_bn"))
+                infoRow(c, L("ইংরেজি শব্দ", "English words"), n("stat_en"))
+                infoRow(c, L("সাজেশন থেকে নেওয়া", "Picked from suggestions"), n("stat_sugg"))
+                val saved = prefs.stat("stat_sugg") * 3
+                c.addView(small(L("সাজেশনের জন্য আনুমানিক ${SmartTools.bnDigits(saved.toString())}টি কী চাপা বেঁচেছে। শুধু সংখ্যা রাখা হয়, কোনো লেখা নয়।", "Suggestions saved you about $saved key taps. Only counts are kept, never your text.")).apply { setPadding(0, dp(8), 0, 0) })
+                c.addView(secondary(L("পরিসংখ্যান শূন্য করুন", "Reset stats")) {
+                    prefs.sp.edit().remove("stat_words").remove("stat_bn").remove("stat_en").remove("stat_sugg").remove("stat_today").apply(); openSub(e)
+                })
+            }
+            "backup" -> {
+                c.addView(small(L("সব সেটিংস, থিম, নিজের শর্টকাট আর শেখা শব্দ একটা ফাইলে সেভ হবে। নতুন ফোনে রিস্টোর করুন।", "Settings, theme, your shortcuts and learned words go into one file. Restore it on a new phone.")))
+                c.addView(primary(L("ব্যাকআপ ফাইল সেভ করুন", "Save backup file")) {
+                    try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "matraki-backup.json"), 41) }
+                    catch (_: Exception) { toast(L("ফাইল সেভ করা যায়নি", "Couldn't save file")) }
+                })
+                c.addView(secondary(L("ব্যাকআপ থেকে রিস্টোর", "Restore from backup")) {
+                    try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 42) }
+                    catch (_: Exception) { toast(L("ফাইল খোলা যায়নি", "Couldn't open file")) }
+                })
+            }
+            "lang" -> {
+                segmented(c, listOf("বাংলা" to 0, "English" to 1), if (prefs.uiEnglish) 1 else 0) { prefs.uiEnglish = it == 1; buildShell(); show(2) }
+            }
+            "about" -> {
+                // developer card
+                val dev = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(14)) }
+                dev.addView(ImageView(this).apply { setImageResource(R.drawable.logo); background = Ui.bgStroke(surface2, dp(18).toFloat(), brass, dp(1)); setPadding(dp(6), dp(6), dp(6), dp(6)) }, LinearLayout.LayoutParams(dp(60), dp(60)))
+                val dt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+                dt.addView(TextView(this).apply { text = "MatraKi Keyboard"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(ink) })
+                dt.addView(small(L("ডেভেলপার: Md Sojib Hossain (মোঃ সজীব হোসেন)", "Developer: Md Sojib Hossain")).apply { setTextColor(ink) })
+                dt.addView(TextView(this).apply { text = "v3.1 · Android"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(brass); typeface = tiro; setPadding(0, dp(3), 0, 0) })
+                dev.addView(dt, LinearLayout.LayoutParams(0, -2, 1f))
+                c.addView(dev)
+                c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+                // developer profile (modern hero card)
+                val prof = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(16), dp(22), dp(16), dp(18))
+                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf((brass and 0x00FFFFFF) or 0x33000000, (brass and 0x00FFFFFF) or 0x0A000000, 0x00000000)).apply { cornerRadius = dp(22).toFloat() }
+                }
+                prof.addView(DevAvatar(this, brass, surface), LinearLayout.LayoutParams(dp(116), dp(116)))
+                prof.addView(TextView(this).apply { text = L("মোঃ সজীব হোসেন", "Md Sojib Hossain"); gravity = Gravity.CENTER; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); setTextColor(ink); setPadding(0, dp(12), 0, 0) })
+                prof.addView(small(L("Md Sojib Hossain", "মোঃ সজীব হোসেন")).apply { gravity = Gravity.CENTER })
+                val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
+                for (t in listOf(L("ডেভেলপার", "Developer"), L("ডিজাইনার", "Designer"), L("মাত্রা-কী স্রষ্টা", "MatraKi creator"))) {
+                    chips.addView(TextView(this).apply {
+                        text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(brass)
+                        setPadding(dp(11), dp(4), dp(11), dp(5))
+                        background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor((brass and 0x00FFFFFF) or 0x1F000000); setStroke(dp(1), (brass and 0x00FFFFFF) or 0x66000000) }
+                    }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(3); rightMargin = dp(3) })
+                }
+                prof.addView(chips)
+                c.addView(prof, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(10) })
+                c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+                linkRow(c, R.drawable.lc_globe, brass, L("অফিসিয়াল ওয়েবসাইট", "Official website"), "sojibcreates-maker.github.io/MatraKi-Keyboard", "https://sojibcreates-maker.github.io/MatraKi-Keyboard/")
+                linkRow(c, R.drawable.lc_facebook, 0xFF1877F2.toInt(), L("ফেসবুকে যোগাযোগ", "Connect on Facebook"), "facebook.com/hossain.sojibs", "https://www.facebook.com/hossain.sojibs")
+                linkRow(c, R.drawable.lc_coffee, 0xFFD96A55.toInt(), L("ডেভেলপারকে সাপোর্ট করুন", "Support the developer"), "supportkori.com/sojib", "https://www.supportkori.com/sojib")
+                c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4) })
+                infoRow(c, L("ডেভেলপার", "Developer"), "Md Sojib Hossain")
+                infoRow(c, L("বাংলা অভিধান", "Bangla dictionary"), L("১,৫০,০০০ শব্দ", "150,000 words"))
+                infoRow(c, L("প্রেডিকশন", "Prediction"), L("১,২০,০০০ শব্দজোড়া", "120,000 word pairs"))
+                infoRow(c, L("লেআউট", "Layouts"), L("ফনেটিক · প্রভাত · ইউনিজয় · বর্ণমালা · English", "Phonetic · Probhat · Unijoy · Alphabet · English"))
+                c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC)").apply { setPadding(0, dp(10), 0, 0) })
+            }
+        }
+        body.removeAllViews(); body.addView(sv)
+    }
+
+    private fun previewHaptic(level: Int) {
+        val v = if (android.os.Build.VERSION.SDK_INT >= 31) (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+                else @Suppress("DEPRECATION") (getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)
+        try {
+            if (level == 0) { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); return }
+            if (android.os.Build.VERSION.SDK_INT >= 29 && level in 1..3)
+                v?.vibrate(android.os.VibrationEffect.createPredefined(when (level) { 1 -> android.os.VibrationEffect.EFFECT_TICK; 3 -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK; else -> android.os.VibrationEffect.EFFECT_CLICK }))
+            else if (android.os.Build.VERSION.SDK_INT >= 26) v?.vibrate(android.os.VibrationEffect.createOneShot(when (level) { 1 -> 8L; 3 -> 30L; 4 -> prefs.vibrateMs.toLong(); else -> 16L }, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (_: Exception) {}
+    }
+
+    private fun segmented(c: LinearLayout, items: List<Pair<String, Int>>, cur: Int, on: (Int) -> Unit) {
+        val seg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = Ui.bg(surface2, dp(22).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+        items.forEach { (l, v) ->
+            val sel = cur == v
+            seg.addView(TextView(this).apply {
+                text = l; typeface = tiro; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); isSingleLine = true
+                setTextColor(if (sel) th.accentText else ink); background = if (sel) Ui.bg(brass, dp(20).toFloat()) else null
+                setPadding(0, dp(9), 0, dp(9)); setOnClickListener { on(v) }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        c.addView(seg)
+    }
+
+    // =============================================================== dialogs
+    private fun help() {
+        AlertDialog.Builder(this).setTitle(L("দ্রুত সাহায্য", "Quick help")).setMessage(L(
+            "• লেআউট বদলাতে: কিবোর্ডের অ / প্র / EN বোতাম\n• লেআউট বা অন্য কিবোর্ড বাছতে: স্পেস চেপে ধরুন\n• অনুবাদ: টুলবারের 文A আইকন\n• ইমোজি, শুভেচ্ছা, ক্লিপবোর্ড, ভয়েস, এক হাতের মোড: সাজেশন বারের ⊞ বোতাম\n" +
+            "• ক্যালকুলেটর: =500*15%  · তারিখ: @today  · শর্টকাট: !salam\n• কোনো সাজেশন সরাতে: সেটা চেপে ধরুন",
+            "• Switch layout: the অ / প্র / EN key\n• Pick a layout or keyboard: long-press space\n• Translate: the 文A toolbar icon\n• Emoji, greetings, clipboard, voice, one-handed: the ⊞ button on the suggestion bar\n" +
+            "• Calculator: =500*15%  · Date: @today  · Shortcut: !salam\n• Remove a suggestion: long-press it")).setPositiveButton(L("ঠিক আছে", "OK"), null).show()
+    }
+
+    private fun confirm(msg: String, yes: () -> Unit) {
+        AlertDialog.Builder(this).setMessage(msg).setPositiveButton(L("হ্যাঁ", "Yes")) { _, _ -> yes() }.setNegativeButton(L("বাতিল", "Cancel"), null).show()
+    }
+
+    /** New shortcut, or edit an existing one when oldKey is given. */
+    private fun addSnippet(oldKey: String? = null, oldValue: String = "") {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), 0) }
+        val k = EditText(this).apply { hint = L("শর্টকাট (যেমন: addr)", "Shortcut (e.g. addr)"); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; isSingleLine = true; setText(oldKey ?: "") }
+        val v = EditText(this).apply { hint = L("লেখা (যেমন: আমার পুরো ঠিকানা)", "Text (e.g. my full address)"); minLines = 2; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; setText(oldValue) }
+        box.addView(k); box.addView(v)
+        val b = AlertDialog.Builder(this).setTitle(if (oldKey == null) L("নতুন শর্টকাট", "New shortcut") else L("শর্টকাট বদলান", "Edit shortcut")).setView(box)
+            .setPositiveButton(L("সেভ", "Save")) { _, _ ->
+                val key = k.text.toString().trim().removePrefix("!").replace(" ", ""); val value = v.text.toString()
+                if (key.isEmpty() || value.isBlank()) { toast(L("শর্টকাট আর লেখা দুটোই দিন", "Give both a shortcut and its text")); return@setPositiveButton }
+                val rest = prefs.snippets.filter { it.first != key && it.first != oldKey }
+                val idx = prefs.snippets.indexOfFirst { it.first == oldKey }
+                prefs.snippets = if (idx >= 0) rest.toMutableList().apply { add(minOf(idx, size), key to value) } else rest + (key to value)
+                openSub(entries.first { it.id == "snippets" })
+            }.setNegativeButton(L("বাতিল", "Cancel"), null)
+        if (oldKey != null) b.setNeutralButton(L("মুছুন", "Delete")) { _, _ -> prefs.snippets = prefs.snippets.filter { it.first != oldKey }; openSub(entries.first { it.id == "snippets" }) }
+        b.show()
+    }
+
+    // =============================================================== building blocks
+    private fun L(bn: String, en: String) = if (prefs.uiEnglish) en else bn
+    @Deprecated("platform API")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        val uri = data?.data ?: return
+        if (res != RESULT_OK) return
+        try {
+            when (req) {
+                43 -> {
+                    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                    var sample = 1; while (opts.outWidth / (sample * 2) >= 1080) sample *= 2
+                    val bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+                        ?: throw IllegalStateException()
+                    java.io.File(filesDir, "kb_bg.jpg").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+                    prefs.bgImage = true; prefs.bgStamp = System.currentTimeMillis()
+                    toast(L("ছবি থিম চালু হয়েছে", "Photo theme on")); show(1)
+                }
+                41 -> {
+                    val o = org.json.JSONObject()
+                    val p = org.json.JSONObject()
+                    for ((k, v) in prefs.sp.all) {
+                        // photo is not in the file; clipboard history and OTP codes are private and short-lived
+                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used")) continue
+                        p.put(k, when (v) { is Set<*> -> org.json.JSONObject().put("set", org.json.JSONArray(v.toList())); is Long -> org.json.JSONObject().put("long", v); is Float -> org.json.JSONObject().put("float", v.toDouble()); else -> v })
+                    }
+                    o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)
+                    val files = org.json.JSONObject()
+                    listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt").forEach { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) } }
+                    o.put("files", files)
+                    contentResolver.openOutputStream(uri)?.use { it.write(o.toString().toByteArray()) }
+                    toast(L("ব্যাকআপ সেভ হয়েছে", "Backup saved"))
+                }
+                42 -> {
+                    val o = org.json.JSONObject(contentResolver.openInputStream(uri)!!.bufferedReader().readText())
+                    if (o.optString("app") != "MatraKi") { toast(L("এটা MatraKi ব্যাকআপ ফাইল নয়", "Not a MatraKi backup file")); return }
+                    val p = o.getJSONObject("prefs"); val ed = prefs.sp.edit()
+                    p.keys().forEach { k ->
+                        when (val v = p.get(k)) {
+                            is org.json.JSONObject -> when {
+                                v.has("set") -> { val a = v.getJSONArray("set"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+                                v.has("long") -> ed.putLong(k, v.getLong("long"))
+                                v.has("float") -> ed.putFloat(k, v.getDouble("float").toFloat())
+                            }
+                            is Boolean -> ed.putBoolean(k, v)
+                            is Int -> ed.putInt(k, v)
+                            is Long -> ed.putInt(k, v.toInt())
+                            is String -> ed.putString(k, v)
+                            else -> {}
+                        }
+                    }
+                    ed.apply()
+                    o.optJSONObject("files")?.let { f -> f.keys().forEach { n -> if (n in listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt")) java.io.File(filesDir, n).writeText(f.getString(n)) } }
+                    prefs.dictStamp = System.currentTimeMillis(); toast(L("রিস্টোর হয়েছে", "Restored")); buildShell()
+                }
+            }
+        } catch (_: Exception) { toast(L("কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন", "Something went wrong, try again")) }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun scrollCol(): Pair<ScrollView, LinearLayout> {
+        val sv = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(24)) }
+        sv.addView(col); return sv to col
+    }
+
+    private fun card(parent: LinearLayout): LinearLayout {
+        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(surface, dp(22).toFloat()); setPadding(dp(18), dp(14), dp(18), dp(14)) }
+        parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }); return c
+    }
+
+    private fun title(t: String, size: Float) = TextView(this).apply { text = t; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(ink) }
+    private fun small(t: String) = TextView(this).apply { text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(mut); setLineSpacing(0f, 1.15f) }
+
+    private fun iconBtn(res: Int, on: () -> Unit) = ImageView(this).apply {
+        setImageResource(res); setColorFilter(ink); scaleType = ImageView.ScaleType.CENTER; setOnClickListener { on() }
+        val out = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true); if (out.resourceId != 0) setBackgroundResource(out.resourceId)
+    }
+
+    private fun pill(c: LinearLayout, label: String, v: Boolean, sub: String? = null, on: (Boolean) -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(9), 0, dp(9)) }
+        val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tx.addView(TextView(this).apply { text = label; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink) })
+        if (sub != null) tx.addView(small(sub))
+        row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        val sw = Switch(this).apply {
+            isChecked = v
+            val st = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = ColorStateList(st, intArrayOf(0xFFFFFFFF.toInt(), if (th.dark) 0xFFD9D6CF.toInt() else 0xFFFFFFFF.toInt()))
+            trackTintList = ColorStateList(st, intArrayOf(brass, if (th.dark) 0xFF3A3E42.toInt() else 0xFFCFC8B8.toInt()))
+            setOnCheckedChangeListener { _, ch -> on(ch) }
+        }
+        row.addView(sw); row.setOnClickListener { sw.toggle() }
+        c.addView(row)
+    }
+
+    private fun primary(t: String, on: () -> Unit) = TextView(this).apply {
+        text = t; gravity = Gravity.CENTER; setTextColor(th.accentText); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); typeface = Typeface.create(tiro, Typeface.BOLD)
+        background = Ui.bg(brass, dp(24).toFloat()); setPadding(0, dp(13), 0, dp(13)); setOnClickListener { on() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+    }
+
+    private fun secondary(t: String, on: () -> Unit) = TextView(this).apply {
+        text = t; gravity = Gravity.CENTER; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = tiro
+        background = Ui.bgStroke(surface2, dp(24).toFloat(), line, dp(1)); setPadding(0, dp(12), 0, dp(12)); setOnClickListener { on() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+    }
+
+    private fun shortcutRow(k: String, v: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6))
+        addView(TextView(this@SettingsActivity).apply {
+            text = k; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(brass); typeface = Typeface.MONOSPACE
+            background = Ui.bg(soft, dp(8).toFloat()); setPadding(dp(8), dp(4), dp(8), dp(4))
+        })
+        addView(TextView(this@SettingsActivity).apply {
+            text = v.replace('\n', ' '); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(ink); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+
+    /** Opens a link reliably: browser/app chooser, Facebook app fallback, else copies the link. */
+    private fun openLink(u: String) {
+        val uri = Uri.parse(u)
+        val tries = mutableListOf(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        if (u.contains("facebook.com")) tries.add(0, Intent(Intent.ACTION_VIEW, Uri.parse("fb://facewebmodal/f?href=$u")))
+        for (it in tries) {
+            try { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(it); return } catch (_: Exception) {}
+        }
+        try { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+        (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("link", u))
+        toast(L("লিংক কপি হয়েছে, ব্রাউজারে পেস্ট করুন", "Link copied, paste it in your browser"))
+    }
+
+    private fun linkRow(c: LinearLayout, icon: Int, tint: Int, t: String, sub: String, url: String) {
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(12), dp(2), dp(12))
+            isClickable = true; isFocusable = true
+            val out = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true); if (out.resourceId != 0) setBackgroundResource(out.resourceId)
+            setOnClickListener { openLink(url) }
+        }
+        r.addView(ImageView(this).apply { setImageResource(icon); setColorFilter(tint); background = Ui.bg((tint and 0x00FFFFFF) or 0x26000000, dp(12).toFloat()); setPadding(dp(9), dp(9), dp(9), dp(9)) }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
+        tx.addView(TextView(this).apply { text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink) })
+        tx.addView(TextView(this).apply { text = sub; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(mut); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(ImageView(this).apply { setImageResource(R.drawable.lc_external_link); setColorFilter(mut) }, LinearLayout.LayoutParams(dp(18), dp(18)))
+        c.addView(r)
+    }
+
+    private fun infoRow(c: LinearLayout, k: String, v: String) {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(8)) }
+        r.addView(small(k).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f) }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14) })
+        r.addView(TextView(this).apply { text = v; typeface = tiro; gravity = Gravity.END; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f); setTextColor(ink) }, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(r)
+    }
+
+    private fun slider(c: LinearLayout, t: String, min: Int, max: Int, v: Int, unit: String, on: (Int) -> Unit) {
+        val lbl = TextView(this).apply { text = "$t: $v$unit"; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(ink); setPadding(0, dp(12), 0, dp(2)) }
+        c.addView(lbl)
+        c.addView(SeekBar(this).apply {
+            this.max = max - min; progress = v - min
+            progressTintList = ColorStateList.valueOf(brass); thumbTintList = ColorStateList.valueOf(brass)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) { lbl.text = "$t: ${p + min}$unit"; on(p + min) }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        })
+    }
+}
+
+
+/** Round developer photo with a brass gradient ring and soft glow. */
+class DevAvatar(ctx: android.content.Context, private val accent: Int, private val bgc: Int) : View(ctx) {
+    private val bmp = android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.dev_photo)
+    private val photo = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+    private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    private val glow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val gap = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = bgc }
+    override fun onDraw(c: android.graphics.Canvas) {
+        val d = resources.displayMetrics.density
+        val cx = width / 2f; val cy = height / 2f; val r = minOf(width, height) / 2f
+        glow.shader = android.graphics.RadialGradient(cx, cy, r, intArrayOf((accent and 0x00FFFFFF) or 0x55000000, (accent and 0x00FFFFFF)), floatArrayOf(0.7f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, r, glow)
+        val ringR = r - 6 * d
+        ring.strokeWidth = 3f * d
+        ring.shader = android.graphics.SweepGradient(cx, cy, intArrayOf(0xFFE8D29A.toInt(), accent, 0xFF8A6A2F.toInt(), accent, 0xFFE8D29A.toInt()), null)
+        c.drawCircle(cx, cy, ringR, ring)
+        c.drawCircle(cx, cy, ringR - 1.5f * d, gap)
+        val pr = ringR - 4.5f * d
+        val s = (2 * pr) / minOf(bmp.width, bmp.height)
+        val m = android.graphics.Matrix().apply { setScale(s, s); postTranslate(cx - bmp.width * s / 2, cy - bmp.height * s / 2) }
+        photo.shader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply { setLocalMatrix(m) }
+        c.drawCircle(cx, cy, pr, photo)
+    }
+}

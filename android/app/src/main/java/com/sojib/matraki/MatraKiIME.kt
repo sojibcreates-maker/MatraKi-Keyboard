@@ -1,0 +1,923 @@
+package com.sojib.matraki
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.Toast
+
+class MatraKiIME : InputMethodService(), KeyListener {
+    companion object {
+        @Volatile var bn: WordDict? = null
+        @Volatile var en: WordDict? = null
+        @Volatile var mem: PhoneticMemory? = null
+        @Volatile var enGlide: GlideDecoder? = null
+        @Volatile var bnGlide: GlideDecoder? = null
+    }
+
+    private lateinit var prefs: Prefs
+    private lateinit var theme: Theme
+    private var viewSig = ""
+    private var bar: CandidateBar? = null
+    private var kb: KeyboardView? = null
+    private var content: FrameLayout? = null
+
+    private var mode = Mode.PHONETIC
+    private var layer = 0 // 0 alpha, 1 symbols, 2 symbols2
+    private var shift = 0
+    private var lastShiftTap = 0L
+    private val roman = StringBuilder()      // phonetic buffer
+    private val word = StringBuilder()       // english / probhat buffer
+    private val smart = StringBuilder()      // =calc  !snippet  @date  :emoji
+    private var candWords: List<String> = emptyList()
+    private var defaultIdx = -1
+    private var predictions = false
+    private var fromGlide = false
+    private var lastWord = ""
+    private var undo: Pair<String, String>? = null
+    private var lastSpaceAt = 0L
+    private var lastEdit = 0L
+    private var restricted = false
+    private var selecting = false
+    private var vib: Vibrator? = null
+    private var audio: AudioManager? = null
+    private var clipListener: ClipboardManager.OnPrimaryClipChangedListener? = null
+
+    private val composing get() = roman.isNotEmpty() || word.isNotEmpty() || smart.isNotEmpty()
+    private var noSuggestField = false
+    private val noLearn get() = restricted || noSuggestField || prefs.incognito
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this)
+        vib = if (Build.VERSION.SDK_INT >= 31) (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+              else @Suppress("DEPRECATION") (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+        audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        mode = runCatching { Mode.valueOf(prefs.mode) }.getOrDefault(Mode.PHONETIC)
+        if (bn == null) {
+            val b = WordDict(applicationContext, "bn_index.txt", "bn_bigrams.txt", false, true, "user_bn.txt")
+            val e = WordDict(applicationContext, "en_words.txt", "en_bigrams.txt", true, false, "user_en.txt")
+            val m = PhoneticMemory(applicationContext)
+            val eg = GlideDecoder(applicationContext, "en_words.txt", true, 40000)
+            val bg = GlideDecoder(applicationContext, "bn_rom.txt", false, 30000)
+            bn = b; en = e; mem = m; enGlide = eg; bnGlide = bg
+            Thread { m.load(); b.load(); e.load(); bg.load(); eg.load() }.apply { priority = Thread.MIN_PRIORITY + 2 }.start()
+        }
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+            try {
+                if (prefs.incognito || restricted || !prefs.clipHistory) return@OnPrimaryClipChangedListener
+                val clip = cm?.primaryClip ?: return@OnPrimaryClipChangedListener
+                if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
+                val t = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
+                if (t.isNotBlank() && t.length <= 20000) { prefs.addClip(t); prefs.pruneClips() }
+            } catch (_: Exception) {}
+        }
+        cm?.addPrimaryClipChangedListener(clipListener)
+    }
+
+    override fun onDestroy() {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
+        saveLearning(); super.onDestroy()
+    }
+
+    private fun saveLearning() { Thread { bn?.saveUser(); en?.saveUser(); mem?.save() }.start() }
+
+    // ---------------------------------------------------------------- views
+    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}"
+
+    override fun onCreateInputView(): View {
+        theme = prefs.themeObj(this); viewSig = currentSig()
+        Ui.bangla = if (prefs.banglaFont) Ui.bnFont(this, prefs.bnFontName) else null
+        val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg); setPadding(0, 0, 0, Ui.dp(this@MatraKiIME, prefs.bottomPad.toFloat())) }
+        val barH = Ui.dp(this, 46f)
+        bar = CandidateBar(this, theme, barH, { i -> pickCandidate(i) }, { id -> onTool(id) }, { i -> removeSuggestion(i) })
+        bar!!.incognito = prefs.incognito; bar!!.fancyOn = prefs.fancy != 0
+        r.addView(bar, LinearLayout.LayoutParams(-1, barH))
+        content = FrameLayout(this)
+        kb = KeyboardView(this, this).also { it.theme = theme; it.banglaFace = Ui.bangla; configureKb(it) }
+        strip = EmojiStrip(this, theme, Ui.dp(this, 40f), { e -> useEmoji(e) }, { showEmoji() })
+        kbBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(strip, LinearLayout.LayoutParams(-1, Ui.dp(this@MatraKiIME, 40f)))
+            addView(kb, LinearLayout.LayoutParams(-1, -2))
+        }
+        refreshStrip()
+        content!!.addView(kbBox)
+        r.addView(content, LinearLayout.LayoutParams(-1, -2))
+        applyLayout()
+        val bgFile = java.io.File(filesDir, "kb_bg.jpg")
+        if (!prefs.bgImage || !bgFile.exists()) {
+            val g = prefs.gradient()
+            if (g == 0) return r
+            val base = prefs.baseTheme(this)
+            return FrameLayout(this).apply {
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(base.bg, g))
+                addView(r, FrameLayout.LayoutParams(-1, -2))
+            }
+        }
+        // photo theme: picture (center-crop) + dim layer behind the keyboard
+        val frame = FrameLayout(this)
+        val bmp = decodeSampled(bgFile)
+        if (bmp != null) frame.addView(android.widget.ImageView(this).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+        val dimC = if (theme.dark) 0x000000 else 0xFFFFFF
+        frame.addView(View(this).apply { setBackgroundColor(((prefs.bgDim * 255 / 100) shl 24) or dimC) }, FrameLayout.LayoutParams(-1, -1))
+        frame.addView(r, FrameLayout.LayoutParams(-1, -2))
+        return frame
+    }
+
+    /** Decodes the photo theme picture scaled down to about screen width (a full-size photo could run out of memory). */
+    private fun decodeSampled(f: java.io.File): android.graphics.Bitmap? = runCatching {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        val target = resources.displayMetrics.widthPixels.coerceAtLeast(480)
+        var sample = 1
+        while (o.outWidth / (sample * 2) >= target && o.outHeight / (sample * 2) >= target / 3) sample *= 2
+        android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    }.getOrNull()
+
+    private fun configureKb(v: KeyboardView) {
+        v.showPreview = prefs.popup
+        v.keyHeightPx = Ui.dp(this, 54f) * prefs.heightPct / 100f
+        v.borders = prefs.keyBorders
+        v.glideTrail = prefs.glideTrail
+        v.longPressMs = prefs.longPressMs.toLong()
+        v.deleteRepeatMs = prefs.deleteRepeatMs.toLong()
+        v.oneHand = prefs.oneHand
+        v.incognito = prefs.incognito
+        v.textScale = prefs.textScale / 100f
+        v.radiusDp = prefs.keyRadius.toFloat()
+        v.gapScale = prefs.keyGap / 100f
+        v.spaceCursor = prefs.spaceCursor
+        v.swipeDelete = prefs.swipeDelete
+        v.showHints = prefs.showHints
+        v.swipeUp = prefs.swipeUp
+    }
+
+    private var strip: EmojiStrip? = null
+    private var kbBox: LinearLayout? = null
+    private fun showKeyboard() { selecting = false; content?.removeAllViews(); content?.addView(kbBox); refreshStrip(); applyLayout() }
+    /** Swaps the key area for a panel: commits the word being typed and leaves emoji search first. */
+    private fun openPanel(v: View) {
+        commitComposing(false)
+        if (emojiQuery != null) endEmojiSearch()
+        val h = panelHeight()
+        content?.removeAllViews(); content?.addView(v, FrameLayout.LayoutParams(-1, h))
+    }
+    private fun panelHeight(): Int = kbBox?.height?.takeIf { it > 0 } ?: Ui.dp(this, 260f)
+
+    /** Emoji row above the keys: the user's most-used emoji (frequency ranked), falling back to popular defaults. */
+    private fun refreshStrip() {
+        val s = strip ?: return
+        s.visibility = if (prefs.emojiRow && layer == 0) android.view.View.VISIBLE else android.view.View.GONE
+        if (s.visibility == android.view.View.VISIBLE) s.setEmoji(prefs.topEmoji(prefs.emojiCount))
+    }
+    private fun useEmoji(e: String) {
+        commitComposing(false)
+        currentInputConnection?.commitText(e, 1)
+        if (!noLearn) prefs.countEmoji(e)
+        refreshStrip()
+    }
+
+    private fun onTool(id: String) {
+        when (id) {
+            "emoji" -> showEmoji()
+            "clip" -> openPanel(ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }))
+            "voice" -> switchToVoice()
+            "mode" -> { commitComposing(false); cycleMode() }
+            "select" -> { selecting = false; openPanel(EditPanel(this, theme, panelHeight(), { selecting }, { a -> editAction(a) }, { showKeyboard() })) }
+            "onehand" -> { prefs.oneHand = if (prefs.oneHand == 0) 2 else 0; kb?.oneHand = prefs.oneHand }
+            "incognito" -> {
+                prefs.incognito = !prefs.incognito; kb?.incognito = prefs.incognito; bar?.incognito = prefs.incognito; bar?.showTools()
+                toast(if (prefs.incognito) "ইনকগনিটো চালু: কিছু শেখা বা সেভ হবে না" else "ইনকগনিটো বন্ধ")
+            }
+            "settings" -> startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "hide" -> requestHideSelf(0)
+            "convert" -> convertBanglish()
+            "translate" -> openTranslate()
+            "calc" -> openPanel(CalcPanel(this, theme, panelHeight(), prefs.banglaDigits, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }))
+            "font" -> {
+                prefs.fancy = (prefs.fancy + 1) % Fancy.names.size
+                bar?.fancyOn = prefs.fancy != 0; bar?.showTools()
+                toast(if (prefs.fancy == 0) "Normal" else Fancy.names[prefs.fancy] + if (mode != Mode.ENGLISH) "  · English লেআউটে" else "")
+            }
+        }
+    }
+
+    override fun onOneHand(action: Int) {
+        prefs.oneHand = if (action == 0) 0 else if (prefs.oneHand == 1) 2 else 1
+        kb?.oneHand = prefs.oneHand
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    /** Real translation Bangla ⇄ English of the selection, or of the current line before the cursor. */
+    private fun openTranslate() {
+        if (prefs.incognito) { toast("ইনকগনিটো চালু, তাই অনুবাদ বন্ধ (লেখা বাইরে পাঠানো হয় না)"); return }
+        if (!prefs.translateOn) { toast("অনুবাদ বন্ধ আছে। চালু করুন: সেটিংস › প্রাইভেসি ও ডেটা"); return }
+        if (restricted) { toast("এই ঘরে অনুবাদ চলে না"); return }
+        commitComposing(false)
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        val fromSel = !sel.isNullOrBlank()
+        val src = if (fromSel) sel!!.take(Translator.MAX_CHARS)
+                  else (ic.getTextBeforeCursor(4000, 0)?.toString() ?: "").substringAfterLast('\n').takeLast(Translator.MAX_CHARS)
+        if (src.isBlank()) { toast("আগে কিছু লিখুন বা লেখা সিলেক্ট করুন, তারপর অনুবাদ চাপুন"); return }
+        val wholeSel = fromSel && sel!!.length <= Translator.MAX_CHARS
+        openPanel(TranslatePanel(this, theme, panelHeight(), src, { out ->
+            val c = currentInputConnection
+            if (c != null) {
+                if (fromSel) {
+                    if (!wholeSel) {
+                        val et = c.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                        if (et != null) { val end = et.startOffset + maxOf(et.selectionStart, et.selectionEnd); c.setSelection(end, end) }
+                        c.commitText(" $out", 1)
+                    } else c.commitText(out, 1)
+                } else {
+                    if (c.getTextBeforeCursor(src.length, 0)?.toString() == src) c.deleteSurroundingText(src.length, 0)
+                    c.commitText(out, 1)
+                }
+            }
+            showKeyboard(); afterNonWord()
+        }, { out ->
+            runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MatraKi", out)) }
+            toast("অনুবাদ কপি হয়েছে")
+        }, { showKeyboard() }))
+    }
+
+    /** Banglish → বাংলা: converts the selected text, or the current line before the cursor. */
+    private fun convertBanglish() {
+        commitComposing(false)
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        val src = if (!sel.isNullOrEmpty()) sel else (ic.getTextBeforeCursor(2000, 0)?.toString() ?: "").substringAfterLast('\n')
+        if (src.none { it in 'a'..'z' || it in 'A'..'Z' }) { toast("রূপান্তর করার মতো Banglish লেখা নেই"); return }
+        val out = Regex("[A-Za-z]+").replace(src) { m -> banglishWord(m.value) }
+        if (sel.isNullOrEmpty()) ic.deleteSurroundingText(src.length, 0)
+        ic.commitText(out, 1)
+        toast("বাংলায় রূপান্তর হয়েছে")
+    }
+    private fun banglishWord(r: String): String {
+        SmartTools.phoneticSpecial(r)?.let { return it }
+        if (!prefs.incognito) mem?.get(r)?.let { return it }
+        val raw = Phonetic.convert(r, prefs.banglaDigits)
+        val d = bn?.phonetic(raw, 1)?.firstOrNull()
+        val w = if (d != null && d.dist <= 1.0f) d.word else raw
+        return if (prefs.spellFix) SmartTools.spelling[w] ?: w else w
+    }
+
+    // ---------------------------------------------------------------- emoji search
+    private var emojiQuery: StringBuilder? = null
+    private fun startEmojiSearch() { commitComposing(false); showKeyboard(); emojiQuery = StringBuilder(); updateEmojiSearch() }
+    private fun endEmojiSearch() { emojiQuery = null; candWords = emptyList(); bar?.showTools() }
+    private fun updateEmojiSearch() {
+        val q = emojiQuery ?: return
+        val res = if (q.isBlank()) prefs.topEmoji(12) else EmojiKw.search(this, q.toString())
+        candWords = listOf("✕ 🔍 " + (if (q.isEmpty()) "ইমোজি খুঁজুন…" else q.toString())) + res
+        defaultIdx = -1
+        bar?.showCandidates(candWords, -1)
+    }
+
+    private fun showEmoji() {
+        openPanel(EmojiPanel(this, theme, panelHeight(), prefs, { e -> currentInputConnection?.commitText(e, 1); if (!noLearn && e.isNotBlank() && !e.contains(' ')) prefs.countEmoji(e) },
+            { sendKey(KeyEvent.KEYCODE_DEL) }, { showKeyboard() }, { startEmojiSearch() }))
+    }
+
+    private fun editAction(a: String) {
+        val ic = currentInputConnection ?: return
+        fun arrow(code: Int) {
+            if (selecting) {
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, KeyEvent.META_SHIFT_ON))
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, KeyEvent.META_SHIFT_ON))
+            } else sendKey(code)
+        }
+        when (a) {
+            "left" -> arrow(KeyEvent.KEYCODE_DPAD_LEFT); "right" -> arrow(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "up" -> arrow(KeyEvent.KEYCODE_DPAD_UP); "down" -> arrow(KeyEvent.KEYCODE_DPAD_DOWN)
+            "home" -> arrow(KeyEvent.KEYCODE_MOVE_HOME); "end" -> arrow(KeyEvent.KEYCODE_MOVE_END)
+            "select" -> selecting = !selecting
+            "selectall" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "copy" -> ic.performContextMenuAction(android.R.id.copy)
+            "cut" -> ic.performContextMenuAction(android.R.id.cut)
+            "paste" -> ic.performContextMenuAction(android.R.id.paste)
+            "del" -> { val sel = ic.getSelectedText(0); if (!sel.isNullOrEmpty()) ic.commitText("", 1) else sendKey(KeyEvent.KEYCODE_DEL) }
+            "case" -> transformSelection { t ->
+                if (t.none { it.isLetter() && it.lowercaseChar() != it.uppercaseChar() }) { toast("বাংলা লেখায় বড়/ছোট হাতের অক্ষর নেই"); null }
+                else {
+                    val title = t.split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
+                    when { t == t.uppercase() -> t.lowercase(); t == title -> t.uppercase(); else -> title }
+                }
+            }
+            "digits" -> transformSelection { t ->
+                if (t.none { it in '0'..'9' || it in '০'..'৯' }) { toast("সিলেক্ট করা লেখায় কোনো সংখ্যা নেই"); null }
+                else if (t.any { it in '০'..'৯' }) SmartTools.asciiDigits(t) else SmartTools.bnDigits(t)
+            }
+            "count" -> {
+                val sel = ic.getSelectedText(0)?.toString()
+                val t = if (!sel.isNullOrEmpty()) sel else ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
+                    ?: ((ic.getTextBeforeCursor(10000, 0)?.toString() ?: "") + (ic.getTextAfterCursor(10000, 0)?.toString() ?: ""))
+                val words = t.split(Regex("\\s+")).count { w -> w.any { it.isLetterOrDigit() } }
+                val chars = t.codePointCount(0, t.length)
+                toast((if (!sel.isNullOrEmpty()) "সিলেক্ট করা অংশ · " else "") + "শব্দ: ${SmartTools.bnDigits(words.toString())} · অক্ষর: ${SmartTools.bnDigits(chars.toString())}")
+            }
+            "date" -> ic.commitText(if (mode == Mode.ENGLISH) java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.US).format(java.util.Date()) else SmartTools.banglaDate(), 1)
+            "time" -> ic.commitText(if (mode == Mode.ENGLISH) java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date())
+                else SmartTools.smart("@time", true, emptyList()).firstOrNull() ?: "", 1)
+        }
+    }
+
+    /** Replaces the selected text with f(text) and keeps it selected. */
+    private fun transformSelection(f: (String) -> String?) {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        if (sel.isNullOrEmpty()) { toast("আগে লেখা সিলেক্ট করুন (সিলেক্ট বা সব সিলেক্ট)"); return }
+        val out = f(sel) ?: return
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        val start = if (et != null) et.startOffset + minOf(et.selectionStart, et.selectionEnd) else -1
+        ic.beginBatchEdit(); ic.commitText(out, 1); if (start >= 0) ic.setSelection(start, start + out.length); ic.endBatchEdit()
+    }
+
+    private fun switchToVoice() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        for (info in imm.enabledInputMethodList) {
+            for (i in 0 until info.subtypeCount) {
+                val st = info.getSubtypeAt(i)
+                if (st.mode == "voice") {
+                    if (Build.VERSION.SDK_INT >= 28) switchInputMethod(info.id, st)
+                    else { val token = window?.window?.attributes?.token ?: return; @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(token, info.id, st) }
+                    return
+                }
+            }
+        }
+        Toast.makeText(this, "ভয়েস টাইপিং পাওয়া যায়নি। Google Voice Typing চালু করুন।", Toast.LENGTH_LONG).show()
+    }
+
+    private fun applyLayout() {
+        val v = kb ?: return
+        val rows = when (layer) {
+            1 -> Layouts.symbols(mode)
+            2 -> Layouts.symbols2(mode)
+            3 -> Layouts.numpad(phoneField)
+            else -> {
+                val base = when (mode) { Mode.ENGLISH -> Layouts.english(); Mode.PHONETIC -> Layouts.phonetic(); Mode.PROBHAT -> Layouts.probhat(); Mode.UNIJOY -> Layouts.unijoy(); Mode.BORNO -> Layouts.borno() }
+                if (prefs.numberRow) listOf(Layouts.numberRow(mode != Mode.ENGLISH && prefs.banglaDigits)) + base else base
+            }
+        }
+        v.numberRowIndex = if (layer == 0 && prefs.numberRow) 0 else -1
+        refreshStrip()
+        v.rows = rows
+        v.shift = shift
+        v.glideEnabled = prefs.glide && layer == 0 && !restricted && (mode == Mode.ENGLISH || mode == Mode.PHONETIC)
+        v.spaceLabel = if (!prefs.spaceLabel) "" else if (mode == Mode.ENGLISH) "MatraKi · English" else "মাত্রা-কী · ${mode.title}"
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        roman.clear(); word.clear(); smart.clear(); undo = null; lastWord = ""; fromGlide = false
+    }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (viewSig.isNotEmpty() && viewSig != currentSig()) setInputView(onCreateInputView())
+        kb?.let { configureKb(it) }
+        val cls = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        restricted = false; layer = 0; phoneField = false
+        noSuggestField = cls == InputType.TYPE_CLASS_TEXT && (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        emojiQuery = null; selecting = false; otp = null; pickList = null
+        bar?.incognito = prefs.incognito; bar?.fancyOn = prefs.fancy != 0
+        var forceEnglish = false
+        when (cls) {
+            // number / phone / date fields: number pad with ASCII digits, no suggestions or learning
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_DATETIME -> { layer = 3; restricted = true }
+            InputType.TYPE_CLASS_PHONE -> { layer = 3; restricted = true; phoneField = true }
+            InputType.TYPE_CLASS_TEXT -> {
+                if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                    variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) { restricted = true; forceEnglish = true }
+            }
+        }
+        mode = if (forceEnglish) Mode.ENGLISH else runCatching { Mode.valueOf(if (prefs.startMode != "LAST" && !restarting) prefs.startMode else prefs.mode) }.getOrDefault(Mode.PHONETIC)
+        kb?.enterLabel = enterLabel(info)
+        shift = 0; updateAutoCap()
+        val c = content; if (c != null && (c.childCount == 0 || c.getChildAt(0) !== kbBox)) { c.removeAllViews(); c.addView(kbBox); refreshStrip() }
+        applyLayout()
+        bar?.showTools()
+        if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload() }
+        if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
+    }
+    private var phoneField = false
+
+    private var seenDictStamp = -1L
+    private var otp: String? = null
+    /** A verification code copied in the last 3 minutes shows as a one-tap chip. */
+    private fun showOtp() {
+        otp = null
+        if (!prefs.otpCards || prefs.incognito) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        val t = runCatching { cm.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull() ?: return
+        if (t.length > 400) return
+        val code = Regex("(?<![0-9])[0-9]{4,8}(?![0-9])").find(SmartTools.asciiDigits(t))?.value ?: return
+        val now = System.currentTimeMillis()
+        val seen = prefs.sp.getString("otp_seen", "")!!.split('|')
+        val first = if (seen.size == 2 && seen[0] == code) seen[1].toLongOrNull() ?: now else now.also { prefs.sp.edit().putString("otp_seen", "$code|$now").apply() }
+        if (now - first > 180_000 || prefs.sp.getString("otp_used", "") == code) return
+        otp = code
+        candWords = listOf("📋 $code"); defaultIdx = -1
+        bar?.showCandidates(candWords, -1)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        // keep what is shown: finish the composing word instead of dropping it
+        if (composing) currentInputConnection?.finishComposingText()
+        roman.clear(); word.clear(); smart.clear(); emojiQuery = null; selecting = false
+        super.onFinishInputView(finishingInput); saveLearning()
+    }
+    override fun onFinishInput() {
+        if (composing) currentInputConnection?.finishComposingText()
+        super.onFinishInput(); roman.clear(); word.clear(); smart.clear(); emojiQuery = null
+    }
+
+    override fun onUpdateSelection(oss: Int, ose: Int, nss: Int, nse: Int, cs: Int, ce: Int) {
+        super.onUpdateSelection(oss, ose, nss, nse, cs, ce)
+        if (composing && System.currentTimeMillis() - lastEdit > 300 && (cs == -1 || nss != ce || nse != ce)) {
+            roman.clear(); word.clear(); smart.clear(); currentInputConnection?.finishComposingText()
+            bar?.showTools()
+        }
+    }
+
+    private fun enterLabel(info: EditorInfo): String {
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return "⏎"
+        return when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
+            EditorInfo.IME_ACTION_SEARCH -> "🔍"; EditorInfo.IME_ACTION_SEND -> "➤"; EditorInfo.IME_ACTION_GO -> "➜"
+            EditorInfo.IME_ACTION_NEXT -> "⇥"; EditorInfo.IME_ACTION_DONE -> "✓"; else -> "⏎"
+        }
+    }
+
+    // ---------------------------------------------------------------- feedback
+    override fun feedback(k: Key?) {
+        if (prefs.vibrate) haptic()
+        if (prefs.sound) {
+            val fx = when (k?.type) { KType.DELETE -> AudioManager.FX_KEYPRESS_DELETE; KType.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR; KType.ENTER -> AudioManager.FX_KEYPRESS_RETURN; else -> AudioManager.FX_KEYPRESS_STANDARD }
+            audio?.playSoundEffect(fx, prefs.soundVol / 100f)
+        }
+    }
+
+    /** Crisp haptics: predefined click effects on Android 10+, tuned one-shots below that. */
+    private var lastFx: VibrationEffect? = null
+    private var lastLevel = -1
+    private fun haptic() {
+        val level = prefs.hapticLevel
+        if (level == 0) { kb?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING); return }
+        val v = vib ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (lastFx == null || level != lastLevel || level == 4) {
+                    lastLevel = level
+                    lastFx = when {
+                        level == 4 -> VibrationEffect.createOneShot(prefs.vibrateMs.toLong().coerceAtLeast(5), VibrationEffect.DEFAULT_AMPLITUDE)
+                        Build.VERSION.SDK_INT >= 29 -> VibrationEffect.createPredefined(when (level) { 1 -> VibrationEffect.EFFECT_TICK; 3 -> VibrationEffect.EFFECT_HEAVY_CLICK; else -> VibrationEffect.EFFECT_CLICK })
+                        else -> VibrationEffect.createOneShot(when (level) { 1 -> 8L; 3 -> 30L; else -> 16L }, if (v.hasAmplitudeControl()) when (level) { 1 -> 70; 3 -> 255; else -> 160 } else VibrationEffect.DEFAULT_AMPLITUDE)
+                    }
+                }
+                v.vibrate(lastFx)
+            } else @Suppress("DEPRECATION") v.vibrate(when (level) { 1 -> 8L; 3 -> 30L; 4 -> prefs.vibrateMs.toLong(); else -> 16L })
+        } catch (_: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- input
+    private fun isAsciiLetter(s: String) = s.length == 1 && (s[0] in 'a'..'z' || s[0] in 'A'..'Z')
+    private fun isDigit(s: String) = s.length == 1 && (s[0] in '0'..'9' || s[0] in '০'..'৯')
+    private fun isBangla(s: String) = s.isNotEmpty() && s.all { it in '\u0980'..'\u09FF' || it == '\u200C' || it == '\u200D' } && s.none { it in '০'..'৯' } && s != "।"
+
+    override fun onText(text: String) {
+        undo = null
+        val ic = currentInputConnection ?: return
+        emojiQuery?.let { q -> q.append(text.lowercase()); updateEmojiSearch(); return }
+        // smart tools (=calc, !snippet, @date, :emoji)
+        if (smart.isNotEmpty()) { smart.append(if (text == "।") "." else SmartTools.asciiDigits(text)); updateSmart(); return }
+        if (prefs.smartTools && !restricted && !composing && text.length == 1 && text[0] in "=!@:") {
+            val before = ic.getTextBeforeCursor(1, 0)
+            if (before.isNullOrEmpty() || before[0].isWhitespace()) { smart.append(text); updateSmart(); return }
+        }
+        if (layer != 0) { commitComposing(false); ic.commitText(text, 1); afterNonWord(); return }
+        // a new letter after a glided word: auto space like Gboard
+        if (fromGlide && (isAsciiLetter(text) || isBangla(text))) { commitComposing(true, " "); fromGlide = false }
+        when (mode) {
+            Mode.PHONETIC -> when {
+                isAsciiLetter(text) && !restricted -> { roman.append(text); updatePhonetic() }
+                isDigit(text) && !restricted -> { roman.append(SmartTools.asciiDigits(text)); updatePhonetic() }
+                else -> plainText(text)
+            }
+            Mode.ENGLISH -> if ((isAsciiLetter(text) || (text == "'" && word.isNotEmpty())) && !restricted) { word.append(text); updateEnglish() } else plainText(text)
+            Mode.PROBHAT, Mode.BORNO -> if (isBangla(text)) { word.append(text); updateProbhat() } else plainText(text)
+            Mode.UNIJOY -> if (isBangla(text)) { unijoyAppend(text); updateProbhat() } else plainText(text)
+        }
+        if (shift == 1) { shift = 0; kb?.shift = 0 }
+    }
+
+    /** Unijoy rules: হসন্ত/শব্দের শুরু + কার → স্বরবর্ণ; ে + া → ো, ে + ৗ → ৌ. */
+    private fun unijoyAppend(t: String) {
+        val vowel = mapOf("া" to "আ", "ি" to "ই", "ী" to "ঈ", "ু" to "উ", "ূ" to "ঊ", "ৃ" to "ঋ", "ে" to "এ", "ৈ" to "ঐ", "ৗ" to "ঔ")
+        val v = vowel[t]
+        when {
+            v != null && word.endsWith("্") -> { word.setLength(word.length - 1); word.append(v) }
+            v != null && word.isEmpty() && !composingAfterLetter() -> word.append(v)
+            t == "া" && word.endsWith("ে") -> { word.setLength(word.length - 1); word.append("ো") }
+            t == "ৗ" && word.endsWith("ে") -> { word.setLength(word.length - 1); word.append("ৌ") }
+            else -> word.append(t)
+        }
+    }
+    private fun composingAfterLetter(): Boolean {
+        val b = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString() ?: return false
+        return b.isNotEmpty() && b[0] in '\u0980'..'\u09FF'
+    }
+
+    private fun plainText(text: String) {
+        val ic = currentInputConnection ?: return
+        val hadWord = composing
+        commitComposing(mode != Mode.ENGLISH)
+        if (mode != Mode.ENGLISH && !hadWord && text.length == 1 && text[0] in ",.?!;:।" && lastWord.isNotEmpty() && ic.getTextBeforeCursor(1, 0) == " ")
+            ic.deleteSurroundingText(1, 0)
+        ic.commitText(text, 1); afterNonWord()
+    }
+
+    private fun afterNonWord() { lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
+
+    override fun onSpecial(k: Key) {
+        val ic = currentInputConnection
+        emojiQuery?.let { q ->
+            when (k.type) {
+                KType.DELETE -> if (q.isEmpty()) endEmojiSearch() else { q.setLength(q.length - 1); updateEmojiSearch() }
+                KType.SPACE -> { q.append(' '); updateEmojiSearch() }
+                KType.ENTER, KType.EMOJI, KType.LANG -> endEmojiSearch()
+                else -> {}
+            }
+            if (k.type == KType.SHIFT || k.type == KType.SYMBOLS || k.type == KType.ALPHA || k.type == KType.SYMBOLS2) { /* fall through below */ } else return
+        }
+        when (k.type) {
+            KType.DELETE -> doDelete()
+            KType.SPACE -> doSpace()
+            KType.PUNCT -> {
+                if (smart.isNotEmpty()) { smart.append(if (k.label == "।") "." else k.label); updateSmart(); return }
+                // English: punctuation keeps exactly what was typed (no autocorrect, no forced space) so URLs/emails like angle.com work
+                commitComposing(mode != Mode.ENGLISH)
+                val before = ic?.getTextBeforeCursor(1, 0)
+                if (before == " " && lastWord.isNotEmpty() && mode != Mode.ENGLISH) ic?.deleteSurroundingText(1, 0)
+                ic?.commitText(if (shift > 0) k.shiftLabel else k.label, 1)
+                if (k.label == "।" && prefs.autoSpace) ic?.commitText(" ", 1)
+                afterNonWord()
+            }
+            KType.ENTER -> {
+                commitComposing(true)
+                val info = currentInputEditorInfo
+                val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+                val noEnterAction = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+                val multiline = (info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+                if (!noEnterAction && !multiline && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) ic?.performEditorAction(action)
+                else sendKey(KeyEvent.KEYCODE_ENTER)
+                afterNonWord()
+            }
+            KType.SHIFT -> {
+                val now = System.currentTimeMillis()
+                shift = when { shift == 0 -> 1; shift == 1 && now - lastShiftTap < 400 -> 2; else -> 0 }
+                lastShiftTap = now; kb?.shift = shift
+            }
+            KType.SYMBOLS -> { if (smart.isEmpty()) commitComposing(false); layer = 1; applyLayout() }
+            KType.SYMBOLS2 -> { layer = 2; applyLayout() }
+            KType.ALPHA -> { layer = 0; applyLayout() }
+            KType.LANG -> { commitComposing(false); cycleMode() }
+            KType.EMOJI -> showEmoji()
+            else -> {}
+        }
+    }
+
+    override fun onLongSpecial(k: Key) {
+        when (k.type) {
+            KType.SPACE -> showLayoutPicker()
+            KType.LANG -> onTool("settings")
+            KType.SYMBOLS -> showEmoji()
+            KType.ENTER -> { commitComposing(true); sendKey(KeyEvent.KEYCODE_ENTER) }
+            else -> {}
+        }
+    }
+
+    private var pickList: List<String>? = null
+    private var pickModes: List<Mode> = emptyList()
+    /** Long-press space: the suggestion bar lists the enabled layouts plus «অন্য কিবোর্ড». */
+    private fun showLayoutPicker() {
+        commitComposing(false)
+        if (emojiQuery != null) endEmojiSearch()
+        pickModes = Mode.values().filter { it.name in prefs.enabledModes }.ifEmpty { Mode.values().toList() }
+        val l = pickModes.map { (if (it == mode) "✓ " else "") + it.title } + "⌨ অন্য কিবোর্ড"
+        candWords = l; pickList = l; defaultIdx = pickModes.indexOf(mode); predictions = false
+        bar?.showCandidates(l, defaultIdx)
+    }
+
+    private fun cycleMode() {
+        val enabled = Mode.values().filter { it.name in prefs.enabledModes }.ifEmpty { Mode.values().toList() }
+        mode = enabled[(enabled.indexOf(mode) + 1) % enabled.size]
+        if (!restricted) prefs.mode = mode.name
+        layer = 0; shift = 0; updateAutoCap(); applyLayout()
+        toast(mode.title)
+    }
+
+    private fun sendKey(code: Int) { currentInputConnection?.let { it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) } }
+
+    private fun doDelete() {
+        val ic = currentInputConnection ?: return
+        fromGlide = false
+        when {
+            smart.isNotEmpty() -> { smart.setLength(smart.length - 1); if (smart.isEmpty()) clearComposing() else updateSmart() }
+            roman.isNotEmpty() -> { roman.setLength(roman.length - 1); if (roman.isEmpty()) clearComposing() else updatePhonetic() }
+            word.isNotEmpty() -> {
+                val cp = word.codePointBefore(word.length); word.setLength(word.length - Character.charCount(cp))
+                if (word.isEmpty()) clearComposing() else if (mode == Mode.ENGLISH) updateEnglish() else updateProbhat()
+            }
+            undo != null -> {
+                val (orig, committed) = undo!!; undo = null
+                val before = ic.getTextBeforeCursor(committed.length, 0)?.toString()
+                if (before == committed) { ic.deleteSurroundingText(committed.length, 0); ic.commitText(orig, 1) } else sendKey(KeyEvent.KEYCODE_DEL)
+            }
+            else -> {
+                val sel = ic.getSelectedText(0)
+                if (sel != null && sel.isNotEmpty()) ic.commitText("", 1) else sendKey(KeyEvent.KEYCODE_DEL)
+                predictions = false; bar?.showTools()
+            }
+        }
+        updateAutoCap()
+    }
+
+    override fun onDeleteWord() {
+        val ic = currentInputConnection ?: return
+        if (composing) { clearComposing(); return }
+        val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return
+        if (before.isEmpty()) return
+        var i = before.length
+        while (i > 0 && before[i - 1].isWhitespace()) i--
+        while (i > 0 && !before[i - 1].isWhitespace()) i--
+        ic.deleteSurroundingText(before.length - i, 0)
+        afterNonWord()
+    }
+
+    override fun onCursor(delta: Int) {
+        if (composing) commitComposing(false)
+        sendKey(if (delta > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+    }
+
+    private fun clearComposing() {
+        roman.clear(); word.clear(); smart.clear(); fromGlide = false
+        currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText()
+        bar?.showTools()
+    }
+
+    private fun doSpace() {
+        val ic = currentInputConnection ?: return
+        val now = System.currentTimeMillis()
+        if (!composing) {
+            if (prefs.doubleSpace && now - lastSpaceAt < 450 && layer == 0) {
+                val b = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+                if (b.length == 2 && b[1] == ' ' && !b[0].isWhitespace() && b[0] != '.' && b[0] != '।') {
+                    ic.deleteSurroundingText(1, 0); ic.commitText(if (mode == Mode.ENGLISH) ". " else "। ", 1)
+                    lastSpaceAt = 0; afterNonWord(); return
+                }
+            }
+            ic.commitText(" ", 1); lastSpaceAt = now; updateAutoCap(); return
+        }
+        commitComposing(true, " ")
+        lastSpaceAt = now
+    }
+
+    // ---------------------------------------------------------------- gesture typing
+    override fun onGesture(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float) {
+        val dec = if (mode == Mode.ENGLISH) enGlide else bnGlide
+        val res = dec?.decode(xs, ys, n, centers, keyW, 6) ?: emptyList()
+        if (res.isEmpty()) { toast("শব্দ চেনা যায়নি, আবার চেষ্টা করুন"); return }
+        val ic = currentInputConnection ?: return
+        if (composing) commitComposing(true, " ")
+        else {
+            val b = ic.getTextBeforeCursor(1, 0)
+            if (!b.isNullOrEmpty() && !b[0].isWhitespace()) ic.commitText(" ", 1)
+        }
+        if (mode == Mode.ENGLISH) {
+            val cased = res.map { if (shift == 2) it.uppercase() else if (shift == 1) it.replaceFirstChar { c -> c.uppercase() } else it }
+            word.append(cased[0])
+            lastEdit = System.currentTimeMillis(); ic.setComposingText(cased[0], 1)
+            candWords = cased; defaultIdx = 0; predictions = false
+            bar?.showCandidates(cased, 0)
+        } else {
+            roman.append(res[0]); updatePhonetic()
+            val extra = res.drop(1).map { r -> val raw = Phonetic.convert(r, prefs.banglaDigits); bn?.phonetic(raw, 1)?.firstOrNull()?.takeIf { it.dist <= 1f }?.word ?: raw }
+            candWords = (candWords + extra).distinct(); bar?.showCandidates(candWords, defaultIdx)
+        }
+        fromGlide = true
+        if (shift == 1) { shift = 0; kb?.shift = 0 }
+    }
+
+    // ---------------------------------------------------------------- suggestions
+    private fun withExtras(list: MutableList<String>, def: String) {
+        if (prefs.emojiSuggest) SmartTools.wordEmoji[def.lowercase()]?.let { if (it !in list) list.add(it) }
+    }
+
+    private fun updateSmart() {
+        val s = smart.toString()
+        val res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets)
+        val list = ArrayList(res); if (s !in list) list.add(s)
+        candWords = list; defaultIdx = if (res.isNotEmpty()) 0 else list.indexOf(s)
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s, 1)
+        predictions = false
+        bar?.showCandidates(list, defaultIdx)
+    }
+
+    private fun updatePhonetic() {
+        val r = roman.toString()
+        val raw = Phonetic.convert(r, prefs.banglaDigits)
+        val list = ArrayList<String>()
+        var def = raw
+        val special = SmartTools.phoneticSpecial(r)
+        val remembered = if (prefs.incognito) null else mem?.get(r)
+        val dict = if (prefs.phoneticDict) bn?.phonetic(raw, 9) ?: emptyList() else emptyList()
+        when {
+            special != null -> { def = special; list.add(special) }
+            remembered != null -> { def = remembered; list.add(remembered) }
+            dict.isNotEmpty() && dict[0].dist <= 1.0f -> def = dict[0].word
+        }
+        if (prefs.spellFix) SmartTools.spelling[def]?.let { def = it }
+        if (def !in list) list.add(0, def)
+        if (raw !in list) list.add(raw)
+        for (c in dict) if (c.word !in list) list.add(c.word)
+        val lower = Phonetic.convert(r.lowercase(), prefs.banglaDigits)
+        if (lower !in list) list.add(lower)
+        if (prefs.mixEnglish && r.length >= 3) en?.complete(r.lowercase(), 3)?.forEach { c ->
+            val w2 = if (r[0].isUpperCase()) c.word.replaceFirstChar { it.uppercase() } else c.word
+            if (w2 !in list && list.size < 14) list.add(w2)
+        }
+        if (r.length > 1 && r.any { it.isLetter() } && r !in list) list.add(r)
+        withExtras(list, def)
+        candWords = list; defaultIdx = list.indexOf(def)
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(def, 1)
+        predictions = false
+        bar?.showCandidates(list, defaultIdx)
+    }
+
+    /** True when the word being typed is part of a URL, email, handle or file name: never autocorrect there. */
+    private fun inLinkContext(): Boolean {
+        val b = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return false
+        val tail = b.substringAfterLast(' ').substringAfterLast('\n')
+        val tok = if (composing && tail.endsWith(word)) tail.dropLast(word.length) else tail
+        return tok.isNotEmpty() && (tok.last() in "./@:_-#" || tok.contains("://") || tok.contains("www"))
+    }
+
+    private fun applyCase(typed: String, w: String): String = when {
+        typed.length > 1 && typed.all { it.isUpperCase() } -> w.uppercase()
+        typed.firstOrNull()?.isUpperCase() == true -> w.replaceFirstChar { it.uppercase() }
+        else -> w
+    }
+
+    private fun updateEnglish() {
+        val t = word.toString()
+        val d = en
+        val list = ArrayList<String>(); list.add(t)
+        var def = t
+        if (d != null && d.ready) {
+            val lower = t.lowercase()
+            val known = d.contains(lower) || d.contains(t)
+            val comps = d.complete(lower, 8)
+            if (!known && t.length >= 2) {
+                val corr = d.corrections(lower, 4)
+                if (prefs.autoCorrect && corr.isNotEmpty() && t.length >= 4 && corr[0].dist <= (if (t.length >= 8) 2f else 1f) &&
+                    !inLinkContext() &&
+                    !t.drop(1).any { it.isUpperCase() }) def = applyCase(t, corr[0].word)
+                corr.forEach { val w = applyCase(t, it.word); if (w !in list) list.add(w) }
+            }
+            if (def !in list) list.add(def)
+            comps.forEach { val w = applyCase(t, it.word); if (w !in list) list.add(w) }
+        }
+        withExtras(list, def)
+        candWords = list; defaultIdx = list.indexOf(def)
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
+        predictions = false
+        bar?.showCandidates(list, defaultIdx)
+    }
+
+    private fun updateProbhat() {
+        val t = word.toString()
+        val list = ArrayList<String>()
+        val fix = if (prefs.spellFix) SmartTools.spelling[t] else null
+        if (fix != null) list.add(fix)
+        list.add(t)
+        bn?.complete(t, 9)?.forEach { if (it.word !in list) list.add(it.word) }
+        withExtras(list, t)
+        candWords = list; defaultIdx = 0
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
+        predictions = false
+        bar?.showCandidates(list, defaultIdx)
+    }
+
+    private fun isEmojiOnly(s: String) = s.isNotEmpty() && s.none { it.isLetterOrDigit() }
+
+    /** Commits what is being composed. useDefault=true applies the auto pick (dictionary / autocorrect / smart result). */
+    private fun commitComposing(useDefault: Boolean, suffix: String = "") {
+        val ic = currentInputConnection ?: return
+        if (!composing) { if (suffix.isNotEmpty()) ic.commitText(suffix, 1); return }
+        if (smart.isNotEmpty()) {
+            val chosen = if (useDefault) candWords.getOrNull(defaultIdx) ?: smart.toString() else smart.toString()
+            smart.clear(); finishWord(chosen, suffix, null, learn = false); return
+        }
+        val typed = if (roman.isNotEmpty()) Phonetic.convert(roman.toString(), prefs.banglaDigits) else word.toString()
+        val chosen = if (useDefault && defaultIdx in candWords.indices) candWords[defaultIdx]
+            else if (roman.isNotEmpty()) (candWords.getOrNull(defaultIdx) ?: typed) else word.toString()
+        finishWord(chosen, suffix, originalForUndo = if (mode == Mode.ENGLISH && chosen != word.toString()) word.toString() else null)
+    }
+
+    private fun pickCandidate(i: Int) {
+        val w = candWords.getOrNull(i) ?: return
+        if (pickList != null && candWords === pickList) {
+            pickList = null
+            val m = pickModes.getOrNull(i)
+            if (m == null) (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            else { mode = m; if (!restricted) prefs.mode = m.name; layer = 0; shift = 0; updateAutoCap(); applyLayout() }
+            bar?.showTools(); return
+        }
+        if (otp != null && i == 0 && w == "📋 $otp") {
+            currentInputConnection?.commitText(otp, 1); prefs.sp.edit().putString("otp_used", otp).apply(); otp = null; bar?.showTools(); return
+        }
+        otp = null
+        if (emojiQuery != null) {
+            if (i > 0) { currentInputConnection?.commitText(w, 1); if (!noLearn) prefs.countEmoji(w); refreshStrip() }
+            endEmojiSearch(); return
+        }
+        if (!noLearn) prefs.countSugg()
+        if (predictions) {
+            currentInputConnection?.commitText("$w ", 1)
+            learn(w); lastWord = w; showPredictions(); return
+        }
+        if (smart.isNotEmpty()) { smart.clear(); finishWord(w, if (w.contains('\n')) "" else " ", null, learn = false); return }
+        if (isEmojiOnly(w) && composing) {
+            val base = candWords.getOrNull(defaultIdx) ?: ""
+            finishWord(base, " ", null); currentInputConnection?.commitText("$w ", 1); return
+        }
+        if (roman.isNotEmpty() && !prefs.incognito && i != defaultIdx) mem?.put(roman.toString(), w)
+        finishWord(w, " ", null)
+    }
+
+    private fun removeSuggestion(i: Int) {
+        val w = candWords.getOrNull(i) ?: return
+        if (w.any { it in '\u0980'..'\u09FF' }) bn?.forget(w) else en?.forget(w.lowercase())
+        mem?.forgetWord(w)
+        toast("“$w” সাজেশন থেকে সরানো হলো")
+    }
+
+    private fun finishWord(w: String, suffix: String, originalForUndo: String?, learn: Boolean = true) {
+        val ic = currentInputConnection ?: return
+        val shown = if (mode == Mode.ENGLISH && prefs.fancy != 0 && !restricted) Fancy.apply(w, prefs.fancy) else w
+        lastEdit = System.currentTimeMillis(); ic.setComposingText(shown, 1); ic.finishComposingText()
+        if (w.isNotBlank() && !noLearn) prefs.countWord(w.any { it in '\u0980'..'\u09FF' })
+        if (suffix.isNotEmpty()) ic.commitText(suffix, 1)
+        undo = if (originalForUndo != null) originalForUndo to (w + suffix) else null
+        roman.clear(); word.clear(); smart.clear()
+        if (learn) learn(w)
+        lastWord = if (learn) w else ""
+        updateAutoCap()
+        showPredictions()
+    }
+
+    private fun learn(w: String) {
+        if (noLearn) return
+        if (w.any { it in '\u0980'..'\u09FF' }) bn?.learn(w) else if (w.all { it.isLetter() || it == '\'' }) en?.learn(w.lowercase())
+    }
+
+    private fun showPredictions() {
+        if (!prefs.nextWord || restricted || lastWord.isEmpty()) { predictions = false; bar?.showTools(); return }
+        val d = if (lastWord.any { it in '\u0980'..'\u09FF' }) bn else en
+        val nx = d?.next(lastWord, 9) ?: emptyList()
+        if (nx.isEmpty()) { predictions = false; bar?.showTools(); return }
+        val list = if (mode == Mode.ENGLISH && shift > 0) nx.map { it.replaceFirstChar { c -> c.uppercase() } } else nx
+        candWords = list; defaultIdx = -1; predictions = true
+        bar?.showCandidates(list, -1)
+    }
+
+    private fun updateAutoCap() {
+        if (mode != Mode.ENGLISH || layer != 0 || !prefs.autoCap || shift == 2) return
+        val ic = currentInputConnection ?: return
+        val info = currentInputEditorInfo ?: return
+        if (info.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || restricted) return
+        val v = info.inputType and InputType.TYPE_MASK_VARIATION
+        val flags = if (v == 0 || v == InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE || v == InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE ||
+            v == InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT) info.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else info.inputType
+        val ns = if (ic.getCursorCapsMode(flags) != 0) 1 else 0
+        if (ns != shift) { shift = ns; kb?.shift = shift }
+    }
+}

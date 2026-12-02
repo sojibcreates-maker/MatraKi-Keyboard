@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MatraKi মাত্রা-কী</string>
+    <string name="subtype_bn">বাংলা (ফনেটিক ও প্রভাত)</string>
+    <string name="subtype_en">English</string>
+</resources>

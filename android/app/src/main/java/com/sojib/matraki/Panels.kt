@@ -1,0 +1,408 @@
+package com.sojib.matraki
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.*
+
+object EmojiData {
+    private var skinSet: Set<String>? = null
+    private val tones = listOf("", "\uD83C\uDFFB", "\uD83C\uDFFC", "\uD83C\uDFFD", "\uD83C\uDFFE", "\uD83C\uDFFF")
+    /** Apply the chosen skin tone (1-5) to emoji that support it. */
+    fun skin(ctx: Context, e: String, tone: Int): String {
+        if (tone <= 0 || tone >= tones.size) return e
+        val set = skinSet ?: runCatching { ctx.assets.open("emoji_skin.txt").bufferedReader().readLines().map { it.replace("\uFE0F", "") }.toSet() }.getOrDefault(emptySet()).also { skinSet = it }
+        val base = e.replace("\uFE0F", "")
+        if (base !in set) return e
+        val n = Character.charCount(base.codePointAt(0))
+        return base.substring(0, n) + tones[tone] + base.substring(n)
+    }
+    private fun s(x: String) = x.split(' ').filter { it.isNotBlank() }
+    val cats: List<Pair<String, List<String>>> = listOf(
+        "🇧🇩" to s("🇧🇩 💚 ❤️ 🪷 🐅 🐟 🥭 🌾 🛺 🚣 🛶 ⛵ 🏏 🍚 🍛 🫓 🍵 🥥 🍌 🍈 🌶️ 🧅 🕌 🌧️ ☔ 🪁 🌴 🌳 🌺 🌼 🐄 🐐 🦆 🐓 🐘 🦜 🚂 🚌 🏍️ 🥁 🪘 🎋 🏛️ 🌅 🌊 🕊️ ✊ 🫡 🧕 👳 🤲 📿 ☪️ 🌙 ⭐ 🎆 🌹 📚 ✍️"),
+        "😀" to s("😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🫢 🫣 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 🫤 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊 💋 💌 💘 💝 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️‍🔥 ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💯 💢 💥 💫 💦 💨 🕳️ 💬 💭 💤"),
+        "👋" to s("👋 🤚 🖐️ ✋ 🖖 🫱 🫲 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 🫵 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦵 🦶 👂 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 👶 🧒 👦 👧 🧑 👱 👨 🧔 👩 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 🕵️ 💂 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🤱 👼 🎅 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 👯 🧖 🧗 🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌 👭 👫 👬 💏 💑 👪 🗣️ 👤 👥 🫂"),
+        "🐶" to s("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐻‍❄️ 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🪱 🐛 🦋 🐌 🐞 🐜 🪰 🦟 🦗 🕷️ 🦂 🐢 🐍 🦎 🦖 🦕 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🦧 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🐈 🐓 🦃 🦚 🦜 🦢 🦩 🕊️ 🐇 🦝 🦨 🦡 🦦 🦥 🐁 🐀 🐿️ 🦔 🐾 🐉 🐲 🌵 🎄 🌲 🌳 🌴 🪵 🌱 🌿 ☘️ 🍀 🎍 🎋 🍃 🍂 🍁 🍄 🐚 🪨 🌾 💐 🌷 🌹 🥀 🌺 🌸 🌼 🌻 🌞 🌝 🌛 🌜 🌚 🌕 🌙 🌎 🌍 🌏 🪐 💫 ⭐ 🌟 ✨ ⚡ ☄️ 💥 🔥 🌪️ 🌈 ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 💧 💦 ☔ ☂️ 🌊 🌫️"),
+        "🍎" to s("🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🫑 🌽 🥕 🫒 🧄 🧅 🥔 🍠 🥐 🥯 🍞 🥖 🥨 🧀 🥚 🍳 🧈 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🫓 🥪 🥙 🧆 🌮 🌯 🫔 🥗 🥘 🫕 🥫 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🦪 🍤 🍙 🍚 🍘 🍥 🥠 🥮 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 🫖 ☕ 🍵 🧃 🥤 🧋 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🧉 🍾 🧊 🥄 🍴 🍽️ 🥣 🥡 🥢 🧂"),
+        "⚽" to s("⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 🏆 🥇 🥈 🥉 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎪 🎭 🩰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🎷 🎺 🪗 🎸 🪕 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩 🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🛵 🏍️ 🛺 🚲 🛴 🚨 🚔 🚍 🚘 🚖 ✈️ 🛫 🛬 🚀 🛸 🚁 🛶 ⛵ 🚤 🛥️ 🛳️ ⛴️ 🚢 ⚓ 🚧 ⛽ 🚏 🚦 🚥 🗺️ 🗿 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 🎠 ⛲ ⛱️ 🏖️ 🏝️ 🏜️ 🌋 ⛰️ 🏔️ 🗻 🏕️ ⛺ 🏠 🏡 🏘️ 🏗️ 🏭 🏢 🏬 🏣 🏤 🏥 🏦 🏨 🏪 🏫 🏩 💒 🏛️ ⛪ 🕌 🛕 🕍 🕋 ⛩️ 🌅 🌄 🌠 🎇 🎆 🌇 🌆 🏙️ 🌃 🌌 🌉 🌁"),
+        "💡" to s("⌚ 📱 📲 💻 ⌨️ 🖥️ 🖨️ 🖱️ 🕹️ 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽️ 🎞️ 📞 ☎️ 📟 📠 📺 📻 🎙️ ⏱️ ⏲️ ⏰ 🕰️ ⌛ ⏳ 📡 🔋 🔌 💡 🔦 🕯️ 🧯 💸 💵 💴 💶 💷 🪙 💰 💳 💎 ⚖️ 🧰 🔧 🔨 ⚒️ 🛠️ ⛏️ 🔩 ⚙️ 🧱 ⛓️ 🧲 🔫 💣 🧨 🔪 🗡️ ⚔️ 🛡️ 🚬 ⚰️ 🔮 📿 🧿 💈 ⚗️ 🔭 🔬 🩹 🩺 💊 💉 🩸 🧬 🦠 🧫 🧪 🌡️ 🧹 🧺 🧻 🚽 🚰 🚿 🛁 🧼 🪥 🪒 🧽 🧴 🛎️ 🔑 🗝️ 🚪 🪑 🛋️ 🛏️ 🧸 🖼️ 🛍️ 🛒 🎁 🎈 🎏 🎀 🎊 🎉 🎎 🏮 🎐 🧧 ✉️ 📩 📨 📧 💌 📥 📤 📦 🏷️ 📪 📫 📬 📭 📮 📜 📃 📄 📑 🧾 📊 📈 📉 🗒️ 🗓️ 📆 📅 🗑️ 📇 🗃️ 🗳️ 🗄️ 📋 📁 📂 🗂️ 🗞️ 📰 📓 📔 📒 📕 📗 📘 📙 📚 📖 🔖 🧷 🔗 📎 🖇️ 📐 📏 🧮 📌 📍 ✂️ 🖊️ 🖋️ ✒️ 🖌️ 🖍️ 📝 ✏️ 🔍 🔎 🔏 🔐 🔒 🔓"),
+        "🔣" to s("☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ ☢️ ☣️ 📴 📳 ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ 💹 ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🏧 🚾 ♿ 🅿️ 🛗 🚹 🚺 🚼 🚻 🚮 🎦 📶 🈁 🔣 ℹ️ 🔤 🔡 🔠 🆖 🆗 🆙 🆒 🆕 🆓 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔢 #️⃣ *️⃣ ⏏️ ▶️ ⏸️ ⏯️ ⏹️ ⏺️ ⏭️ ⏮️ ⏩ ⏪ ⏫ ⏬ ◀️ 🔼 🔽 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↙️ ↖️ ↕️ ↔️ ↪️ ↩️ ⤴️ ⤵️ 🔀 🔁 🔂 🔄 🔃 🎵 🎶 ➕ ➖ ➗ ✖️ ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 ✔️ ☑️ 🔘 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔸 🔹 🔶 🔷 🔳 🔲 ▪️ ▫️ ◾ ◽ ◼️ ◻️ 🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🟫 🔈 🔇 🔉 🔊 🔔 🔕 📣 📢"),
+        "🏁" to s("🇧🇩 🇮🇳 🇵🇰 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇧🇭 🇲🇾 🇸🇬 🇮🇩 🇹🇷 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇩🇪 🇫🇷 🇮🇹 🇯🇵 🇨🇳 🇰🇷 🇳🇵 🇱🇰 🇲🇻 🇦🇫 🇮🇷 🇮🇶 🇪🇬 🇵🇸 🇯🇴 🇧🇷 🇦🇷 🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈")
+    )
+}
+
+/** Ready-made Bangla phrases with emoji, tapped to insert. */
+object PhraseData {
+    val cats: List<Pair<String, List<String>>> = listOf(
+        "ツ" to listOf("(◕‿◕)", "(｡♥‿♥｡)", "ʕ•ᴥ•ʔ", "(づ｡◕‿‿◕｡)づ", "( ˘ ³˘)♥", "(╥﹏╥)", "(ಥ﹏ಥ)", "¯\\_(ツ)_/¯", "(ノಠ益ಠ)ノ彡┻━┻", "┬─┬ノ( º _ ºノ)",
+            "(☞ﾟヮﾟ)☞", "☜(ﾟヮﾟ☜)", "(•_•) ( •_•)>⌐■-■ (⌐■_■)", "ᕦ(ò_óˇ)ᕤ", "(ง'̀-'́)ง", "(¬‿¬)", "(✿◠‿◠)", "ヽ(•‿•)ノ", "\\(^o^)/", "(^_^)v",
+            "(>_<)", "(-_-) zzZ", "(°ロ°)", "(⊙_⊙)", "(*^▽^*)", "(〃▽〃)", "(ᵔᴥᵔ)", "♪(´▽｀)", "( ͡° ͜ʖ ͡°)", "(∩^o^)⊃━☆", "<(￣︶￣)>", "(っ˘ڡ˘ς)", "( ˙▿˙ )"),
+        "🤲" to listOf("আসসালামু আলাইকুম 🤲", "ওয়ালাইকুম আসসালাম 🤍", "আসসালামু আলাইকুম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু", "বিসমিল্লাহির রাহমানির রাহিম",
+            "আলহামদুলিল্লাহ 🤲", "সুবহানাল্লাহ ✨", "মাশাআল্লাহ 💚", "ইনশাআল্লাহ 🤲", "আস্তাগফিরুল্লাহ", "আল্লাহু আকবার", "লা ইলাহা ইল্লাল্লাহ ☝️",
+            "জাযাকাল্লাহু খাইরান 🤍", "বারাকাল্লাহু ফিক 🤲", "ইন্না লিল্লাহি ওয়া ইন্না ইলাইহি রাজিউন 🤲", "আল্লাহ হাফেজ 🤲", "দোয়া করবেন 🤲", "আমিন 🤲",
+            "জুম্মা মোবারক 🕌", "রমজান মোবারক 🌙", "ঈদ মোবারক 🌙✨", "ঈদুল আযহা মোবারক 🐄🌙", "শবে বরাত মোবারক 🌙", "☪️ 🕌 🕋 📿 🤲 🌙 ⭐"),
+        "🎉" to listOf("শুভ সকাল ☀️", "শুভ দুপুর 🌤️", "শুভ সন্ধ্যা 🌇", "শুভ রাত্রি 🌙", "শুভ জন্মদিন 🎂🎉", "জন্মদিনের অনেক অনেক শুভেচ্ছা ও ভালোবাসা 💐",
+            "শুভ বিবাহবার্ষিকী 💑", "শুভ নববর্ষ 🎉 পহেলা বৈশাখের শুভেচ্ছা 🌸", "ঈদের শুভেচ্ছা 🌙 ঈদ মোবারক", "মহান বিজয় দিবসের শুভেচ্ছা 🇧🇩",
+            "মহান স্বাধীনতা দিবসের শুভেচ্ছা 🇧🇩", "অমর একুশে, ভাষা শহীদদের প্রতি গভীর শ্রদ্ধা 🌹", "অভিনন্দন 🎊", "শুভকামনা রইলো 🌸", "পরীক্ষার জন্য অনেক শুভকামনা 📚",
+            "নতুন চাকরির জন্য অভিনন্দন 🎉", "দ্রুত সুস্থ হয়ে উঠুন 🤲", "ধন্যবাদ 🙏", "অনেক অনেক ধন্যবাদ ❤️", "ভালো থাকবেন 💚", "শুভ যাত্রা ✈️"),
+        "😂" to listOf("হাহাহা 😂", "কী বলো এসব! 🤣", "আমি তো পুরা অবাক 😳", "মামা, সেই রকম! 😎", "খাইছে আমারে 😵", "দুঃখ নিও না বন্ধু 🥲",
+            "ঘুম পাচ্ছে 😴", "পেটে ইঁদুর দৌড়াচ্ছে 🐭🍛", "চলো চা খাই ☕", "আবার লোডশেডিং! 🕯️", "জ্যামে আটকা পড়ছি 🚗🚗🚗", "বাসায় কেউ নাই 😏",
+            "টাকা নাই, শুধু ভালোবাসা আছে 💸❤️", "মন চায় উড়ে যাই 🕊️", "পরীক্ষা কালকে, পড়া শুরু আজকে রাতে 📚😅",
+            "¯\\_(ツ)_/¯", "( ͡° ͜ʖ ͡°)", "(╯°□°)╯︵ ┻━┻", "ʕ•ᴥ•ʔ", "(っ◔◡◔)っ ♥", "ಠ_ಠ", "(⌐■_■)", "(｡♥‿♥｡)", "(ノ◕ヮ◕)ノ*:･ﾟ✧"),
+        "🗳️" to listOf("আমার ভোট আমি দেব, যাকে খুশি তাকে দেব 🗳️", "ভোট দিন, দায়িত্ব পালন করুন 🗳️", "জয় বাংলা 🇧🇩", "বাংলাদেশ জিন্দাবাদ 🇧🇩",
+            "গণতন্ত্র মুক্তি পাক ✊", "ন্যায়বিচার চাই ⚖️", "দুর্নীতিকে না বলুন 🚫", "শহীদদের প্রতি শ্রদ্ধা 🌹", "বাক্‌স্বাধীনতা সবার অধিকার 📢",
+            "মানবাধিকার রক্ষা করুন 🤝", "দেশ আমাদের সবার 🇧🇩", "✊ 🗳️ ⚖️ 📢 🕊️ 🇧🇩"),
+        "🤝" to listOf("রক্ত দিন, জীবন বাঁচান 🩸", "গাছ লাগান, পরিবেশ বাঁচান 🌳", "পরিষ্কার-পরিচ্ছন্ন থাকুন 🧹", "মাদককে না বলুন 🚭", "নারীর প্রতি সম্মান দেখান 🤝",
+            "শিশুশ্রম বন্ধ করুন 🧒", "বাল্যবিবাহ বন্ধ করুন 🚫", "ট্রাফিক আইন মেনে চলুন 🚦", "অসহায়ের পাশে দাঁড়ান 🤲", "শীতার্তদের পাশে দাঁড়ান 🧥",
+            "পানির অপচয় রোধ করুন 💧", "প্লাস্টিক কম ব্যবহার করুন ♻️", "বই পড়ুন, আলোকিত হোন 📚", "গুজবে কান দেবেন না 🚫📢"),
+        "💬" to listOf("কেমন আছেন?", "ভালো আছি, আলহামদুলিল্লাহ। আপনি?", "কোথায় আছো?", "একটু ব্যস্ত আছি, পরে কথা বলি 📞", "ঠিক আছে 👍", "আসছি 🏃",
+            "পৌঁছে গেছি ✅", "মিস করছি 🥺", "খেয়েছো? 🍛", "ফোন দিও 📞", "দুঃখিত 🙏", "কোনো সমস্যা নেই 😊", "অপেক্ষা করো ⏳", "ভালোবাসি ❤️")
+    )
+}
+
+/** Simple grid of emoji drawn on a canvas. */
+class EmojiGrid(ctx: Context, private val onPick: (String) -> Unit) : View(ctx) {
+    var items: List<String> = emptyList(); set(v) { field = v; requestLayout(); invalidate() }
+    var textColor = 0xFF000000.toInt()
+    private val cols = 8
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val cell get() = width / cols.toFloat()
+    override fun onMeasure(w: Int, h: Int) {
+        val W = MeasureSpec.getSize(w); val rows = (items.size + cols - 1) / cols
+        setMeasuredDimension(W, (rows * (W / cols.toFloat())).toInt().coerceAtLeast(1))
+    }
+    override fun onDraw(c: Canvas) {
+        p.textSize = cell * 0.62f; p.color = textColor
+        items.forEachIndexed { i, e ->
+            val x = (i % cols) * cell + cell / 2; val y = (i / cols) * cell + cell / 2 - (p.descent() + p.ascent()) / 2
+            c.drawText(e, x, y, p)
+        }
+    }
+    private var dx = 0f; private var dy = 0f
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.action) {
+            MotionEvent.ACTION_DOWN -> { dx = e.x; dy = e.y }
+            MotionEvent.ACTION_UP -> if (kotlin.math.abs(e.y - dy) < cell / 3 && kotlin.math.abs(e.x - dx) < cell / 3) {
+                val i = (e.y / cell).toInt() * cols + (e.x / cell).toInt()
+                items.getOrNull(i)?.let(onPick)
+            }
+        }
+        return true
+    }
+}
+
+object Ui {
+    var bangla: Typeface? = null
+    private val fonts = HashMap<String, Typeface?>()
+    val bnFonts = linkedMapOf("tiro" to "TiroBangla.ttf", "hind" to "HindSiliguri-Medium.ttf", "atma" to "Atma-Medium.ttf", "mina" to "Mina-Regular.ttf", "galada" to "Galada-Regular.ttf")
+    fun bnFont(ctx: Context, name: String): Typeface? = fonts.getOrPut(name) {
+        runCatching { Typeface.createFromAsset(ctx.assets, "fonts/" + (bnFonts[name] ?: bnFonts["tiro"]!!)) }.getOrNull()
+    }
+    fun dp(ctx: Context, v: Float) = (v * ctx.resources.displayMetrics.density).toInt()
+    fun bg(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
+    fun bgStroke(color: Int, radius: Float, strokeColor: Int, w: Int) = GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(w, strokeColor) }
+    fun chip(ctx: Context, t: String, th: Theme, size: Float = 16f, bold: Boolean = false): TextView = TextView(ctx).apply {
+        text = t; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, size); gravity = Gravity.CENTER
+        typeface = if (bangla != null && t.any { it in '\u0980'..'\u09FF' }) bangla else if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        setPadding(dp(ctx, 12f), 0, dp(ctx, 12f), 0); isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
+        isClickable = true
+    }
+    fun icon(ctx: Context, res: Int, tint: Int, onClick: () -> Unit): ImageView = ImageView(ctx).apply {
+        setImageResource(res); setColorFilter(tint); scaleType = ImageView.ScaleType.CENTER
+        isClickable = true; setOnClickListener { onClick() }
+        val out = android.util.TypedValue(); ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
+        if (out.resourceId != 0) setBackgroundResource(out.resourceId)
+    }
+}
+
+/** Row of the user's most-used emoji above the keys; the last cell opens the full emoji panel. */
+class EmojiStrip(ctx: Context, private val th: Theme, private val hRow: Int, private val onPick: (String) -> Unit,
+                 private val onMore: () -> Unit) : View(ctx) {
+    private var items: List<String> = emptyList()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var pressed = -1
+    fun setEmoji(l: List<String>) { if (l != items) { items = l; invalidate() } }
+    private val cells get() = items.size + 1
+    override fun onDraw(c: Canvas) {
+        c.drawColor(th.bg)
+        val cw = width / cells.toFloat(); val cy = height / 2f
+        if (pressed >= 0) { dot.color = th.keyPressed; val r = RectF(pressed * cw + 4, 4f, (pressed + 1) * cw - 4, height - 4f); c.drawRoundRect(r, height / 2f, height / 2f, dot) }
+        p.textSize = height * 0.55f
+        items.forEachIndexed { i, e -> c.drawText(e, i * cw + cw / 2, cy - (p.descent() + p.ascent()) / 2, p) }
+        dot.color = th.hint; val mx = items.size * cw + cw / 2; val r = height * 0.045f
+        for (k in -1..1) c.drawCircle(mx + k * r * 3.2f, cy, r, dot)
+    }
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val i = (e.x / (width / cells.toFloat())).toInt().coerceIn(0, cells - 1)
+        when (e.action) {
+            MotionEvent.ACTION_DOWN -> { pressed = i; invalidate() }
+            MotionEvent.ACTION_UP -> { pressed = -1; invalidate(); if (i < items.size) onPick(items[i]) else onMore() }
+            MotionEvent.ACTION_CANCEL -> { pressed = -1; invalidate() }
+        }
+        return true
+    }
+}
+
+/** Candidate strip / toolbar on top of the keyboard (Onyx pill style). */
+class CandidateBar(private val ctx: Context, private val th: Theme, private val hBar: Int,
+                   private val onPick: (Int) -> Unit, private val onTool: (String) -> Unit,
+                   private val onRemove: (Int) -> Unit) : LinearLayout(ctx) {
+    private val menuBtn = Ui.icon(ctx, R.drawable.lc_layout_grid, th.accent) { toggle() }
+    private val scroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+    private val list = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private var toolsShown = false
+    private var lastWords: List<String> = emptyList()
+    private var lastDefault = -1
+    var incognito = false
+
+    init {
+        orientation = HORIZONTAL; setBackgroundColor(th.strip); gravity = Gravity.CENTER_VERTICAL
+        addView(menuBtn, LayoutParams(Ui.dp(ctx, 46f), hBar))
+        scroll.addView(list, LayoutParams(LayoutParams.WRAP_CONTENT, hBar))
+        addView(scroll, LayoutParams(0, hBar, 1f))
+        showTools()
+    }
+
+    private fun toggle() { if (toolsShown && lastWords.isNotEmpty()) showCandidates(lastWords, lastDefault) else showTools() }
+
+    fun showCandidates(words: List<String>, default: Int) {
+        lastWords = words; lastDefault = default
+        if (words.isEmpty()) { showTools(); return }
+        toolsShown = false; menuBtn.setImageResource(R.drawable.lc_layout_grid)
+        list.removeAllViews()
+        val pad = Ui.dp(ctx, 6f)
+        words.forEachIndexed { i, w ->
+            val tv = Ui.chip(ctx, w.replace('\n', ' ').let { if (it.length > 28) it.take(26) + "…" else it }, th, 17f, i == default)
+            if (i == default) { tv.setTextColor(th.accentText); tv.background = Ui.bg(th.accent, hBar / 2f) }
+            tv.setOnClickListener { onPick(i) }
+            tv.setOnLongClickListener { onRemove(i); true }
+            tv.minWidth = Ui.dp(ctx, 60f)
+            list.addView(tv, LayoutParams(LayoutParams.WRAP_CONTENT, hBar - pad * 2).apply { setMargins(pad / 2, pad, pad / 2, pad) })
+        }
+        scroll.scrollTo(0, 0)
+    }
+
+    var fancyOn = false
+    fun showTools() {
+        toolsShown = true; menuBtn.setImageResource(R.drawable.lc_chevron_left)
+        list.removeAllViews()
+        val tools = listOf(R.drawable.lc_smile to "emoji", R.drawable.lc_clipboard to "clip", R.drawable.lc_languages to "translate",
+            R.drawable.lc_wand to "convert", R.drawable.lc_calculator to "calc", R.drawable.lc_type to "font", R.drawable.lc_mic to "voice", R.drawable.lc_text_select to "select",
+            R.drawable.lc_hand to "onehand", R.drawable.lc_eye_off to "incognito", R.drawable.lc_settings to "settings")
+        // spread evenly so every tool fits on screen without scrolling
+        val cell = maxOf(Ui.dp(ctx, 34f), (resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f)) / tools.size)
+        val dot = minOf(Ui.dp(ctx, 36f), cell - Ui.dp(ctx, 2f))
+        tools.forEach { (res, id) ->
+            val active = (id == "incognito" && incognito) || (id == "font" && fancyOn)
+            val box = FrameLayout(ctx)
+            val ic = Ui.icon(ctx, res, if (active) th.accent else th.text) { onTool(id) }.apply {
+                alpha = if (active) 1f else 0.82f
+                background = if (active) Ui.bg((th.accent and 0x00FFFFFF) or 0x2E000000, dot / 2f) else Ui.bg(0, dot / 2f)
+                val pad = Ui.dp(ctx, 8f); setPadding(pad, pad, pad, pad); scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            box.addView(ic, FrameLayout.LayoutParams(dot, dot, Gravity.CENTER))
+            list.addView(box, LayoutParams(cell, hBar))
+        }
+    }
+}
+
+/** Clipboard history panel. */
+class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (String) -> Unit, onBack: () -> Unit) : LinearLayout(ctx) {
+    init {
+        orientation = VERTICAL; setBackgroundColor(th.bg)
+        val d = { v: Float -> Ui.dp(ctx, v) }
+        val headH = d(46f)
+        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(4f), 0, d(4f), 0) }
+        head.addView(Ui.icon(ctx, R.drawable.lc_chevron_left, th.text) { onBack() }, LayoutParams(d(44f), headH))
+        val title = TextView(ctx).apply { setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); typeface = Ui.bangla; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(title, LayoutParams(0, headH, 1f))
+        val body = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(d(8f), d(2f), d(8f), d(10f)) }
+        fun fill() {
+            body.removeAllViews()
+            prefs.pruneClips()
+            val pins = prefs.pins
+            val items = pins.map { it to true } + prefs.clips.filter { it !in pins }.map { it to false }
+            title.text = if (items.isEmpty()) "  ক্লিপবোর্ড" else "  ক্লিপবোর্ড  ·  ${items.size}"
+            if (items.isEmpty()) {
+                val empty = LinearLayout(ctx).apply { orientation = VERTICAL; gravity = Gravity.CENTER; setPadding(0, d(28f), 0, 0) }
+                empty.addView(ImageView(ctx).apply { setImageResource(R.drawable.ic_content_paste); setColorFilter(th.hint); alpha = 0.6f }, LayoutParams(d(44f), d(44f)))
+                empty.addView(TextView(ctx).apply { text = "কিছু কপি করলে এখানে দেখাবে"; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = Ui.bangla; gravity = Gravity.CENTER; setPadding(0, d(10f), 0, d(2f)) })
+                empty.addView(TextView(ctx).apply { text = "ট্যাপ করলে পেস্ট · 📌 দিয়ে স্থায়ী রাখুন"; setTextColor(th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = Ui.bangla; gravity = Gravity.CENTER })
+                body.addView(empty, LayoutParams(-1, -2)); return
+            }
+            var row: LinearLayout? = null
+            items.forEachIndexed { idx, (c, pinned) ->
+                if (idx % 2 == 0) { row = LinearLayout(ctx).apply { orientation = HORIZONTAL }; body.addView(row, LayoutParams(-1, -2).apply { topMargin = d(8f) }) }
+                val card = LinearLayout(ctx).apply {
+                    orientation = VERTICAL
+                    background = Ui.bgStroke(th.key, d(14f).toFloat(), if (pinned) th.accent else th.border, d(1f))
+                    setPadding(d(12f), d(10f), d(6f), d(4f))
+                    isClickable = true; setOnClickListener { onPaste(c) }
+                }
+                card.addView(TextView(ctx).apply {
+                    text = c.trim(); setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); typeface = Ui.bangla
+                    maxLines = 4; ellipsize = TextUtils.TruncateAt.END; minLines = 2
+                }, LayoutParams(-1, -2).apply { rightMargin = d(6f) })
+                val foot = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                foot.addView(TextView(ctx).apply { text = if (pinned) "পিন করা" else "${c.length} অক্ষর"; setTextColor(if (pinned) th.accent else th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); typeface = Ui.bangla }, LayoutParams(0, -2, 1f))
+                foot.addView(Ui.icon(ctx, R.drawable.ic_push_pin, if (pinned) th.accent else th.hint) {
+                    prefs.pins = if (pinned) prefs.pins - c else listOf(c) + prefs.pins; fill()
+                }.apply { setPadding(d(7f), d(7f), d(7f), d(7f)) }, LayoutParams(d(32f), d(32f)))
+                foot.addView(Ui.icon(ctx, R.drawable.ic_close, th.hint) {
+                    prefs.pins = prefs.pins - c; prefs.removeClip(c); fill()
+                }.apply { setPadding(d(7f), d(7f), d(7f), d(7f)) }, LayoutParams(d(32f), d(32f)))
+                card.addView(foot, LayoutParams(-1, -2))
+                row!!.addView(card, LayoutParams(0, -1, 1f).apply { if (idx % 2 == 0) rightMargin = d(4f) else leftMargin = d(4f) })
+            }
+            if (items.size % 2 == 1) row?.addView(View(ctx), LayoutParams(0, 1, 1f).apply { leftMargin = d(4f) })
+        }
+        head.addView(Ui.icon(ctx, R.drawable.ic_delete_sweep, th.hint) {
+            prefs.clearClips(keepPinned = true); fill()
+        }, LayoutParams(d(44f), headH))
+        addView(head, LayoutParams(-1, headH))
+        val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(body) }
+        addView(sv, LayoutParams(-1, height - headH))
+        fill()
+    }
+}
+
+/** Emoji panel: recents, Bangladesh, emoji categories and Bangla phrase packs (সালাম, শুভেচ্ছা, ফানি, রাজনৈতিক, সামাজিক, কুশল). */
+class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (String) -> Unit,
+                 onDelete: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit = {}) : LinearLayout(ctx) {
+    init {
+        orientation = VERTICAL; setBackgroundColor(th.bg)
+        val tabs = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 4f), 0) }
+        val tabScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
+        val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false }
+        val grid = EmojiGrid(ctx) { e ->
+            onEmoji(e)
+            if (!prefs.incognito) prefs.recentEmoji = (listOf(e) + prefs.recentEmoji.filter { it != e }).take(32)
+        }
+        grid.textColor = th.text
+        val phrases = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(Ui.dp(ctx, 8f), Ui.dp(ctx, 4f), Ui.dp(ctx, 8f), Ui.dp(ctx, 8f)) }
+        fun showGrid(list: List<String>) { sv.removeAllViews(); grid.items = list.map { EmojiData.skin(ctx, it, prefs.skinTone) }; sv.addView(grid); sv.scrollTo(0, 0) }
+        fun showPhrases(list: List<String>) {
+            phrases.removeAllViews()
+            list.forEach { t ->
+                phrases.addView(TextView(ctx).apply {
+                    text = t; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); typeface = Ui.bangla ?: Typeface.DEFAULT
+                    background = Ui.bg(th.key, Ui.dp(ctx, 12f).toFloat()); setPadding(Ui.dp(ctx, 14f), Ui.dp(ctx, 10f), Ui.dp(ctx, 14f), Ui.dp(ctx, 10f))
+                    setOnClickListener { onEmoji(t) }
+                }, LayoutParams(-1, -2).apply { setMargins(0, Ui.dp(ctx, 3f), 0, Ui.dp(ctx, 3f)) })
+            }
+            sv.removeAllViews(); sv.addView(phrases); sv.scrollTo(0, 0)
+        }
+        val chips = ArrayList<TextView>()
+        fun select(i: Int) { chips.forEachIndexed { j, c -> c.background = if (i == j) Ui.bg(th.keyPressed, Ui.dp(ctx, 18f).toFloat()) else null } }
+        val all = ArrayList<Pair<String, () -> Unit>>()
+        tabs.addView(Ui.icon(ctx, R.drawable.lc_search, th.accent) { onSearch() }, LayoutParams(Ui.dp(ctx, 42f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 2f), Ui.dp(ctx, 3f), Ui.dp(ctx, 2f), Ui.dp(ctx, 3f)) })
+        all.add("🕘" to { showGrid(prefs.recentEmoji.ifEmpty { EmojiData.cats[0].second }) })
+        EmojiData.cats.take(1).forEach { (ic, l) -> all.add(ic to { showGrid(l) }) }
+        PhraseData.cats.forEach { (ic, l) -> all.add(ic to { showPhrases(l) }) }
+        EmojiData.cats.drop(1).forEach { (ic, l) -> all.add(ic to { showGrid(l) }) }
+        all.forEachIndexed { i, (icon, act) ->
+            val chip = Ui.chip(ctx, icon, th, 18f).apply { setOnClickListener { select(i); act() } }
+            chips.add(chip)
+            tabs.addView(chip, LayoutParams(Ui.dp(ctx, 46f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 2f), Ui.dp(ctx, 3f), Ui.dp(ctx, 2f), Ui.dp(ctx, 3f)) })
+        }
+        val start = if (prefs.recentEmoji.isEmpty()) 1 else 0
+        select(start); all[start].second()
+        addView(tabScroll, LayoutParams(-1, Ui.dp(ctx, 42f)))
+        addView(sv, LayoutParams(-1, height - Ui.dp(ctx, 42f) - Ui.dp(ctx, 46f)))
+        val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val r = Ui.dp(ctx, 10f).toFloat()
+        bottom.addView(Ui.chip(ctx, "ABC", th, 15f, true).apply { background = Ui.bg(th.special, r); setOnClickListener { onBack() } }, LayoutParams(0, Ui.dp(ctx, 40f), 1.5f).apply { setMargins(6, 3, 6, 3) })
+        bottom.addView(Ui.chip(ctx, "␣", th, 15f).apply { background = Ui.bg(th.key, r); setOnClickListener { onEmoji(" ") } }, LayoutParams(0, Ui.dp(ctx, 40f), 5f).apply { setMargins(6, 3, 6, 3) })
+        bottom.addView(Ui.chip(ctx, "⌫", th, 18f).apply { background = Ui.bg(th.special, r); setOnClickListener { onDelete() } }, LayoutParams(0, Ui.dp(ctx, 40f), 1.5f).apply { setMargins(6, 3, 6, 3) })
+        addView(bottom, LayoutParams(-1, Ui.dp(ctx, 46f)))
+    }
+}
+
+/** Text editing panel: arrows, select, copy, cut, paste, select all, case changer, digit converter, word count, date/time. */
+class EditPanel(ctx: Context, th: Theme, height: Int, isSelecting: () -> Boolean, onAction: (String) -> Unit, onBack: () -> Unit) : LinearLayout(ctx) {
+    init {
+        orientation = VERTICAL; setBackgroundColor(th.bg); setPadding(Ui.dp(ctx, 6f), Ui.dp(ctx, 4f), Ui.dp(ctx, 6f), Ui.dp(ctx, 4f))
+        val rows = listOf(
+            listOf("⇤ শুরু" to "home", "▲" to "up", "শেষ ⇥" to "end"),
+            listOf("◀" to "left", "সিলেক্ট" to "select", "▶" to "right"),
+            listOf("সব সিলেক্ট" to "selectall", "▼" to "down", "কাট" to "cut"),
+            listOf("কপি" to "copy", "পেস্ট" to "paste", "⌫" to "del"),
+            listOf("Aa কেস" to "case", "১২৩ ⇄ 123" to "digits", "শব্দ গণনা" to "count"),
+            listOf("তারিখ" to "date", "সময়" to "time", "ABC" to "back")
+        )
+        val rowH = (height - Ui.dp(ctx, 8f)) / rows.size
+        val r = Ui.dp(ctx, 8f).toFloat()
+        var selChip: TextView? = null
+        fun paintSel() { selChip?.apply { val on = isSelecting(); background = Ui.bg(if (on) th.accent else th.special, r); setTextColor(if (on) th.accentText else th.text) } }
+        rows.forEach { row ->
+            val ll = LinearLayout(ctx).apply { orientation = HORIZONTAL }
+            row.forEach { (label, id) ->
+                val chip = Ui.chip(ctx, label, th, if (label.length > 8) 14f else 15.5f, id == "back").apply {
+                    background = Ui.bg(if (id == "back") th.special else th.key, r)
+                    setOnClickListener { if (id == "back") onBack() else { onAction(id); if (id == "select") paintSel() } }
+                }
+                if (id == "select") selChip = chip
+                ll.addView(chip, LayoutParams(0, rowH - Ui.dp(ctx, 5f), 1f).apply { setMargins(Ui.dp(ctx, 3f), Ui.dp(ctx, 2.5f), Ui.dp(ctx, 3f), Ui.dp(ctx, 2.5f)) })
+            }
+            addView(ll)
+        }
+        paintSel()
+    }
+}
+
+
+/** Calculator panel: type a sum, see the answer live, insert the result or the whole line. */
+class CalcPanel(ctx: Context, th: Theme, height: Int, bnDigits: Boolean, onInsert: (String) -> Unit, onBack: () -> Unit) : LinearLayout(ctx) {
+    private val expr = StringBuilder()
+    init {
+        orientation = VERTICAL; setBackgroundColor(th.bg); setPadding(Ui.dp(ctx, 6f), Ui.dp(ctx, 4f), Ui.dp(ctx, 6f), Ui.dp(ctx, 4f))
+        val dispH = Ui.dp(ctx, 52f)
+        val disp = LinearLayout(ctx).apply { orientation = VERTICAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; background = Ui.bg(th.special, Ui.dp(ctx, 12f).toFloat()); setPadding(Ui.dp(ctx, 14f), 0, Ui.dp(ctx, 14f), 0) }
+        val exprTv = TextView(ctx).apply { setTextColor(th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); gravity = Gravity.END; isSingleLine = true }
+        val resTv = TextView(ctx).apply { setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f); gravity = Gravity.END; isSingleLine = true; typeface = Typeface.DEFAULT_BOLD }
+        disp.addView(exprTv); disp.addView(resTv)
+        addView(disp, LayoutParams(-1, dispH).apply { bottomMargin = Ui.dp(ctx, 4f) })
+        fun result(): String? = SmartTools.calc(expr.toString().replace('×', '*').replace('÷', '/').replace('−', '-'))?.let { SmartTools.fmt(it, bnDigits) }
+        fun refresh() { exprTv.text = expr.toString().ifEmpty { "0" }; resTv.text = result()?.let { "= $it" } ?: "" }
+        refresh()
+        val rows = listOf(listOf("C", "(", ")", "⌫"), listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"), listOf("1", "2", "3", "−"), listOf("0", ".", "%", "+"), listOf("ABC", "↵ লাইন", "= বসান"))
+        val rowH = (height - dispH - Ui.dp(ctx, 14f)) / rows.size
+        val r = Ui.dp(ctx, 10f).toFloat()
+        rows.forEach { row ->
+            val line = LinearLayout(ctx).apply { orientation = HORIZONTAL }
+            row.forEach { k ->
+                val special = k !in listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".")
+                val primary = k == "= বসান"
+                val tv = Ui.chip(ctx, k, th, if (k.length > 2) 14f else 19f, primary).apply {
+                    background = Ui.bg(if (primary) th.accent else if (special) th.special else th.key, r)
+                    if (primary) setTextColor(th.accentText)
+                    setOnClickListener {
+                        when (k) {
+                            "C" -> expr.clear()
+                            "⌫" -> if (expr.isNotEmpty()) expr.setLength(expr.length - 1)
+                            "ABC" -> { onBack(); return@setOnClickListener }
+                            "= বসান" -> { result()?.let { onInsert(it) }; return@setOnClickListener }
+                            "↵ লাইন" -> { result()?.let { onInsert(expr.toString() + " = " + it) }; return@setOnClickListener }
+                            else -> expr.append(k)
+                        }
+                        refresh()
+                    }
+                }
+                line.addView(tv, LayoutParams(0, -1, if (row.size == 3) 4f / 3f else 1f).apply { setMargins(Ui.dp(ctx, 3f), Ui.dp(ctx, 3f), Ui.dp(ctx, 3f), Ui.dp(ctx, 3f)) })
+            }
+            addView(line, LayoutParams(-1, rowH))
+        }
+    }
+}
