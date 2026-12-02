@@ -50,6 +50,9 @@ object UpdateFeed {
     /** Note lines without the leading bullet characters. */
     fun noteLines(notes: String) = notes.split('\n').map { it.trim().trimStart('-', '•', '*').trim() }.filter { it.isNotEmpty() }
 
+    /** The link the notification and the «ডাউনলোড করুন» button open in the browser (the APK on GitHub). */
+    fun downloadUrl(info: UpdateInfo) = info.apkUrl
+
     fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 }
 

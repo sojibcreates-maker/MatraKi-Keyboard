@@ -1,12 +1,12 @@
 {
-  "versionCode": 18,
-  "versionName": "3.6",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.6.apk",
+  "versionCode": 19,
+  "versionName": "3.6.1",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.6.1.apk",
   "minSdk": 24,
   "date": "2026-12-02",
-  "notes_bn": "অটো আপডেট: GitHub-এ নতুন সংস্করণ এলে MatraKi নিজেই খুঁজে ডাউনলোড করে রাখে, আপনি শুধু একবার «ইনস্টল» চাপবেন\nনতুন «আপডেট» পাতা: আপডেট চেক, অটো চেক, Wi-Fi তে অটো ডাউনলোড ও নোটিফিকেশন\nনিরাপদ: SHA-256 ও ডেভেলপারের স্বাক্ষর মিললে তবেই ইনস্টল হয়\n«সম্পর্কে» পাতায় সঠিক সংস্করণ দেখায়",
-  "notes_en": "Automatic updates: when a new version is published on GitHub, MatraKi finds and downloads it; you tap «Install» once\nNew Updates page: check now, automatic checks, auto download on Wi-Fi and notifications\nSafe: installs only when the SHA-256 and the developer signature match\nThe About page shows the real version",
-  "sha256": "cd81b875015969a22acbe549b635e2790afa96a1cbb3bdedf9679d8c26874e7d",
-  "size": 4288325
+  "notes_bn": "Play Protect ঠিক করা হয়েছে: v3.6-এ কিছু ফোনে «Harmful app blocked» দেখাচ্ছিল, সেটা আর দেখাবে না\nআপডেট এখন নিরাপদ পদ্ধতিতে: নতুন সংস্করণ এলে নোটিফিকেশন আসে, ট্যাপ করলে ব্রাউজারে ডাউনলোড লিংক খোলে, ফাইলটা খুলে নিজে ইনস্টল করুন\nঅ্যাপ আর নিজে কোনো APK ডাউনলোড বা ইনস্টল করে না; «অন্য উৎসের অ্যাপ ইনস্টল» অনুমতি সরানো হয়েছে\n«আপডেট» পাতায় সংস্করণ, কী নতুন আর «ডাউনলোড করুন» বোতাম; অটো আপডেট চেক ও নোটিফিকেশন আগের মতোই",
+  "notes_en": "Play Protect fix: v3.6 was shown as «Harmful app blocked» on some phones; this version is not\nUpdates now open a download link: when a new version is out you get a notification, tapping it opens the download in your browser, and you install the file yourself\nThe app no longer downloads or installs APKs itself; the «install unknown apps» permission is gone\nThe Updates page shows the version, what's new and a «Download» button; automatic checks and notifications work as before",
+  "sha256": "d820f2464136c51caed212072489b6621305016e1a9bce1a75b58d41c0531734",
+  "size": 4283901
 }

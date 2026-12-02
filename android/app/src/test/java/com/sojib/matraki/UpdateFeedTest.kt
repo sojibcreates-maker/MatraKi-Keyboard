@@ -66,5 +66,11 @@ class UpdateFeedTest {
         assertFalse(UpdateFeed.applies(null, 1, 34))
     }
 
+    @Test fun downloadLinkIsTheFeedsApkUrl() {
+        val i = UpdateFeed.parse(good)!!
+        assertEquals(i.apkUrl, UpdateFeed.downloadUrl(i))
+        assertTrue(UpdateFeed.downloadUrl(i).startsWith("https://"))
+    }
+
     @Test fun hex() { assertEquals("00ff10", UpdateFeed.hex(byteArrayOf(0, -1, 16))) }
 }

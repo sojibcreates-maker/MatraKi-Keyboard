@@ -58,13 +58,11 @@ class SettingsActivity : Activity() {
 
     override fun onNewIntent(i: Intent?) { super.onNewIntent(i); setIntent(i); handleUpdateIntent(i) }
 
-    /** From the update notification: open the Updates page, and the installer when the APK is ready. */
+    /** Opens the Updates page when asked (older notifications did this). */
     private fun handleUpdateIntent(i: Intent?) {
         if (i?.getBooleanExtra(Updater.EXTRA_OPEN, false) != true) return
-        val install = i.getBooleanExtra(Updater.EXTRA_INSTALL, false)
-        i.removeExtra(Updater.EXTRA_OPEN); i.removeExtra(Updater.EXTRA_INSTALL)
+        i.removeExtra(Updater.EXTRA_OPEN)
         tab = 2; show(2); openSub(entries.first { it.id == "update" })
-        if (install && Updater.readyFile(this) != null) startInstall()
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
@@ -123,7 +121,6 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (tab == 0 && subPage == null && ::body.isInitialized) show(0)
-        if (pendingInstall && Updater.canInstall(this)) { pendingInstall = false; startInstall() }
         if (subPage == "update") renderUpdate()
     }
 
@@ -561,14 +558,11 @@ class SettingsActivity : Activity() {
                 pill(t, L("অটো আপডেট চেক", "Check for updates automatically"), prefs.updAuto, L("প্রতি ১২ ঘণ্টায় আর অ্যাপ খুললে GitHub-এ নতুন সংস্করণ খোঁজে", "Every 12 hours and when you open the app")) {
                     prefs.updAuto = it; Updater.schedule(this)
                 }
-                pill(t, L("অটো ডাউনলোড (Wi-Fi তে)", "Auto download (on Wi-Fi)"), prefs.updAutoDownload, L("নতুন সংস্করণ Wi-Fi তে নিজে থেকে নেমে থাকবে, আপনি শুধু «ইনস্টল» চাপবেন", "New versions download on Wi-Fi; you just tap «Install»")) {
-                    prefs.updAutoDownload = it
-                }
                 pill(t, L("নোটিফিকেশন", "Notifications"), prefs.updNotify, L("নতুন সংস্করণ এলে জানাবে", "Tell me when a new version arrives")) {
                     prefs.updNotify = it; if (it) askNotifPermission()
                 }
-                t.addView(small(L("Android-এর নিয়মে কোনো অ্যাপ নিজে নিজে ইনস্টল হতে পারে না। MatraKi নিজেই নতুন সংস্করণ খুঁজে ডাউনলোড করে রাখে, আপনি শুধু একবার «ইনস্টল» চাপবেন। সেটিংস, থিম আর শেখা শব্দ সব থাকবে। ফাইলের SHA-256 আর ডেভেলপারের স্বাক্ষর মিললে তবেই ইনস্টল হয়।",
-                    "Android never lets an app install itself silently. MatraKi finds and downloads new versions for you; you tap «Install» once. Your settings, themes and learned words stay. An update installs only when its SHA-256 and the developer's signature match.")).apply { setPadding(0, dp(10), 0, 0) })
+                t.addView(small(L("নতুন সংস্করণ এলে মাত্রা-কী শুধু জানিয়ে দেয়; নিজে কিছু ডাউনলোড বা ইনস্টল করে না। «ডাউনলোড করুন» চাপলে ব্রাউজারে GitHub থেকে ফাইলটা নামবে, তারপর ফাইলটা খুলে ইনস্টল করুন। সেটিংস, থিম আর শেখা শব্দ সব থাকবে।",
+                    "When a new version is out, MatraKi only tells you; it never downloads or installs anything itself. Tap «Download» to get the file from GitHub in your browser, then open it to install. Your settings, themes and learned words stay.")).apply { setPadding(0, dp(10), 0, 0) })
             }
             "lang" -> {
                 segmented(c, listOf("বাংলা" to 0, "English" to 1), if (prefs.uiEnglish) 1 else 0) { prefs.uiEnglish = it == 1; buildShell(); show(2) }
@@ -646,7 +640,6 @@ class SettingsActivity : Activity() {
 
     // =============================================================== updates
     private var updBox: LinearLayout? = null
-    private var pendingInstall = false
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -661,10 +654,6 @@ class SettingsActivity : Activity() {
 
     private fun errText(k: String?) = when (k) {
         "net" -> L("ইন্টারনেট পাওয়া যায়নি, পরে আবার চেষ্টা হবে", "No internet connection; will try again later")
-        "sha", "size" -> L("ডাউনলোড করা ফাইল মেলেনি (SHA-256), আবার ডাউনলোড করুন", "The downloaded file didn't match (SHA-256); download again")
-        "sig" -> L("ফাইলের স্বাক্ষর মেলেনি, তাই ইনস্টল করা হয়নি", "The file's signature didn't match, so it wasn't installed")
-        "pkg" -> L("ফাইলটা সঠিক MatraKi আপডেট নয়", "The file isn't a valid MatraKi update")
-        "space" -> L("ফোনে জায়গা কম", "Not enough storage")
         else -> null
     }
 
@@ -687,30 +676,18 @@ class SettingsActivity : Activity() {
         val st = TextView(this).apply { typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink); setPadding(0, dp(12), 0, dp(4)) }
         c.addView(st)
         val info = Updater.available(this)
-        val ready = Updater.readyFile(this) != null
         when {
             Updater.phase == Updater.Phase.CHECKING -> { st.text = L("চেক করা হচ্ছে…", "Checking…"); c.addView(ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(brass) }, LinearLayout.LayoutParams(dp(28), dp(28))) }
-            Updater.phase == Updater.Phase.DOWNLOADING -> {
-                st.text = L("ডাউনলোড হচ্ছে… ", "Downloading… ") + num("${Updater.progress}") + "%"
-                c.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = Updater.progress; progressTintList = ColorStateList.valueOf(brass) }, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(6) })
-                c.addView(secondary(L("থামান", "Stop")) { Updater.cancel = true })
-            }
-            ready && info != null -> {
-                st.text = L("নতুন সংস্করণ ${num(info.versionName)} ইনস্টলের জন্য তৈরি", "Version ${info.versionName} is ready to install"); st.setTextColor(brass)
-                notes(c, info)
-                if (!Updater.canInstall(this)) c.addView(small(L("প্রথমবার Android একবার অনুমতি চাইবে, সেটা চালু করে ফিরে এলেই ইনস্টল শুরু হবে।", "The first time, Android asks for one permission; turn it on and come back to continue.")).apply { setTextColor(brass); setPadding(0, dp(8), 0, 0) })
-                c.addView(primary(L("ইনস্টল করুন", "Install")) { startInstall() })
-            }
             info != null -> {
                 st.text = L("নতুন সংস্করণ ${num(info.versionName)} এসেছে", "Version ${info.versionName} is available"); st.setTextColor(brass)
-                c.addView(small(mb(info.size) + (if (info.date.isNotBlank()) " · " + num(info.date) else "")))
+                c.addView(small(L("সংস্করণ ", "Version ") + num(info.versionName) + " · " + mb(info.size) + (if (info.date.isNotBlank()) " · " + num(info.date) else "")))
                 notes(c, info)
-                errText(Updater.lastError)?.let { c.addView(small(it).apply { setTextColor(0xFFD96A55.toInt()); setPadding(0, dp(8), 0, 0) }) }
-                c.addView(primary(L("ডাউনলোড ও ইনস্টল", "Download & install") + " (" + mb(info.size) + ")") { doDownload(info) })
+                c.addView(primary(L("ডাউনলোড করুন", "Download") + " (" + mb(info.size) + ")") { openDownload(info) })
+                c.addView(small(L("ব্রাউজারে ফাইলটা নামবে; নামা শেষ হলে ফাইলটা খুলে «ইনস্টল» চাপুন।", "The file downloads in your browser; when it's done, open it and tap «Install».")).apply { setPadding(0, dp(8), 0, 0) })
             }
             else -> {
                 val err = errText(Updater.lastError)
-                st.text = err ?: if (lc == 0L) L("আপডেট আছে কি না দেখতে চেক করুন", "Check whether an update is available") else L("আপনার MatraKi সর্বশেষ সংস্করণ ✓", "MatraKi is up to date ✓")
+                st.text = err ?: if (lc == 0L) L("আপডেট আছে কি না দেখতে চেক করুন", "Check whether an update is available") else L("আপনার মাত্রা-কী সর্বশেষ সংস্করণ ✓", "MatraKi is up to date ✓")
                 if (err != null) st.setTextColor(0xFFD96A55.toInt())
                 Updater.cached(this)?.takeIf { it.versionCode.toLong() == Updater.installedCode(this) }?.let { notes(c, it, L("এই সংস্করণে নতুন", "New in this version")) }
             }
@@ -735,32 +712,10 @@ class SettingsActivity : Activity() {
         ui.removeCallbacks(tick); ui.post(tick)
     }
 
-    private fun doDownload(info: UpdateInfo) {
-        if (Updater.phase != Updater.Phase.IDLE) return
-        val app = applicationContext
-        Updater.phase = Updater.Phase.DOWNLOADING; Updater.progress = 0
-        Thread {
-            val ok = try { Updater.download(app, info) } catch (_: Exception) { false }
-            ui.post { renderUpdate(); if (ok && !isFinishing) startInstall() }
-        }.start()
-        ui.removeCallbacks(tick); ui.post(tick)
-    }
-
-    /** Opens the system installer; asks once for the «install unknown apps» permission with a Bangla explanation. */
-    private fun startInstall() {
-        if (Updater.readyFile(this) == null) { renderUpdate(); return }
-        if (!Updater.canInstall(this)) {
-            AlertDialog.Builder(this).setTitle(L("একবার অনুমতি দিন", "Allow updates once"))
-                .setMessage(L("নিরাপত্তার জন্য Android জানতে চায় MatraKi নিজের আপডেট ইনস্টল করতে পারবে কি না।\n\nপরের পাতায় «এই উৎস থেকে অনুমতি দিন» (Allow from this source) চালু করে ফিরে আসুন, ইনস্টল নিজে থেকেই শুরু হবে। এটা শুধু একবারই লাগে।",
-                    "For your security, Android asks whether MatraKi may install its own updates.\n\nOn the next screen turn on «Allow from this source», then come back and the install starts. You only do this once."))
-                .setPositiveButton(L("সেটিংসে যান", "Open settings")) { _, _ ->
-                    pendingInstall = true
-                    try { startActivity(Updater.unknownSourcesIntent(this)) } catch (_: Exception) { pendingInstall = false; toast(L("সেটিংস খোলা যায়নি", "Couldn't open settings")) }
-                }.setNegativeButton(L("পরে", "Later"), null).show()
-            return
-        }
-        try { Updater.clearNotification(this); startActivity(Updater.installIntent(this)) }
-        catch (_: Exception) { toast(L("ইনস্টলার খোলা যায়নি", "Couldn't open the installer")) }
+    /** Opens the download link in the browser; the user installs the file themselves. */
+    private fun openDownload(info: UpdateInfo) {
+        try { Updater.clearNotification(this); startActivity(Updater.downloadIntent(info)) }
+        catch (_: Exception) { toast(L("ব্রাউজার খোলা যায়নি", "Couldn't open the browser")) }
     }
 
     private fun askNotifPermission() {
@@ -839,7 +794,7 @@ class SettingsActivity : Activity() {
                     val p = org.json.JSONObject()
                     for ((k, v) in prefs.sp.all) {
                         // photo is not in the file; clipboard history and OTP codes are private and short-lived
-                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_auto_dl", "upd_wifi", "upd_notify"))) continue
+                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_notify"))) continue
                         p.put(k, when (v) { is Set<*> -> org.json.JSONObject().put("set", org.json.JSONArray(v.toList())); is Long -> org.json.JSONObject().put("long", v); is Float -> org.json.JSONObject().put("float", v.toDouble()); else -> v })
                     }
                     o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)

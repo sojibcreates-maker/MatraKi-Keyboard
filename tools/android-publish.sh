@@ -6,8 +6,8 @@
 #
 # It copies the APK to android/release/MatraKi-Keyboard-v<versionName>.apk and rewrites
 # android/update.json with the real sha256 and size. Then commit and push to main:
-# every installed MatraKi (v3.6+) finds the update within ~12 hours (or at once via
-# Settings > Updates > Check for updates), downloads it and asks for one tap on Install.
+# every installed MatraKi (v3.6.1+) finds the update within ~12 hours (or at once via
+# Settings > Updates > Check for updates) and shows a notification that opens apkUrl in the browser.
 #
 # Rules: versionCode must be higher than the one in update.json, and the APK must be
 # signed with the same release key as before (otherwise Android and the app refuse it).

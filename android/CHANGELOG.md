@@ -1,4 +1,10 @@
-# MatraKi v3.6 (versionCode 18), 2026-12-02
+# MatraKi v3.6.1 (versionCode 19), 2026-12-02
+
+## v3.6.1
+- Play Protect fix: v3.6 showed «Harmful app blocked» on some phones, most likely because a sideloaded keyboard could download and install APKs. Removed REQUEST_INSTALL_PACKAGES, the in-app APK download and verification, the APK content provider and the «allow unknown apps» flow.
+- Updates now open a download link: the 12-hour background check (JobScheduler, persisted) and the manual check on the আপডেট page stay; a newer version shows the notification «মাত্রা-কী X এসেছে — ডাউনলোড করতে ট্যাপ করুন», and tapping it opens the APK URL from `update.json` in the browser. The user installs it.
+- Updates page: version, notes and a «ডাউনলোড করুন» button that opens the same link. The auto download (Wi-Fi) switch is gone; «অটো আপডেট চেক» and «নোটিফিকেশন» stay.
+- Permissions: VIBRATE, INTERNET, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED, POST_NOTIFICATIONS.
 
 ## v3.6
 - Automatic updates: the app reads `android/update.json` from GitHub (jsDelivr fallback) every ~12 hours (JobScheduler, survives reboot) and when the settings app opens (throttled to 3 h).
