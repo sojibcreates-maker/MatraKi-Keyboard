@@ -1,15 +1,15 @@
 {
-  "latest_version": "android-v3.9",
-  "release_title": "MatraKi for Android v3.9: built-in Whisper AI voice, no setup",
+  "latest_version": "android-v3.10",
+  "release_title": "MatraKi for Android v3.10 — Google voice for Bangla + AI cleanup, Whisper for English",
   "website_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/",
   "download_page_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.9",
-  "changelog": "## মাত্রা-কী v3.9 (versionCode 22)\n\n**⬇ APK:** [MatraKi-Keyboard-v3.9.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.9.apk) · 4,313,269 bytes · SHA-256 `ced4829391c32f2567aa36634651e0d659ba335fe08ad8b583bcda0094ee3b7e`\n\n### বাংলা\n- **বিল্ট-ইন Whisper AI ভয়েস, কোনো সেটআপ লাগবে না:** কোনো কী দিতে হবে না, মাইক চাপলেই কিবোর্ডের ভেতরে রেকর্ড হয়ে নির্ভুল বাংলা বা ইংরেজি লেখা আসে।\n- **নিজের কী (ঐচ্ছিক):** সেটিংস › ভয়েস-এ নিজের ফ্রি Groq কী দিলে সেটাই ব্যবহার হবে (console.groq.com/keys, «টেস্ট»); «বিল্ট-ইন কী ব্যবহার করুন» চাপলে আবার বিল্ট-ইন কী।\n- Whisper ব্যস্ত হলে (৪২৯) «Whisper ব্যস্ত, ফোনের ভয়েস চালু হলো», কী কাজ না করলে বা ইন্টারনেট না পেলে ফোনের ভয়েস নিজেই চালু হয়।\n- একবারে সর্বোচ্চ ৬০ সেকেন্ড (সেটিংসে ২ মিনিট পর্যন্ত); চুপ থাকা রেকর্ডিং পাঠানো হয় না; ৩০ সেকেন্ডের বেশি লম্বা রেকর্ডিংয়ে দ্রুত মডেল।\n- অনুমতি আগের মতোই (মাইক্রোফোন শুধু মাইক চাপলে)।\n\n### English\n- **Built-in Whisper AI voice, no setup:** Whisper AI (Groq) is now the default and works right away, no key needed.\n- **Own key optional:** add your own free Groq key in Settings › Voice to use it instead; «Use built-in key» switches back.\n- **Fallback:** on 429 ",
+  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.10",
+  "changelog": "## মাত্রা-কী v3.10 (versionCode 23)\n\n**⬇ APK:** [MatraKi-Keyboard-v3.10.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.10.apk) · 4,318,465 bytes · SHA-256 `0fd9767eb4688ef0ea823b493ac11be6d0e9009049f99cdfcf2a3545d044a163`\n\n### বাংলা\n- **বাংলায় Google ভয়েস + AI ক্লিনআপ, ইংরেজিতে Whisper AI:** বাংলা এখন ফোনের নিজের Google ভয়েস দিয়ে, কিবোর্ডের ভেতরেই শোনে; বলার সাথে সাথে লেখা দেখা যায়, আগের চেয়ে অনেক নির্ভুল।\n- **AI ক্লিনআপ:** ঠিক দাঁড়ি (।), প্রশ্নবোধক (?) আর কমা বসায়, উম/আ বাদ দেয়, নিজের ভুল শুধরে নেওয়া মানে («কাল, মানে পরশু» → «পরশু»); শুধু স্পষ্ট বানান ভুল ঠিক করে, কখনো অনুবাদ বা নতুন কথা যোগ করে না।\n- **সেটিংস › ভয়েস:** «স্মার্ট (বাংলায় Google, ইংরেজিতে Whisper)» এখন সবার জন্য ডিফল্ট / «শুধু ফোনের ভয়েস» / «শুধু Whisper»। নিজের Groq কী আগের মতোই ঐচ্ছিক।\n- কিবোর্ডের ভেতরের ভয়েস না চললে ফোনের ভয়েস ডায়ালগ নিজেই খোলে। অনুমতি আগের মতোই।\n\n### English\n- **Hybrid voice:** Bangla is now recognized by the phone's own speech recognizer (Google, `bn-BD`) running directly inside the keyboard's voice panel, with live partial text, the brass level meter, «শুনছি…» and ✓ / ✕. English keeps Whisper AI (Groq, built-in key).\n- *",
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "android-v3.9",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.9",
+      "latest-version": "android-v3.10",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.10",
       "appimage-url": "",
       "rpm-url": "",
       "changelog": "MatraKi v1.2.0 (Onyx Design System) - Edge-to-edge frameless UI, vector icon engine, in-app updater, brand new keycap aesthetics & adaptive theme"
