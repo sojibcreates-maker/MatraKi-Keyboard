@@ -1,15 +1,15 @@
 {
-  "latest_version": "android-v3.6",
-  "release_title": "MatraKi for Android v3.6",
+  "latest_version": "android-v3.6.1",
+  "release_title": "MatraKi for Android v3.6.1 (Play Protect fix)",
   "website_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/",
   "download_page_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6",
-  "changelog": "## MatraKi for Android v3.6 — অটো আপডেট / Automatic updates\n\n**⬇ APK:** https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.apk\n(Android 7.0+, 4.1 MB, SHA-256 `cd81b875015969a22acbe549b635e2790afa96a1cbb3bdedf9679d8c26874e7d`)\n\n### বাংলা\n- **অটো আপডেট:** GitHub-এ নতুন সংস্করণ এলে MatraKi নিজেই খুঁজে (প্রতি ~১২ ঘণ্টায় ও অ্যাপ খুললে), Wi-Fi তে ডাউনলোড করে রাখে। আপনি শুধু একবার «ইনস্টল» চাপবেন। সেটিংস, থিম আর শেখা শব্দ সব থাকবে।\n- নতুন **সেটিংস › আপডেট** পাতা: আপডেট চেক করুন, অটো আপডেট চেক, অটো ডাউনলোড (Wi-Fi তে), নোটিফিকেশন ও কী নতুন।\n- নিরাপদ: ফাইলের SHA-256 আর ডেভেলপারের স্বাক্ষর মিললে তবেই ইনস্টল হয়।\n- **একবারই হাতে ইনস্টল করতে হবে:** v3.5 বা তার আগের সংস্করণে আপডেটার নেই, তাই v3.6 একবার নিজে ইনস্টল করুন। এরপর থেকে আপডেট নিজে থেকেই আসবে।\n\n### English\n- **Automatic updates:** when a new version is published on GitHub, MatraKi finds it (every ~12 hours and when you open the app) and downloads it on Wi-Fi. You tap «Install» once; settings, themes and learned words stay.\n- New **Settings › Updates** page: check for updates, automatic checks, auto download on Wi-Fi, notifications and the changelog.\n- Safe: an update installs only when",
+  "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6.1",
+  "changelog": "## মাত্রা-কী অ্যান্ড্রয়েড v3.6.1 — Play Protect সমস্যার সমাধান\n\n**⬇ APK ডাউনলোড / Download:** https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.1.apk\n\n### বাংলা\n- **Play Protect ঠিক করা হয়েছে:** v3.6-এ কিছু ফোনে «Harmful app blocked» দেখাচ্ছিল। এই সংস্করণে সেটা আর হওয়ার কথা নয়।\n- **আপডেট এখন ডাউনলোড লিংকে:** নতুন সংস্করণ এলে নোটিফিকেশন আসে «মাত্রা-কী X এসেছে — ডাউনলোড করতে ট্যাপ করুন»। ট্যাপ করলে ব্রাউজারে ডাউনলোড লিংক খোলে, তারপর ফাইলটা খুলে নিজে ইনস্টল করুন।\n- অ্যাপ আর নিজে কোনো APK ডাউনলোড বা ইনস্টল করে না; «অন্য উৎসের অ্যাপ ইনস্টল» অনুমতি সরানো হয়েছে।\n- «আপডেট» পাতায় সংস্করণ, কী নতুন আর «ডাউনলোড করুন» বোতাম; অটো আপডেট চেক ও নোটিফিকেশন আগের মতোই।\n- v3.6 ব্লক হয়ে থাকলে উপরের লিংক থেকে v3.6.1 নামিয়ে ইনস্টল করুন। সেটিংস ও শেখা শব্দ সব থাকবে।\n\n### English\n- **Play Protect fix:** v3.6 was shown as «Harmful app blocked» on some phones. This version should not be.\n- **Updates now open a download link:** when a new version is out you get a notification; tapping it opens the download in your browser and you install the file yourself.\n- The app no longer downloads or installs APKs itself; the «install unknown apps» permission (RE",
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "android-v3.6",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6",
+      "latest-version": "android-v3.6.1",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.6.1",
       "appimage-url": "",
       "rpm-url": "",
       "changelog": "MatraKi v1.2.0 (Onyx Design System) - Edge-to-edge frameless UI, vector icon engine, in-app updater, brand new keycap aesthetics & adaptive theme"
