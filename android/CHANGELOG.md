@@ -1,4 +1,11 @@
-# MatraKi v3.5 (versionCode 17), 2026-12-02
+# MatraKi v3.6 (versionCode 18), 2026-12-02
+
+## v3.6
+- Automatic updates: the app reads `android/update.json` from GitHub (jsDelivr fallback) every ~12 hours (JobScheduler, survives reboot) and when the settings app opens (throttled to 3 h).
+- New version found: downloads in the background on Wi-Fi (auto download, default on), verifies size, SHA-256, package, versionCode and signing certificate, then notifies «ইনস্টলের জন্য তৈরি»; one tap opens the system installer.
+- New Settings › আপডেট / Updates page: current version, «আপডেট চেক করুন» with live status (checking / up to date / new version with notes / downloading x% / install), toggles for auto check, auto download (Wi-Fi) and notifications. About page links to it and shows the real version.
+- First install asks once for «Install unknown apps» with a Bangla explanation; POST_NOTIFICATIONS asked on Android 13+.
+- Note: v3.5 and older have no updater; install v3.6 manually once.
 
 ## v3.5
 - Enter key shows an icon that matches the field's action (send, search, go, next, done, new line) on a brass gradient key.

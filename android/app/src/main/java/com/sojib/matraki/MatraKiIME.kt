@@ -61,6 +61,8 @@ class MatraKiIME : InputMethodService(), KeyListener {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        // keep the 12-hour update check scheduled (off the typing path, on its own thread; never checks the network here)
+        Thread { Updater.schedule(applicationContext) }.apply { priority = Thread.MIN_PRIORITY }.start()
         vib = if (Build.VERSION.SDK_INT >= 31) (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
               else @Suppress("DEPRECATION") (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
         audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager

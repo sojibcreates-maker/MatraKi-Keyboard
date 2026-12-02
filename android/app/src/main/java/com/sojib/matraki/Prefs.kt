@@ -196,6 +196,17 @@ class Prefs(ctx: Context) {
         clips = keep.map { old[it] }; clipTimes = keep.map { times.getOrNull(it) ?: System.currentTimeMillis() }
     }
 
+    // v3.6 self-update
+    var updAuto: Boolean get() = sp.getBoolean("upd_auto", true); set(v) = sp.edit().putBoolean("upd_auto", v).apply()
+    var updAutoDownload: Boolean get() = sp.getBoolean("upd_auto_dl", true); set(v) = sp.edit().putBoolean("upd_auto_dl", v).apply()
+    var updWifiOnly: Boolean get() = sp.getBoolean("upd_wifi", true); set(v) = sp.edit().putBoolean("upd_wifi", v).apply()
+    var updNotify: Boolean get() = sp.getBoolean("upd_notify", true); set(v) = sp.edit().putBoolean("upd_notify", v).apply()
+    var updLastCheck: Long get() = sp.getLong("upd_last_check", 0); set(v) = sp.edit().putLong("upd_last_check", v).apply()
+    var updFeed: String get() = sp.getString("upd_feed", "") ?: ""; set(v) = sp.edit().putString("upd_feed", v).apply()
+    var updReadyCode: Int get() = sp.getInt("upd_ready", 0); set(v) = sp.edit().putInt("upd_ready", v).apply()
+    var updNotified: String get() = sp.getString("upd_notified", "") ?: ""; set(v) = sp.edit().putString("upd_notified", v).apply()
+    var updAskedNotif: Boolean get() = sp.getBoolean("upd_asked_notif", false); set(v) = sp.edit().putBoolean("upd_asked_notif", v).apply()
+
     fun baseTheme(ctx: Context): Theme {
         if (theme == "custom") return Themes.custom(cColor("bg", 0xFF101826.toInt()), cColor("key", 0xFF1E2A3D.toInt()), cColor("text", 0xFFF2EEE6.toInt()), cColor("accent", 0xFFC9A961.toInt()))
         if (theme == "auto") {

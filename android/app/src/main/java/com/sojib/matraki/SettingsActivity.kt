@@ -49,6 +49,22 @@ class SettingsActivity : Activity() {
         tiro = Ui.bnFont(this, "tiro")
         tab = savedInstanceState?.getInt("tab") ?: 0
         buildShell()
+        Updater.schedule(this)
+        Updater.cleanup(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && prefs.updNotify && !prefs.updAskedNotif) { prefs.updAskedNotif = true; askNotifPermission() }
+        handleUpdateIntent(intent)
+        Updater.checkOnOpen(this) { runOnUiThread { if (subPage == "update") renderUpdate() } }
+    }
+
+    override fun onNewIntent(i: Intent?) { super.onNewIntent(i); setIntent(i); handleUpdateIntent(i) }
+
+    /** From the update notification: open the Updates page, and the installer when the APK is ready. */
+    private fun handleUpdateIntent(i: Intent?) {
+        if (i?.getBooleanExtra(Updater.EXTRA_OPEN, false) != true) return
+        val install = i.getBooleanExtra(Updater.EXTRA_INSTALL, false)
+        i.removeExtra(Updater.EXTRA_OPEN); i.removeExtra(Updater.EXTRA_INSTALL)
+        tab = 2; show(2); openSub(entries.first { it.id == "update" })
+        if (install && Updater.readyFile(this) != null) startInstall()
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
@@ -104,7 +120,14 @@ class SettingsActivity : Activity() {
         if (subPage != null) show(2) else if (tab != 0) show(0) else super.onBackPressed()
     }
 
-    override fun onResume() { super.onResume(); if (tab == 0 && ::body.isInitialized) show(0) }
+    override fun onResume() {
+        super.onResume()
+        if (tab == 0 && subPage == null && ::body.isInitialized) show(0)
+        if (pendingInstall && Updater.canInstall(this)) { pendingInstall = false; startInstall() }
+        if (subPage == "update") renderUpdate()
+    }
+
+    override fun onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy() }
 
     // =============================================================== Layouts tab
     private fun layoutsTab(): View {
@@ -308,6 +331,7 @@ class SettingsActivity : Activity() {
         Entry("tips", R.drawable.ic_info, "কীভাবে ব্যবহার করবেন", "সব ফিচারের ছোট গাইড", "help tips tutorial guide গাইড translate অনুবাদ", "How to use", "A short guide to every feature"),
         Entry("stats", R.drawable.ic_auto_fix_high, "টাইপিং পরিসংখ্যান", "কত শব্দ লিখলেন, সাজেশন কতটা কাজে লাগল", "stats statistics words count পরিসংখ্যান", "Typing stats", "Words typed and suggestions used"),
         Entry("backup", R.drawable.ic_edit, "ব্যাকআপ ও রিস্টোর", "সেটিংস, শর্টকাট ও শেখা শব্দ সেভ করুন", "backup restore export import ব্যাকআপ", "Backup & restore", "Save settings, shortcuts and learned words"),
+        Entry("update", R.drawable.lc_circle_arrow_up, "আপডেট", "নতুন সংস্করণ, অটো আপডেট", "update updates version upgrade new আপডেট সংস্করণ নতুন", "Updates", "New versions, automatic updates"),
         Entry("lang", R.drawable.ic_translate, "অ্যাপের ভাষা", "বাংলা বা English", "language english bangla", "App language", "Bangla or English"),
         Entry("about", R.drawable.ic_info, "সম্পর্কে", "সংস্করণ, ওয়েবসাইট, লাইসেন্স", "about version website support facebook সাপোর্ট ফেসবুক", "About", "Version, website, licenses"))
 
@@ -529,6 +553,23 @@ class SettingsActivity : Activity() {
                     catch (_: Exception) { toast(L("ফাইল খোলা যায়নি", "Couldn't open file")) }
                 })
             }
+            "update" -> {
+                updBox = c
+                renderUpdate()
+                val t = card(col)
+                t.addView(title(L("অটো আপডেট", "Automatic updates"), 16f).apply { setPadding(0, dp(2), 0, dp(2)) })
+                pill(t, L("অটো আপডেট চেক", "Check for updates automatically"), prefs.updAuto, L("প্রতি ১২ ঘণ্টায় আর অ্যাপ খুললে GitHub-এ নতুন সংস্করণ খোঁজে", "Every 12 hours and when you open the app")) {
+                    prefs.updAuto = it; Updater.schedule(this)
+                }
+                pill(t, L("অটো ডাউনলোড (Wi-Fi তে)", "Auto download (on Wi-Fi)"), prefs.updAutoDownload, L("নতুন সংস্করণ Wi-Fi তে নিজে থেকে নেমে থাকবে, আপনি শুধু «ইনস্টল» চাপবেন", "New versions download on Wi-Fi; you just tap «Install»")) {
+                    prefs.updAutoDownload = it
+                }
+                pill(t, L("নোটিফিকেশন", "Notifications"), prefs.updNotify, L("নতুন সংস্করণ এলে জানাবে", "Tell me when a new version arrives")) {
+                    prefs.updNotify = it; if (it) askNotifPermission()
+                }
+                t.addView(small(L("Android-এর নিয়মে কোনো অ্যাপ নিজে নিজে ইনস্টল হতে পারে না। MatraKi নিজেই নতুন সংস্করণ খুঁজে ডাউনলোড করে রাখে, আপনি শুধু একবার «ইনস্টল» চাপবেন। সেটিংস, থিম আর শেখা শব্দ সব থাকবে। ফাইলের SHA-256 আর ডেভেলপারের স্বাক্ষর মিললে তবেই ইনস্টল হয়।",
+                    "Android never lets an app install itself silently. MatraKi finds and downloads new versions for you; you tap «Install» once. Your settings, themes and learned words stay. An update installs only when its SHA-256 and the developer's signature match.")).apply { setPadding(0, dp(10), 0, 0) })
+            }
             "lang" -> {
                 segmented(c, listOf("বাংলা" to 0, "English" to 1), if (prefs.uiEnglish) 1 else 0) { prefs.uiEnglish = it == 1; buildShell(); show(2) }
             }
@@ -539,7 +580,7 @@ class SettingsActivity : Activity() {
                 val dt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
                 dt.addView(TextView(this).apply { text = "MatraKi Keyboard"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(ink) })
                 dt.addView(small(L("ডেভেলপার: Md Sojib Hossain (মোঃ সজীব হোসেন)", "Developer: Md Sojib Hossain")).apply { setTextColor(ink) })
-                dt.addView(TextView(this).apply { text = "v3.1 · Android"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(brass); typeface = tiro; setPadding(0, dp(3), 0, 0) })
+                dt.addView(TextView(this).apply { text = "v${Updater.installedName(this@SettingsActivity)} · Android"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(brass); typeface = tiro; setPadding(0, dp(3), 0, 0) })
                 dev.addView(dt, LinearLayout.LayoutParams(0, -2, 1f))
                 c.addView(dev)
                 c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
@@ -562,6 +603,9 @@ class SettingsActivity : Activity() {
                 prof.addView(chips)
                 c.addView(prof, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(10) })
                 c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+                navRow(c, R.drawable.lc_circle_arrow_up, L("আপডেট", "Updates"),
+                    if (Updater.available(this) != null) L("নতুন সংস্করণ ${Updater.available(this)!!.versionName} এসেছে", "New version ${Updater.available(this)!!.versionName} available")
+                    else L("অটো আপডেট · আপডেট চেক করুন", "Automatic updates · check now")) { openSub(entries.first { it.id == "update" }) }
                 linkRow(c, R.drawable.lc_globe, brass, L("অফিসিয়াল ওয়েবসাইট", "Official website"), "sojibcreates-maker.github.io/MatraKi-Keyboard", "https://sojibcreates-maker.github.io/MatraKi-Keyboard/")
                 linkRow(c, R.drawable.lc_facebook, 0xFF1877F2.toInt(), L("ফেসবুকে যোগাযোগ", "Connect on Facebook"), "facebook.com/hossain.sojibs", "https://www.facebook.com/hossain.sojibs")
                 linkRow(c, R.drawable.lc_coffee, 0xFFD96A55.toInt(), L("ডেভেলপারকে সাপোর্ট করুন", "Support the developer"), "supportkori.com/sojib", "https://www.supportkori.com/sojib")
@@ -598,6 +642,145 @@ class SettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         c.addView(seg)
+    }
+
+    // =============================================================== updates
+    private var updBox: LinearLayout? = null
+    private var pendingInstall = false
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            if (subPage != "update") return
+            renderUpdate()
+            if (Updater.phase != Updater.Phase.IDLE) ui.postDelayed(this, 400)
+        }
+    }
+
+    private fun num(s: String) = if (prefs.uiEnglish) s else SmartTools.bnDigits(s)
+    private fun mb(b: Long) = num("%.1f".format(java.util.Locale.US, b / 1048576.0)) + " MB"
+
+    private fun errText(k: String?) = when (k) {
+        "net" -> L("ইন্টারনেট পাওয়া যায়নি, পরে আবার চেষ্টা হবে", "No internet connection; will try again later")
+        "sha", "size" -> L("ডাউনলোড করা ফাইল মেলেনি (SHA-256), আবার ডাউনলোড করুন", "The downloaded file didn't match (SHA-256); download again")
+        "sig" -> L("ফাইলের স্বাক্ষর মেলেনি, তাই ইনস্টল করা হয়নি", "The file's signature didn't match, so it wasn't installed")
+        "pkg" -> L("ফাইলটা সঠিক MatraKi আপডেট নয়", "The file isn't a valid MatraKi update")
+        "space" -> L("ফোনে জায়গা কম", "Not enough storage")
+        else -> null
+    }
+
+    /** Fills the Updates page's status card from the updater's current state. */
+    private fun renderUpdate() {
+        val c = updBox ?: return
+        if (subPage != "update") return
+        c.removeAllViews()
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
+        head.addView(ImageView(this).apply { setImageResource(R.drawable.logo); background = Ui.bgStroke(surface2, dp(14).toFloat(), brass, dp(1)); setPadding(dp(5), dp(5), dp(5), dp(5)) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val ht = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        ht.addView(title("MatraKi " + num(Updater.installedName(this)), 17f))
+        val lc = prefs.updLastCheck
+        ht.addView(small(if (lc == 0L) L("এখনো চেক করা হয়নি", "Not checked yet")
+            else L("সর্বশেষ চেক: ", "Last checked: ") + num(java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.US).format(java.util.Date(lc)))))
+        head.addView(ht, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(head)
+        c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+
+        val st = TextView(this).apply { typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink); setPadding(0, dp(12), 0, dp(4)) }
+        c.addView(st)
+        val info = Updater.available(this)
+        val ready = Updater.readyFile(this) != null
+        when {
+            Updater.phase == Updater.Phase.CHECKING -> { st.text = L("চেক করা হচ্ছে…", "Checking…"); c.addView(ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(brass) }, LinearLayout.LayoutParams(dp(28), dp(28))) }
+            Updater.phase == Updater.Phase.DOWNLOADING -> {
+                st.text = L("ডাউনলোড হচ্ছে… ", "Downloading… ") + num("${Updater.progress}") + "%"
+                c.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = Updater.progress; progressTintList = ColorStateList.valueOf(brass) }, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(6) })
+                c.addView(secondary(L("থামান", "Stop")) { Updater.cancel = true })
+            }
+            ready && info != null -> {
+                st.text = L("নতুন সংস্করণ ${num(info.versionName)} ইনস্টলের জন্য তৈরি", "Version ${info.versionName} is ready to install"); st.setTextColor(brass)
+                notes(c, info)
+                if (!Updater.canInstall(this)) c.addView(small(L("প্রথমবার Android একবার অনুমতি চাইবে, সেটা চালু করে ফিরে এলেই ইনস্টল শুরু হবে।", "The first time, Android asks for one permission; turn it on and come back to continue.")).apply { setTextColor(brass); setPadding(0, dp(8), 0, 0) })
+                c.addView(primary(L("ইনস্টল করুন", "Install")) { startInstall() })
+            }
+            info != null -> {
+                st.text = L("নতুন সংস্করণ ${num(info.versionName)} এসেছে", "Version ${info.versionName} is available"); st.setTextColor(brass)
+                c.addView(small(mb(info.size) + (if (info.date.isNotBlank()) " · " + num(info.date) else "")))
+                notes(c, info)
+                errText(Updater.lastError)?.let { c.addView(small(it).apply { setTextColor(0xFFD96A55.toInt()); setPadding(0, dp(8), 0, 0) }) }
+                c.addView(primary(L("ডাউনলোড ও ইনস্টল", "Download & install") + " (" + mb(info.size) + ")") { doDownload(info) })
+            }
+            else -> {
+                val err = errText(Updater.lastError)
+                st.text = err ?: if (lc == 0L) L("আপডেট আছে কি না দেখতে চেক করুন", "Check whether an update is available") else L("আপনার MatraKi সর্বশেষ সংস্করণ ✓", "MatraKi is up to date ✓")
+                if (err != null) st.setTextColor(0xFFD96A55.toInt())
+                Updater.cached(this)?.takeIf { it.versionCode.toLong() == Updater.installedCode(this) }?.let { notes(c, it, L("এই সংস্করণে নতুন", "New in this version")) }
+            }
+        }
+        if (Updater.phase == Updater.Phase.IDLE) c.addView(secondary(L("আপডেট চেক করুন", "Check for updates")) { doCheck() })
+    }
+
+    private fun notes(c: LinearLayout, info: UpdateInfo, head: String = L("কী নতুন", "What's new")) {
+        val lines = UpdateFeed.noteLines(if (prefs.uiEnglish) info.notesEn.ifBlank { info.notesBn } else info.notesBn.ifBlank { info.notesEn })
+        if (lines.isEmpty()) return
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(surface2, dp(14).toFloat()); setPadding(dp(14), dp(10), dp(14), dp(10)) }
+        box.addView(TextView(this).apply { text = head; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f) })
+        lines.take(12).forEach { box.addView(small("•  $it").apply { setTextColor(ink); setPadding(0, dp(3), 0, 0) }) }
+        c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
+
+    private fun doCheck() {
+        if (Updater.phase != Updater.Phase.IDLE) return
+        val app = applicationContext
+        Updater.phase = Updater.Phase.CHECKING
+        Thread { try { Updater.check(app) } catch (_: Exception) {} finally { Updater.phase = Updater.Phase.IDLE }; ui.post(tick) }.start()
+        ui.removeCallbacks(tick); ui.post(tick)
+    }
+
+    private fun doDownload(info: UpdateInfo) {
+        if (Updater.phase != Updater.Phase.IDLE) return
+        val app = applicationContext
+        Updater.phase = Updater.Phase.DOWNLOADING; Updater.progress = 0
+        Thread {
+            val ok = try { Updater.download(app, info) } catch (_: Exception) { false }
+            ui.post { renderUpdate(); if (ok && !isFinishing) startInstall() }
+        }.start()
+        ui.removeCallbacks(tick); ui.post(tick)
+    }
+
+    /** Opens the system installer; asks once for the «install unknown apps» permission with a Bangla explanation. */
+    private fun startInstall() {
+        if (Updater.readyFile(this) == null) { renderUpdate(); return }
+        if (!Updater.canInstall(this)) {
+            AlertDialog.Builder(this).setTitle(L("একবার অনুমতি দিন", "Allow updates once"))
+                .setMessage(L("নিরাপত্তার জন্য Android জানতে চায় MatraKi নিজের আপডেট ইনস্টল করতে পারবে কি না।\n\nপরের পাতায় «এই উৎস থেকে অনুমতি দিন» (Allow from this source) চালু করে ফিরে আসুন, ইনস্টল নিজে থেকেই শুরু হবে। এটা শুধু একবারই লাগে।",
+                    "For your security, Android asks whether MatraKi may install its own updates.\n\nOn the next screen turn on «Allow from this source», then come back and the install starts. You only do this once."))
+                .setPositiveButton(L("সেটিংসে যান", "Open settings")) { _, _ ->
+                    pendingInstall = true
+                    try { startActivity(Updater.unknownSourcesIntent(this)) } catch (_: Exception) { pendingInstall = false; toast(L("সেটিংস খোলা যায়নি", "Couldn't open settings")) }
+                }.setNegativeButton(L("পরে", "Later"), null).show()
+            return
+        }
+        try { Updater.clearNotification(this); startActivity(Updater.installIntent(this)) }
+        catch (_: Exception) { toast(L("ইনস্টলার খোলা যায়নি", "Couldn't open the installer")) }
+    }
+
+    private fun askNotifPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            try { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 51) } catch (_: Exception) {}
+    }
+
+    private fun navRow(c: LinearLayout, icon: Int, t: String, sub: String, on: () -> Unit) {
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(12), dp(2), dp(12))
+            val out = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true); if (out.resourceId != 0) setBackgroundResource(out.resourceId)
+            setOnClickListener { on() }
+        }
+        r.addView(ImageView(this).apply { setImageResource(icon); setColorFilter(brass); background = Ui.bg(soft, dp(12).toFloat()); setPadding(dp(9), dp(9), dp(9), dp(9)) }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
+        tx.addView(TextView(this).apply { text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink) })
+        tx.addView(small(sub))
+        r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(ImageView(this).apply { setImageResource(R.drawable.ic_chevron_right); setColorFilter(mut) }, LinearLayout.LayoutParams(dp(22), dp(22)))
+        c.addView(r)
     }
 
     // =============================================================== dialogs
@@ -656,7 +839,7 @@ class SettingsActivity : Activity() {
                     val p = org.json.JSONObject()
                     for ((k, v) in prefs.sp.all) {
                         // photo is not in the file; clipboard history and OTP codes are private and short-lived
-                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used")) continue
+                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_auto_dl", "upd_wifi", "upd_notify"))) continue
                         p.put(k, when (v) { is Set<*> -> org.json.JSONObject().put("set", org.json.JSONArray(v.toList())); is Long -> org.json.JSONObject().put("long", v); is Float -> org.json.JSONObject().put("float", v.toDouble()); else -> v })
                     }
                     o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)

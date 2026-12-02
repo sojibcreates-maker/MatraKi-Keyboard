@@ -1,0 +1,12 @@
+{
+  "versionCode": 18,
+  "versionName": "3.6",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.6.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.6.apk",
+  "minSdk": 24,
+  "date": "2026-12-02",
+  "notes_bn": "অটো আপডেট: GitHub-এ নতুন সংস্করণ এলে MatraKi নিজেই খুঁজে ডাউনলোড করে রাখে, আপনি শুধু একবার «ইনস্টল» চাপবেন\nনতুন «আপডেট» পাতা: আপডেট চেক, অটো চেক, Wi-Fi তে অটো ডাউনলোড ও নোটিফিকেশন\nনিরাপদ: SHA-256 ও ডেভেলপারের স্বাক্ষর মিললে তবেই ইনস্টল হয়\n«সম্পর্কে» পাতায় সঠিক সংস্করণ দেখায়",
+  "notes_en": "Automatic updates: when a new version is published on GitHub, MatraKi finds and downloads it; you tap «Install» once\nNew Updates page: check now, automatic checks, auto download on Wi-Fi and notifications\nSafe: installs only when the SHA-256 and the developer signature match\nThe About page shows the real version",
+  "sha256": "cd81b875015969a22acbe549b635e2790afa96a1cbb3bdedf9679d8c26874e7d",
+  "size": 4288325
+}
