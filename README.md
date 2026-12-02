@@ -1,57 +1,68 @@
 <!--
-  SEO Meta Tags & Discovery Data
-  Title: MatraKi Keyboard (মাত্রা-কী) — Next-Generation AI Smart Bangla Keyboard for Linux Desktops
-  Description: Fast, modern, intelligent Bengali input method suite engineered for Linux (Ubuntu, Debian, Deepin, Fedora, Arch). Features 38,000+ trained words, Harper grammar engine, next-word prediction, live math calculator, unit converter, and template snippets.
-  Keywords: bangla keyboard, avro keyboard linux, bengali keyboard, bangla phonetic keyboard, avro alternative, deepin bangla keyboard, ubuntu bangla keyboard, fcitx5 bangla, ibus bangla, bangla typing software, bangla spell checker, bangla ai keyboard
+  MatraKi (মাত্রা-কী) — Free AI Bangla Keyboard for Windows, macOS, Linux & Android.
+  Free, open-source Bangla / Bengali typing software: Avro-style phonetic, Probhat, National (Jatiya),
+  Munir Optima, Borno and Avro Easy layouts on desktop; Phonetic, Probhat, Unijoy, Borno and English on Android.
+  Website: https://sojibcreates-maker.github.io/MatraKi-Keyboard/
 -->
 
 <div align="center">
 
-<img src="docs/logo.png" alt="MatraKi Logo — AI Smart Bangla Keyboard" width="120" height="120" />
+<img src="docs/logo.png" alt="MatraKi (মাত্রা-কী) logo — free AI Bangla keyboard for Windows, macOS, Linux and Android" width="120" height="120" />
 
-# MatraKi (মাত্রা-কী)
-### **Type Smarter. Write Better.**
-#### **The Next-Generation AI-Powered Bangla Phonetic & Fixed Layout Keyboard for Linux (Ubuntu, Debian, Deepin, Fedora, Arch & Generic Linux)**
+# MatraKi — Free AI Bangla Keyboard for Windows, macOS, Linux & Android
 
-[![Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Version&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
-[![Trained Vocabulary](https://img.shields.io/badge/Trained%20Vocabulary-38,000%2B%20Words-10b981?style=for-the-badge)](data/autocorrect.json)
-[![Supported OS](https://img.shields.io/badge/Platform-Linux%20(Debian%20%7C%20Ubuntu%20%7C%20Deepin%20%7C%20Fedora%20%7C%20Arch)-8b5cf6?style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases)
+### মাত্রা-কী — বাংলা কিবোর্ড · Type Smarter. Write Better.
+
+[![Desktop Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Desktop&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
+[![Android APK](https://img.shields.io/badge/Android-v3.5%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.5)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-8b5cf6?style=for-the-badge)](#-download-matraki)
+[![Auto-correct entries](https://img.shields.io/badge/Auto--correct-38%2C592%20entries-10b981?style=for-the-badge)](data/autocorrect.json)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](LICENSE)
-[![Donate SupportKori](https://img.shields.io/badge/💖%20Support%20%26%20Donate-SupportKori-f43f5e?style=for-the-badge)](https://www.supportkori.com/sojib)
+[![Price: Free](https://img.shields.io/badge/Price-Free-C9A961?style=for-the-badge)](#-frequently-asked-questions-faq)
 
-<br/>
-
-[**🌐 Visit Official Website & Download Center**](https://sojibcreates-maker.github.io/MatraKi-Keyboard/) •
-[**📥 Direct Downloads**](#-direct-downloads-v100) •
+[**🌐 Website & Download Center**](https://sojibcreates-maker.github.io/MatraKi-Keyboard/) •
+[**📥 Downloads**](#-download-matraki) •
+[**📱 Android**](#-matraki-for-android--bangla-keyboard-apk) •
 [**✨ Features**](#-key-features) •
-[**⚡ Comparison**](#-why-matraki-comparison-table) •
-[**🚀 Installation**](#-installation-guide) •
-[**⌨️ Shortcuts**](#️-smart-shortcuts--cheat-sheet) •
+[**⚡ Comparison**](#-matraki-vs-avro-and-bijoy-comparison) •
+[**🚀 Install**](#-installation-guide) •
 [**❓ FAQ**](#-frequently-asked-questions-faq)
 
 </div>
 
 ---
 
-## 🌟 Why MatraKi?
+## 🌟 What is MatraKi?
 
-**MatraKi** (মাত্রা-কী) is an ultra-fast, intelligent, open-source Bangla input method suite engineered natively for **Linux desktops** (Fcitx5, Wayland, and X11). 
+**MatraKi** (মাত্রা-কী) is a free, open-source **Bangla keyboard** and **Bangla typing software** for **Windows 10/11, macOS 11+, Linux and Android**. It is a modern **Avro phonetic alternative**: type `ami banglay gan gai` and get আমি বাংলায় গান গাই. If you learned on fixed layouts, MatraKi also includes **Probhat**, **National (Jatiya)**, **Munir Optima**, **Borno** and **Avro Easy** on desktop, and **Probhat**, **Unijoy** (Bijoy-style key positions with Unicode output) and **Borno** on Android, so this **Bengali keyboard** fits however you already type.
 
-Built with a lightning-fast Rust phonetic engine (`riti`), high-performance zero-allocation C++17 AI language layer, and integrated Harper grammar checker, MatraKi solves the age-old limitations of legacy keyboards on Linux by providing **automatic verb conjugation**, **smart suffix inflection**, **context-aware next-word prediction**, and **in-keyboard productivity tools** (like a live math calculator, unit converter, and email/job/CV templates).
+Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the Harper grammar checker add what older Bangla keyboards lack: **38,592 auto-correct entries**, smart suffix inflection, verb conjugation, context-aware next-word prediction, Bangla Academy spelling fixes, and in-keyboard tools such as a live calculator, unit converter and text snippets. On Linux it runs natively through **Fcitx5 and IBus** on both **Wayland and X11**.
+
+### বাংলায় পরিচিতি
+
+**মাত্রা-কী** একটি সম্পূর্ণ বিনামূল্যের, ওপেন-সোর্স **বাংলা কিবোর্ড** — উইন্ডোজ, ম্যাকওএস, লিনাক্স ও অ্যান্ড্রয়েডের জন্য। এটি **অভ্র বিকল্প** হিসেবে ফনেটিক **বাংলা টাইপিং** সমর্থন করে (`ami banglay gan gai` → আমি বাংলায় গান গাই), পাশাপাশি প্রভাত, জাতীয়, মুনির অপটিমা, বর্ণমালা ও অভ্র ইজি লেআউট আছে; অ্যান্ড্রয়েডে ইউনিজয় (বিজয়ের মতো কী-বিন্যাস) লেআউটও আছে।
+
+- ৩৮,৫৯২টি অটো-কারেক্ট এন্ট্রি, পরের শব্দের পূর্বাভাস ও বাংলা একাডেমির প্রমিত বানান সংশোধন
+- কিবোর্ডের ভেতরেই ক্যালকুলেটর (`=500*15%` → ৭৫), একক রূপান্তর (`=1bigha`), স্নিপেট (`!salam`) ও বাংলা তারিখ (`@today`, `1la` → ১লা)
+- লিনাক্সে Fcitx5 / IBus, Wayland ও X11-এ নেটিভ সমর্থন
+- ডেভেলপার: **মোঃ সজীব হোসেন** · লাইসেন্স: GPL-3.0
 
 ---
 
-## 📥 Direct Downloads (`v1.2.0`)
+## 📥 Download MatraKi
+
+Desktop **v1.2.0** · Android **v3.5** · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.5.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.5.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.5) |
 | **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
 | **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
 | **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
 | **Ubuntu / Debian / Deepin / Mint / Pop!_OS** | **Native Debian Package (`.deb`)** | **64-bit** (amd64) | [**matraki-keyboard_1.2.0_amd64.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb) |
 | **Ubuntu / Debian / Deepin / Mint / Pop!_OS** | **Native Debian Package (`.deb`)** | **32-bit** (i386) | [**matraki-keyboard_1.2.0_i386.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_i386.deb) |
-| **Universal Linux (Runs on Any Distro)** | **Standalone AppImage (`.AppImage`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-x86_64.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage) |
-| **Universal Linux (Runs on Any Distro)** | **Standalone AppImage (`.AppImage`)** | **32-bit** (i386) | [**MatraKi-Keyboard-1.2.0-i386.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-i386.AppImage) |
+| **Universal Linux (Any Distro)** | **Standalone AppImage (`.AppImage`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-x86_64.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage) |
+| **Universal Linux (Any Distro)** | **Standalone AppImage (`.AppImage`)** | **32-bit** (i386) | [**MatraKi-Keyboard-1.2.0-i386.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-i386.AppImage) |
 | **Fedora / RHEL / openSUSE / CentOS** | **RPM Package (`.rpm`)** | **64-bit** (x86_64) | [**matraki-keyboard-1.2.0-1.x86_64.rpm**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm) |
 | **Arch Linux / Manjaro / Generic Portable** | **Portable Tarball (`.tar.gz`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz) |
 | **Arch Linux / Manjaro / Generic Portable** | **Portable Tarball (`.tar.gz`)** | **32-bit** (i386) | [**MatraKi-Keyboard-1.2.0-linux-i386.tar.gz**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-i386.tar.gz) |
@@ -61,56 +72,85 @@ Built with a lightning-fast Rust phonetic engine (`riti`), high-performance zero
 
 ---
 
-## 🖼️ User Interface Preview (Onyx Design System)
+## 🖼️ Screenshots (Onyx Design System)
 
-| Redesigned About & AI Engine Status | Software Update & GitHub Sync |
+| About dialog & AI engine status | Software update & GitHub sync |
 | :---: | :---: |
-| ![About Dialog](docs/screenshots/about_dark.png) | ![Update Dialog](docs/screenshots/update_dark.png) |
+| ![MatraKi Bangla keyboard About dialog showing AI engine status and vocabulary stats](docs/screenshots/about_dark.png) | ![MatraKi software update dialog with in-app download progress](docs/screenshots/update_dark.png) |
 
-| AI Smart Settings & Appearance Theming | Harper Contextual Grammar Engine |
+| AI settings & appearance theming | Harper contextual grammar checker |
 | :---: | :---: |
-| ![Settings Dialog](docs/screenshots/settings_dark.png) | ![Harper Grammar Engine](docs/screenshots/harper_dark.png) |
+| ![MatraKi Bangla keyboard settings dialog with AI and appearance options](docs/screenshots/settings_dark.png) | ![Harper grammar checker dialog in MatraKi suggesting contextual fixes](docs/screenshots/harper_dark.png) |
 
-| Theme-Adaptive Layout Viewer | Floating Toolbar & Menu |
+| Theme-adaptive layout viewer | Floating toolbar & menu |
 | :---: | :---: |
-| ![Layout Viewer](docs/screenshots/layout_dark.png) | ![Tray Menu](docs/screenshots/menu_dark.png) |
+| ![MatraKi keyboard layout viewer for Avro phonetic, Probhat and other Bangla layouts](docs/screenshots/layout_dark.png) | ![MatraKi tray menu with Bangla and English layout switching](docs/screenshots/menu_dark.png) |
 
 ---
 
-## ⚡ Why MatraKi? Comparison Table
+## 📱 MatraKi for Android — Bangla Keyboard APK
+
+**MatraKi for Android v3.5** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
+
+**[⬇ Download MatraKi-Keyboard-v3.5.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.5.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.5) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+
+**Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Borno · English (QWERTY). Long-press the space bar to switch.
+
+**Features:**
+- Glide typing, next-word prediction and spelling fixes; learns the words you type
+- Emoji with search and Bangladesh phrase packs, plus kaomoji
+- Clipboard history with pins
+- One-hand mode
+- Translate Bangla ⇄ English (needs internet) and Banglish → Bangla convert
+- Smart tools: `=` math & units, `!` snippets, `@today` Bangla and Hijri date, `500tk`, taka in words, `1la` → ১লা
+- 17+ themes plus a custom/photo theme
+- Incognito mode, OTP chip and a number pad for phone/number fields
+- Backup & restore, and a bilingual Bangla/English settings app
+
+**Install:** open the APK on your phone, allow *Install unknown apps* if asked (Play Protect may warn because the app is sideloaded — tap *Install anyway*), then open MatraKi, enable it and select it as your keyboard.
+
+---
+
+## ⚡ MatraKi vs Avro and Bijoy (Comparison)
 
 | Capability / Feature | Traditional Avro | Bijoy / Fixed Only | **MatraKi v1.2.0 (Onyx AI Edition)** |
 | :--- | :---: | :---: | :---: |
-| **Linux Wayland & X11 Native Support** | ❌ (Laggy / Emulated) | ❌ | **✅ Full Native Support via Fcitx5 & IBus** |
-| **Trained Vocabulary Size** | ~2,500 words | 0 words | **✅ 20,535+ Trained Words & Inflections** |
+| **Platforms** | Windows (Linux via IBus) | Windows / macOS | **✅ Windows, macOS, Linux & Android** |
+| **Linux Wayland & X11 Native Support** | ❌ (Laggy / Emulated) | ❌ | **✅ Native via Fcitx5 & IBus** |
+| **Auto-correct Dictionary** | ~2,500 words | 0 words | **✅ 38,592 auto-correct entries** |
 | **Smart Suffix Inflection Stemmer** | ❌ | ❌ | **✅ Yes (`-গুলো`, `-দের`, `-টা`, `-টি`, `-কে`, `-তে`)** |
-| **Context-Aware Next-Word Prediction** | ❌ | ❌ | **✅ Yes (130+ Bigram Contexts, `Tab` to accept)** |
+| **Context-Aware Next-Word Prediction** | ❌ | ❌ | **✅ Yes (140+ bigram contexts, `Tab` to accept)** |
 | **Subject-Verb Concordance Ranking** | ❌ | ❌ | **✅ Yes (`আমি করব`, `তুমি করবে`, `আপনি করবেন`)** |
-| **Bangla Academy Grammar Auto-Fix** | ❌ | ❌ | **✅ Yes (ণ-ত্ব, ষ-ত্ব, প্রমিত বানান সংশোধন)** |
+| **Bangla Academy Spelling Auto-Fix** | ❌ | ❌ | **✅ Yes (ণ-ত্ব, ষ-ত্ব, প্রমিত বানান সংশোধন)** |
 | **Live Math Calculator in Keyboard (`=`)** | ❌ | ❌ | **✅ Yes (`=500*15%` → `৭৫` / `পঁচাত্তর`)** |
 | **Live Unit Converter (`=`)** | ❌ | ❌ | **✅ Yes (`=10km`, `=5kg`, `=100c`, `=1bigha`)** |
 | **Instant Arabic & Bangla Snippets (`!`)** | ❌ | ❌ | **✅ Yes (`!salam`, `!bismillah`, `!shokal`, `!eid`)** |
 | **All 31 Bengali Date Ordinals (`1la`..`31she`)** | ❌ | ❌ | **✅ Yes (১লা, ২১শে, ২৬শে, ৩১শে)** |
-| **Double Space to Dari (`। `)** | ❌ | ❌ | **✅ Yes (Instant Smart Dari)** |
-| **Linux Packaging & Formats** | Limited | None | **✅ Native `.deb`, `.AppImage`, `.rpm`, `.tar.gz`, Standalone GUI** |
+| **Double Space to Dari (`। `)** | ❌ | ❌ | **✅ Yes** |
+| **Price** | Free | Commercial (Bijoy) | **✅ Free & open source (GPL-3.0)** |
 
 ---
 
 ## ✨ Key Features
 
-### 1. 🧠 AI Language Intelligence & Massive Vocabulary
-- **20,535+ Pre-Trained Words & Typo Rules:** Covers everyday conversation, modern tech, administration, literature, and news vocabulary.
-- **Smart Agglutinative Suffix Stemmer (বিভক্তি বিশ্লেষক):** Automatically detects root words and conjugates suffixes (`-গুলো`, `-গুলা`, `-দের`, `-দেরকে`, `-টা`, `-টি`, `-টাকে`, `-টার`, `-টির`, `-কে`, `-তে`, `-ের`), granting recognition of over **225,000+ Bengali inflected words**.
-- **1,021 Regular Verb Conjugations:** Accurately recognizes tense and aspect variations (`korchi`, `korechi`, `korlam`, `korbo`, `rekhechi`, `khulechi`, `likhechi`, `shikhbo`).
-- **Subject-Verb Concordance:** Detects subject pronouns and automatically re-ranks candidates (e.g. typing *korbo* after *আমি* is ranked highest).
-- **Bangla Academy Standard Spelling:** Fixes legacy spelling mistakes (`সান্তনা` → `সান্ত্বনা`, `ইতিমধ্যে` → `ইতোমধ্যে`, `পুরষ্কার` → `পুরস্কার`, `শারিরীক` → `শারীরিক`, `সমীচিন` → `সমীচীন`).
+### 1. 🧠 AI Language Intelligence
+- **38,592 auto-correct entries** (`data/autocorrect.json`): everyday conversation, tech, administration, literature and news vocabulary, plus common typo rules.
+- **Smart suffix stemmer (বিভক্তি বিশ্লেষক):** detects root words and attaches suffixes (`-গুলো`, `-গুলা`, `-দের`, `-দেরকে`, `-টা`, `-টি`, `-টাকে`, `-টার`, `-টির`, `-কে`, `-তে`, `-ের`), recognising over **225,000 inflected Bengali word forms**.
+- **1,021 regular verb conjugations:** tense and aspect variations (`korchi`, `korechi`, `korlam`, `korbo`, `rekhechi`, `likhechi`, `shikhbo`).
+- **Subject-verb concordance:** re-ranks candidates by the subject pronoun (typing *korbo* after *আমি* ranks করব first).
+- **Bangla Academy standard spelling:** `সান্তনা` → `সান্ত্বনা`, `ইতিমধ্যে` → `ইতোমধ্যে`, `পুরষ্কার` → `পুরস্কার`, `শারিরীক` → `শারীরিক`, `সমীচিন` → `সমীচীন`.
+- **Harper grammar checker** for contextual grammar suggestions.
 
 ### 2. ⚡ In-Keyboard Productivity Tools
-- **Live Calculator (`=`):** Type `=1200*15%` or `=(50+25)*4` to instantly evaluate expressions in Bengali numerals, English digits, and written Bengali words.
-- **Smart Unit Converter (`=`):** Convert distance (`=10km`, `=5mile`, `=100m`), weight (`=5kg`, `=2lb`), temperature (`=100c`, `=98.6f`), and land area (`=1bigha`, `=5katha`, `=10shotok`, `=2acre`).
-- **Instant Snippets (`!`):** Type `!salam`, `!olikum`, `!bismillah`, `!alham`, `!insha`, `!shokal`, `!rat`, `!eid`, `!jumma`, `!brb`, or `!meeting` for instant full text expansions.
-- **Bangla Dates & Currency:** Type `@today` for today's Bengali date, `1la` for ১লা, `21she` for ২১শে, and `500tk` for ৫০০ টাকা / ৳৫০০ / পাঁচ শত টাকা.
-- **Emoji Picker (`:`):** Type `:smile`, `:laugh`, `:love`, `:fire`, `:bd`, `:dua`, `:pray`, `:rose`, `:coffee` to insert emojis without leaving your keyboard.
+- **Live calculator (`=`):** `=1200*15%` or `=(50+25)*4` returns Bengali numerals, English digits or written Bengali words.
+- **Unit converter (`=`):** distance (`=10km`, `=5mile`), weight (`=5kg`, `=2lb`), temperature (`=100c`, `=98.6f`) and land area (`=1bigha`, `=5katha`, `=10shotok`, `=2acre`).
+- **Snippets (`!`):** `!salam`, `!olikum`, `!bismillah`, `!alham`, `!insha`, `!shokal`, `!rat`, `!eid`, `!jumma`, `!brb`, `!meeting` and more (131 built in).
+- **Bangla dates & currency:** `@today` for today's Bengali date, `1la` → ১লা, `21she` → ২১শে, `500tk` → ৫০০ টাকা / ৳৫০০ / পাঁচ শত টাকা.
+- **Emoji (`:`):** `:smile`, `:laugh`, `:love`, `:fire`, `:bd`, `:dua`, `:pray`, `:rose`, `:coffee`.
+
+### 3. ⌨️ Layouts
+- **Desktop:** Avro Phonetic (AI enhanced), Probhat, National (Jatiya), Munir Optima, Borno, Avro Easy.
+- **Android:** Phonetic (Avro-style), Probhat, Unijoy, Borno, English.
 
 ---
 
@@ -120,8 +160,8 @@ Built with a lightning-fast Rust phonetic engine (`riti`), high-performance zero
 | :--- | :--- | :--- |
 | **`Ctrl + Space`** | **Toggle Bangla ⟷ English** | Switch between English and Bangla phonetic mode |
 | **`Double Space`** | **Bengali Dari (`। `)** | Pressing `Space` twice quickly commits **`। `** |
-| **`Tab`** | **Accept Next-Word Prediction** | Accepts the currently highlighted prediction candidate |
-| **`1` – `9`** | **Instant Snippet Selection** | Directly commit snippet candidates numbered 1 through 9 |
+| **`Tab`** | **Accept Next-Word Prediction** | Accepts the highlighted prediction |
+| **`1` – `9`** | **Instant Candidate Selection** | Commits candidates numbered 1 through 9 |
 | **`=500*15%`** | **Math Calculator** | Commits **`৭৫`** or **`পঁচাত্তর`** |
 | **`=10km`** | **Unit Converter** | Commits **`৬.২১ মাইল`** or **`১০০০০ মিটার`** |
 | **`!salam`** | **Islamic / Chat Snippet** | Commits **`আসসালামু আলাইকুম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু`** |
@@ -132,40 +172,48 @@ Built with a lightning-fast Rust phonetic engine (`riti`), high-performance zero
 
 ## 🚀 Installation Guide
 
-### Option 1: Debian / Ubuntu / Linux Mint / Deepin (`.deb`)
+### Windows 10 / 11
+1. Download **[MatraKi-Keyboard-1.2.0-windows-setup.exe](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe)** (or the portable `.zip` and extract it).
+2. Run the installer and start MatraKi. It works system-wide; press `Ctrl + Space` to switch between Bangla and English.
+
+### macOS 11+
+1. Download **[MatraKi-Keyboard-1.2.0-macos.dmg](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg)** and open it.
+2. Install MatraKi as an input method, then add it under **System Settings → Keyboard → Input Sources**.
+
+### Android 7.0+
+See [MatraKi for Android](#-matraki-for-android--bangla-keyboard-apk) above.
+
+### Linux Option 1: Debian / Ubuntu / Linux Mint / Deepin (`.deb`)
 ```bash
 # Download the .deb package
 wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb
 
-# Install with dpkg or apt
+# Install with apt
 sudo apt install -y ./matraki-keyboard_1.2.0_amd64.deb
 ```
 
-### Option 2: Standalone Portable AppImage (All Linux Distros)
+### Linux Option 2: Standalone Portable AppImage (All Linux Distros)
 ```bash
-# Download AppImage
 wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage
-
-# Make executable and run
 chmod +x MatraKi-Keyboard-1.2.0-x86_64.AppImage
 ./MatraKi-Keyboard-1.2.0-x86_64.AppImage
 ```
 
-### Option 3: Fedora / RHEL / CentOS / openSUSE (`.rpm`)
+### Linux Option 3: Fedora / RHEL / CentOS / openSUSE (`.rpm`)
 ```bash
 sudo rpm -i https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm
 ```
 
-### Option 4: Arch Linux & Generic Portable Tarball (`.tar.gz`)
+### Linux Option 4: Arch Linux & Generic Portable Tarball (`.tar.gz`)
 1. Download **[MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz)**.
-2. Extract and run directly:
+2. Extract and run:
 ```bash
 tar -xzf MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz
 cd MatraKi-Keyboard-1.2.0-linux-x86_64
 ./matraki-gui
 ```
 
-### Option 5: Build from Source (Universal Linux)
+### Linux Option 5: Build from Source
 ```bash
 git clone https://github.com/sojibcreates-maker/MatraKi-Keyboard.git
 cd MatraKi-Keyboard
@@ -189,50 +237,76 @@ Open **Settings → About & Support → Check Now**, or choose **আপডেট
 ## ❓ Frequently Asked Questions (FAQ)
 
 <details>
-<summary><b>1. How do I switch between English and Bangla?</b></summary>
-Press <code>Ctrl + Space</code> (or configure your preferred Fcitx5 hotkey in settings). You can also click the floating MatraKi TopBar pill to toggle layouts.
+<summary><b>Is MatraKi free?</b></summary>
+Yes. MatraKi is 100% free and open source under the GNU GPL-3.0 license, on every platform. Donations through <a href="https://www.supportkori.com/sojib">SupportKori</a> are optional.
 </details>
 
 <details>
-<summary><b>2. Does MatraKi work on Wayland?</b></summary>
-Yes! MatraKi uses the native Fcitx5 input method protocol, which has full first-class support on modern Wayland desktop environments (GNOME, KDE Plasma, Deepin, Hyprland, Sway) as well as X11.
+<summary><b>Is MatraKi a good Avro alternative?</b></summary>
+Yes. MatraKi's phonetic layout follows Avro-style typing (<code>ami banglay gan gai</code> → আমি বাংলায় গান গাই), and adds auto-correct, next-word prediction, spelling fixes and in-keyboard tools. Fixed layouts (Probhat, National, Munir Optima, Borno, Avro Easy) are included too.
 </details>
 
 <details>
-<summary><b>3. Can I customize or add my own words and shortcuts?</b></summary>
-Absolutely. Open the MatraKi Settings dialog and click <b>Dictionary</b> (Auto-Correct), where you can search through 38,592 entries and add custom phonetic patterns with instant live preview. Custom snippets can also be added directly to <code>~/.local/share/matraki-keyboard/snippets.json</code>.
+<summary><b>Does MatraKi work on Windows?</b></summary>
+Yes. Windows 10 and 11 (64-bit) are supported with a setup installer (<code>.exe</code>) or a portable <code>.zip</code>. MatraKi works system-wide; press <code>Ctrl + Space</code> to switch between Bangla and English.
 </details>
 
 <details>
-<summary><b>4. Which keyboard layouts are supported?</b></summary>
-MatraKi supports:
+<summary><b>Does MatraKi work on macOS?</b></summary>
+Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input method shipped as a <code>.dmg</code>. After installing, add it under System Settings → Keyboard → Input Sources.
+</details>
+
+<details>
+<summary><b>Is there an Android version?</b></summary>
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.5.apk">MatraKi for Android v3.5</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Borno and English layouts with glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+</details>
+
+<details>
+<summary><b>Can I type with the Bijoy layout?</b></summary>
+On Android, the Unijoy layout uses Bijoy-style key positions and types Unicode Bangla. On desktop, the fixed layouts are Probhat, National (Jatiya), Munir Optima, Borno and Avro Easy.
+</details>
+
+<details>
+<summary><b>How do I switch between English and Bangla?</b></summary>
+On desktop, press <code>Ctrl + Space</code> (or set your preferred Fcitx5 hotkey on Linux). You can also click the floating MatraKi TopBar pill. On Android, long-press the space bar.
+</details>
+
+<details>
+<summary><b>Does MatraKi work on Wayland?</b></summary>
+Yes. MatraKi uses the native Fcitx5 input method protocol, with first-class support on Wayland desktops (GNOME, KDE Plasma, Deepin, Hyprland, Sway) as well as X11. IBus is supported too.
+</details>
+
+<details>
+<summary><b>Can I add my own words and shortcuts?</b></summary>
+Yes. Open the MatraKi Settings dialog and click <b>Dictionary</b> (Auto-Correct) to search all 38,592 entries and add custom phonetic patterns with live preview. On Linux, custom snippets can also be added to <code>~/.local/share/matraki-keyboard/snippets.json</code>.
+</details>
+
+<details>
+<summary><b>Which keyboard layouts are supported?</b></summary>
 <ul>
-  <li><b>Avro Phonetic</b> (AI Smart Enhanced)</li>
-  <li><b>Probhat</b></li>
-  <li><b>National (Jatiya)</b></li>
-  <li><b>Munir Optima</b></li>
-  <li><b>Borno</b></li>
-  <li><b>Avro Easy</b></li>
+  <li><b>Desktop:</b> Avro Phonetic (AI enhanced), Probhat, National (Jatiya), Munir Optima, Borno, Avro Easy</li>
+  <li><b>Android:</b> Phonetic (Avro-style), Probhat, Unijoy, Borno, English</li>
 </ul>
 </details>
 
 ---
 
-## 👨‍💻 Developer & Attribution
+## 👨‍💻 Developer
 
-- **Lead Developer & Maintainer:** **Md Sojib Hossain**
-- **Facebook:** [https://facebook.com/hossain.sojibs](https://facebook.com/hossain.sojibs)
-- **Support & Contribution:** [https://www.supportkori.com/sojib](https://www.supportkori.com/sojib)
+- **Lead Developer & Maintainer:** **Md Sojib Hossain** (মোঃ সজীব হোসেন)
+- **Facebook:** [facebook.com/hossain.sojibs](https://www.facebook.com/hossain.sojibs)
+- **Website:** [sojibcreates-maker.github.io/MatraKi-Keyboard](https://sojibcreates-maker.github.io/MatraKi-Keyboard/)
+- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ---
 
 ## 💖 Support the Project
 
-MatraKi is 100% free and open source. If MatraKi makes your daily Bengali typing easier and more productive, please consider supporting development:
+MatraKi is free and open source. If it makes your daily Bangla typing easier, please consider supporting development:
 
 👉 **[Support & Donate via SupportKori](https://www.supportkori.com/sojib)**
 
-Give this repository a **⭐ Star** on GitHub to help more people discover modern Bangla computing!
+Give this repository a **⭐ Star** to help more people find a modern Bangla keyboard.
 
 ---
 

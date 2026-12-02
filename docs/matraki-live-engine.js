@@ -1,7 +1,7 @@
 /**
  * MatraKi v1.0.0 (AI Smart Edition) — Complete Interactive Live Web Keyboard Engine
  * Mirrors every feature of the C++17 & Rust desktop engine:
- *  1. 20,535+ Pre-Trained Words + Avro Phonetic Algorithmic Transliterator
+ *  1. 38,592 Auto-Correct Entries + Avro Phonetic Algorithmic Transliterator
  *  2. Smart Agglutinative Suffix Stemmer (-গুলো, -গুলা, -দের, -দেরকে, -টা, -টি, -টাকে, -টার, -টির, -কে, -তে, -ের)
  *  3. Context-Aware Next-Word Prediction (130+ bigram contexts) + Subject-Verb Concordance Ranking
  *  4. Bangla Academy Spelling & Grammar Auto-Fix (ণ-ত্ব, ষ-ত্ব, প্রমিত বানান ও চলিত রূপ)
