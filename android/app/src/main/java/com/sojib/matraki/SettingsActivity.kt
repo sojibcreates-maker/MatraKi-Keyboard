@@ -203,7 +203,7 @@ class SettingsActivity : Activity() {
         pv.addView(small(L("বলে লিখুন…", "Speak to type…")).apply { setPadding(dp(8), 0, 0, 0) })
         t.addView(pv, LinearLayout.LayoutParams(-1, dp(66)))
         t.addView(TextView(this).apply { text = L("ভয়েস টাইপিং", "Voice typing"); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(ink); setPadding(dp(2), dp(10), 0, 0) })
-        t.setOnClickListener { toast(L("কিবোর্ডের টুলবারে মাইক বোতাম চাপুন। ফোনের স্পিচ সার্ভিস (Google) কথা শুনে লেখে।", "Tap the mic in the keyboard toolbar. Your phone's speech service (Google) listens and types.")) }
+        t.setOnClickListener { openSub(entries.first { it.id == "voice" }) }
         return t
     }
 
@@ -324,6 +324,7 @@ class SettingsActivity : Activity() {
     private val entries = listOf(
         Entry("typing", R.drawable.ic_keyboard, "টাইপিং ও সাজেশন", "স্মার্ট অভিধান, অটো-কারেক্ট, প্রেডিকশন", "typing suggestion autocorrect dictionary বানান prediction digits সংখ্যা", "Typing & suggestions", "Smart dictionary, autocorrect, prediction"),
         Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
+        Entry("voice", R.drawable.ic_mic, "ভয়েস", "Whisper AI, ফোনের ভয়েস, AI ক্লিনআপ", "voice whisper groq mic speech dictation ভয়েস মাইক বলে লেখা", "Voice", "Whisper AI, phone voice, AI cleanup"),
         Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, ইউনিট, তারিখ, ইমোজি কোড", "calculator unit date emoji @today = smart", "Smart tools", "Calculator, units, date, emoji codes"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
         Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, সংখ্যার সারি, লং-প্রেস", "height size one hand number row emoji row long press ইমোজি", "Height & one-handed mode", "Size, number row, long press"),
@@ -392,11 +393,13 @@ class SettingsActivity : Activity() {
                 pill(c, L("দুইবার স্পেস = দাঁড়ি", "Double-space period"), prefs.doubleSpace, L("বাংলায় । , ইংরেজিতে .", "। in Bangla, . in English")) { prefs.doubleSpace = it }
                 pill(c, L("বাংলা সংখ্যা ১২৩", "Bangla digits ১২৩"), prefs.banglaDigits) { prefs.banglaDigits = it }
                 c.addView(small(L("কিবোর্ড খুললে শুরু হবে", "Start the keyboard in")).apply { setPadding(0, dp(12), 0, dp(4)) })
-                val sm = listOf("LAST", "PHONETIC", "ENGLISH", "PROBHAT", "UNIJOY", "BORNO")
-                segmented(c, listOf(L("শেষটা", "Last") to 0, L("ফনেটিক", "Phonetic") to 1, "English" to 2, L("প্রভাত", "Probhat") to 3, L("ইউনিজয়", "Unijoy") to 4, L("বর্ণ", "Alpha") to 5),
+                val sm = listOf("LAST", "PHONETIC", "ENGLISH", "PROBHAT", "UNIJOY", "BORNO", "JATIYA", "BIJOY", "INSCRIPT", "AVRO_EASY", "HANDWRITING")
+                chipGrid(c, listOf(L("শেষটা", "Last"), L("ফনেটিক", "Phonetic"), "English", L("প্রভাত", "Probhat"), L("ইউনিজয়", "Unijoy"), L("বর্ণমালা", "Alphabet"),
+                    L("জাতীয়", "National"), L("বিজয়", "Bijoy"), L("ইনস্ক্রিপ্ট", "Inscript"), L("অভ্র ইজি", "Avro Easy"), L("হাতে লেখা", "Handwriting")),
                     sm.indexOf(prefs.startMode).coerceAtLeast(0)) { prefs.startMode = sm[it]; openSub(e) }
                 c.addView(small(L("সাজেশন বারে কোনো শব্দ চেপে ধরলে সেটা আর আসবে না।", "Long-press a suggestion to never see it again.")).apply { setPadding(0, dp(8), 0, 0) })
             }
+            "voice" -> voicePage(c, col, e)
             "glide" -> {
                 pill(c, L("গ্লাইড টাইপিং", "Glide typing"), prefs.glide, L("ইংরেজি ও ফনেটিকে আঙুল টেনে লিখুন", "Swipe across letters in English and Phonetic")) { prefs.glide = it }
                 pill(c, L("গ্লাইডের রেখা দেখান", "Show glide trail"), prefs.glideTrail) { prefs.glideTrail = it }
@@ -613,7 +616,7 @@ class SettingsActivity : Activity() {
                 infoRow(c, L("ডেভেলপার", "Developer"), "Md Sojib Hossain")
                 infoRow(c, L("বাংলা অভিধান", "Bangla dictionary"), L("১,৫০,০০০ শব্দ", "150,000 words"))
                 infoRow(c, L("প্রেডিকশন", "Prediction"), L("১,২০,০০০ শব্দজোড়া", "120,000 word pairs"))
-                infoRow(c, L("লেআউট", "Layouts"), L("ফনেটিক · প্রভাত · ইউনিজয় · বর্ণমালা · English", "Phonetic · Probhat · Unijoy · Alphabet · English"))
+                infoRow(c, L("লেআউট", "Layouts"), L("ফনেটিক · প্রভাত · ইউনিজয় · বর্ণমালা · জাতীয় · বিজয় · ইনস্ক্রিপ্ট · অভ্র ইজি · হাতে লেখা · English", "Phonetic · Probhat · Unijoy · Alphabet · National · Bijoy · Inscript · Avro Easy · Handwriting · English"))
                 c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC)").apply { setPadding(0, dp(10), 0, 0) })
             }
         }
@@ -629,6 +632,95 @@ class SettingsActivity : Activity() {
                 v?.vibrate(android.os.VibrationEffect.createPredefined(when (level) { 1 -> android.os.VibrationEffect.EFFECT_TICK; 3 -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK; else -> android.os.VibrationEffect.EFFECT_CLICK }))
             else if (android.os.Build.VERSION.SDK_INT >= 26) v?.vibrate(android.os.VibrationEffect.createOneShot(when (level) { 1 -> 8L; 3 -> 30L; 4 -> prefs.vibrateMs.toLong(); else -> 16L }, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (_: Exception) {}
+    }
+
+    /** Wrapping grid of choices (for lists too long for one segmented row). */
+    private fun chipGrid(c: LinearLayout, items: List<String>, cur: Int, cols: Int = 4, on: (Int) -> Unit) {
+        val g = GridLayout(this).apply { columnCount = cols; background = Ui.bg(surface2, dp(18).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+        items.forEachIndexed { i, l ->
+            val sel = i == cur
+            g.addView(TextView(this).apply {
+                text = l; typeface = tiro; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(if (sel) th.accentText else ink); background = if (sel) Ui.bg(brass, dp(16).toFloat()) else null
+                setPadding(dp(2), dp(9), dp(2), dp(9)); setOnClickListener { on(i) }
+            }, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply { width = 0 })
+        }
+        c.addView(g)
+    }
+
+    // =============================================================== voice (v3.8)
+    private fun voicePage(c: LinearLayout, col: LinearLayout, e: Entry) {
+        c.addView(title(L("ভয়েস ইঞ্জিন", "Voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
+        segmented(c, listOf(L("ফোনের ভয়েস", "Phone voice") to 0, "Whisper AI (Groq)" to 1), if (prefs.voiceEngine == "whisper") 1 else 0) {
+            prefs.voiceEngine = if (it == 1) "whisper" else "phone"; openSub(e)
+        }
+        c.addView(small(if (prefs.voiceEngine == "whisper")
+            L("মাত্রা-কী নিজে কথা রেকর্ড করে OpenAI Whisper-এ (Groq) পাঠায়। বাংলায় নির্ভুল, যতিচিহ্নসহ লেখা; আপনার নিজের ফ্রি Groq কী লাগবে।", "MatraKi records your speech and sends it to OpenAI Whisper on Groq. Accurate Bangla with punctuation; needs your own free Groq key.")
+        else L("ফোনের নিজের স্পিচ সার্ভিস (সাধারণত Google) কথা শুনে লেখে। কোনো কী লাগে না।", "Your phone's own speech service (usually Google) listens and types. No key needed.")).apply { setPadding(0, dp(10), 0, 0) })
+
+        val k = card(col)
+        k.addView(title(L("Groq API কী", "Groq API key"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
+        val keyField = EditText(this).apply {
+            hint = "gsk_…"; setText(prefs.groqKey); typeface = Typeface.MONOSPACE; setTextColor(ink); setHintTextColor(mut); isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            background = Ui.bgStroke(surface2, dp(12).toFloat(), line, dp(1)); setPadding(dp(12), dp(11), dp(12), dp(11))
+        }
+        k.addView(keyField, LinearLayout.LayoutParams(-1, -2))
+        val state = small("").apply { setPadding(0, dp(8), 0, 0) }
+        fun showState() { state.text = if (prefs.groqKey.isBlank()) L("কোনো কী সেভ করা নেই", "No key saved") else L("কী সেভ আছে (শুধু এই ফোনে)", "Key saved (on this phone only)") }
+        showState()
+        keyField.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                val had = prefs.groqKey.isNotBlank()
+                prefs.groqKey = s.toString()
+                if (!had && prefs.groqKey.isNotBlank() && !prefs.sp.contains("voice_engine")) prefs.voiceEngine = "whisper"
+                showState()
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {}
+        })
+        k.addView(state)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        var testing = false
+        val test = primary(L("টেস্ট", "Test")) {}
+        test.setOnClickListener {
+            val key = prefs.groqKey
+            if (key.isBlank()) { toast(L("আগে কী লিখুন", "Enter a key first")); return@setOnClickListener }
+            if (testing) return@setOnClickListener
+            testing = true; state.setTextColor(mut); state.text = L("পরীক্ষা হচ্ছে…", "Testing…")
+            Thread {
+                val msg = try { Groq.testKey(key); null } catch (x: GroqError) { x } catch (x: Exception) { GroqError(GroqError.Kind.OTHER, 0, x.toString()) }
+                runOnUiThread {
+                    testing = false
+                    if (msg == null) { state.setTextColor(brass); state.text = L("✓ কী কাজ করছে। Whisper AI তৈরি।", "✓ Key works. Whisper AI is ready.") }
+                    else { state.setTextColor(0xFFD96A55.toInt()); state.text = when (msg.kind) {
+                        GroqError.Kind.KEY -> L("✕ কী ঠিক নেই (${msg.code})। আবার কপি করে বসান।", "✕ Invalid key (${msg.code}). Copy it again.")
+                        GroqError.Kind.NET -> L("✕ ইন্টারনেট সংযোগ নেই", "✕ No internet connection")
+                        GroqError.Kind.RATE -> L("Groq-এর সীমা পূর্ণ (429), কী ঠিক আছে। একটু পরে চেষ্টা করুন।", "Groq rate limit (429); the key is fine. Try again later.")
+                        else -> L("✕ সমস্যা হয়েছে (কোড ${msg.code})", "✕ Something went wrong (code ${msg.code})")
+                    } }
+                }
+            }.start()
+        }
+        row.addView(test, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); rightMargin = dp(6) })
+        row.addView(secondary(L("মুছুন", "Remove")) { keyField.setText(""); prefs.groqKey = ""; showState() }, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(12); leftMargin = dp(6) })
+        k.addView(row)
+        linkRow(k, R.drawable.lc_external_link, brass, L("কী পাবেন: console.groq.com/keys", "Get a key: console.groq.com/keys"),
+            L("ফ্রি অ্যাকাউন্ট খুলে «Create API Key» চাপুন", "Make a free account, tap «Create API Key»"), "https://console.groq.com/keys")
+        k.addView(small(L("কী শুধু এই ফোনের অ্যাপের ভেতরে থাকে; ব্যাকআপ ফাইলে যায় না। কথা লেখায় রূপান্তরের সময় রেকর্ডিং Groq-এ যায়, তারপর ফোন থেকে মুছে যায়।",
+            "The key stays inside the app on this phone and is never put in backup files. Recordings go to Groq only to be transcribed, then are deleted from the phone.")).apply { setPadding(0, dp(6), 0, 0) })
+
+        val o = card(col)
+        o.addView(title(L("Whisper-এর ভাষা", "Whisper language"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
+        val langs = listOf("layout", "auto", "bn", "en")
+        chipGrid(o, listOf(L("লেআউট অনুযায়ী", "Follow layout"), L("অটো", "Auto"), L("বাংলা", "Bangla"), "English"), langs.indexOf(prefs.voiceLang).coerceAtLeast(0)) { prefs.voiceLang = langs[it]; openSub(e) }
+        o.addView(small(L("«লেআউট অনুযায়ী»: বাংলা লেআউটে বাংলা, English লেআউটে English। «অটো»: Whisper নিজে ভাষা চিনে নেয়।", "«Follow layout»: Bangla on Bangla layouts, English on English. «Auto»: Whisper detects the language.")).apply { setPadding(0, dp(8), 0, dp(4)) })
+        pill(o, L("AI ক্লিনআপ", "AI cleanup"), prefs.voiceAiClean, L("Wispr-এর মতো: উম/আ/মানে বাদ, «৬টায়, না না ৭টায়» → «৭টায়», ঠিক দাঁড়ি-কমা। ভাষা বা অর্থ বদলায় না।", "Wispr-style: drops um/uh, applies self-corrections, fixes punctuation. Never translates or adds words.")) { prefs.voiceAiClean = it }
+        pill(o, L("দ্রুত মোড", "Fast mode"), prefs.voiceFast, L("whisper-large-v3-turbo: বেশি দ্রুত, বাংলায় একটু কম নির্ভুল", "whisper-large-v3-turbo: faster, slightly less accurate for Bangla")) { prefs.voiceFast = it }
+        slider(o, L("চুপ থাকলে নিজে থামবে (সেকেন্ড, ০ = বন্ধ)", "Auto-stop after silence (s, 0 = off)"), 0, 6, prefs.voiceSilenceS, "") { prefs.voiceSilenceS = it }
+        o.addView(small(L("সর্বোচ্চ ৫ মিনিট। ইনকগনিটো আর পাসওয়ার্ডের ঘরে ভয়েস বন্ধ থাকে।", "Up to 5 minutes. Voice is off in incognito and password fields.")).apply { setPadding(0, dp(8), 0, 0) })
     }
 
     private fun segmented(c: LinearLayout, items: List<Pair<String, Int>>, cur: Int, on: (Int) -> Unit) {
@@ -800,7 +892,7 @@ class SettingsActivity : Activity() {
                     val p = org.json.JSONObject()
                     for ((k, v) in prefs.sp.all) {
                         // photo is not in the file; clipboard history and OTP codes are private and short-lived
-                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_notify"))) continue
+                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used", "groq_key") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_notify"))) continue
                         p.put(k, when (v) { is Set<*> -> org.json.JSONObject().put("set", org.json.JSONArray(v.toList())); is Long -> org.json.JSONObject().put("long", v); is Float -> org.json.JSONObject().put("float", v.toDouble()); else -> v })
                     }
                     o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)
@@ -815,6 +907,7 @@ class SettingsActivity : Activity() {
                     if (o.optString("app") != "MatraKi") { toast(L("এটা MatraKi ব্যাকআপ ফাইল নয়", "Not a MatraKi backup file")); return }
                     val p = o.getJSONObject("prefs"); val ed = prefs.sp.edit()
                     p.keys().forEach { k ->
+                        if (k == "groq_key") return@forEach // the API key never travels in a backup file
                         when (val v = p.get(k)) {
                             is org.json.JSONObject -> when {
                                 v.has("set") -> { val a = v.getJSONArray("set"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }

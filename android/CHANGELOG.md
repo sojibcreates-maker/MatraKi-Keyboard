@@ -1,4 +1,15 @@
-# MatraKi v3.7 (versionCode 20), 2026-12-02
+# MatraKi v3.8 (versionCode 21), 2026-12-02
+
+## v3.8
+- **Whisper AI voice typing (Wispr-Flow style)**: new Settings › ভয়েস page. «ভয়েস ইঞ্জিন»: ফোনের ভয়েস (the v3.7 RecognizerIntent bridge, unchanged and the default without a key) or Whisper AI (Groq).
+  - The user's own Groq API key: masked field, stored only in local prefs and left out of backup files (skipped on export and on restore); «কী পাবেন: console.groq.com/keys» link; «টেস্ট» calls `GET https://api.groq.com/openai/v1/models`; «মুছুন».
+  - Language: লেআউট অনুযায়ী (default: Bangla on Bangla layouts, English on English) / অটো / বাংলা / English.
+  - Models (checked on console.groq.com/docs on 2026-12-02): `whisper-large-v3` (most accurate, best for Bangla); «দ্রুত মোড» switches to `whisper-large-v3-turbo`.
+  - «AI ক্লিনআপ» (default on): Groq chat completions with `openai/gpt-oss-120b` (reasoning_effort low; falls back to `llama-3.3-70b-versatile` if the key can't use it) and a strict prompt: same language and script, fillers out (উম, আ, মানে, um, uh), self-corrections applied («৬টায়, না না ৭টায়» → «৭টায়»), । for Bangla, never translate or add. The answer is rejected (raw transcript kept) if it changes script, grows or shrinks too much, or the call fails.
+- **Recording UI inside the keyboard** (replaces the keys, Onyx/brass): pulsing mic with a live level ring and rolling level meter, timer, «শুনছি…», ✓ stop/send, ✕ cancel; auto-stop after 2 s of silence once speech was heard (0–6 s in settings, 0 = only ✓), stops if nothing is heard in 8 s, 5-minute maximum. AudioRecord 16 kHz mono PCM16 → WAV in cacheDir, deleted after the upload. Then «লিখছি…» and a multipart POST to `/openai/v1/audio/transcriptions` (model, language unless auto, response_format json, temperature 0, prompt = the recent words before the cursor). Network work runs off the main thread; Bangla toasts for no internet, a bad key (401/403), the 429 rate limit and other errors. If the user moved to another field meanwhile, the text goes to the clipboard instead. Blocked in incognito and password fields; hiding the keyboard drops a recording in progress.
+- **Microphone permission**: RECORD_AUDIO added. An IME can't request it, so the mic opens a transparent page with a Bangla explanation and the system prompt (or the app's permission settings after «don't ask again»), then the user taps the mic again. No other new permissions.
+- «কিবোর্ড খুললে শুরু হবে» now lists every layout: শেষটা, ফনেটিক, English, প্রভাত, ইউনিজয়, বর্ণমালা, জাতীয়, বিজয়, ইনস্ক্রিপ্ট, অভ্র ইজি, হাতে লেখা (fixes the v3.7 TODO).
+- Permissions: VIBRATE, INTERNET, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED, POST_NOTIFICATIONS, RECORD_AUDIO.
 
 ## v3.7
 - New Bangla layouts, each with shift layers and long-press extras, enabled in Settings › লেআউট and listed in the long-press-space picker:

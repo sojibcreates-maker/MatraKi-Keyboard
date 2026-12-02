@@ -97,6 +97,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     override fun onDestroy() {
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
+        recorder?.cancel(); recorder = null
         saveLearning(); super.onDestroy()
     }
 
@@ -356,11 +357,21 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         ic.beginBatchEdit(); ic.commitText(out, 1); if (start >= 0) ic.setSelection(start, start + out.length); ic.endBatchEdit()
     }
 
-    /** Voice typing through the phone's speech recognizer (no microphone permission in MatraKi itself). */
+    /** Voice typing: Whisper on Groq when chosen and a key is saved, otherwise the phone's speech recognizer. */
     private fun startVoice() {
         if (passwordField) { toast("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ"); return }
         if (prefs.incognito) { toast("ইনকগনিটো চালু, তাই ভয়েস টাইপিং বন্ধ"); return }
+        if (recorder != null) { finishWhisper(); return }
+        if (voicePanel != null) return
         commitComposing(false)
+        if (prefs.voiceEngine == "whisper") {
+            if (prefs.groqKey.isNotBlank()) { startWhisper(); return }
+            Toast.makeText(this, "Whisper-এর জন্য Groq API কী দিন: সেটিংস › ভয়েস। এখন ফোনের ভয়েস চলছে।", Toast.LENGTH_LONG).show()
+        }
+        startPhoneVoice()
+    }
+
+    private fun startPhoneVoice() {
         val bangla = if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH
         val lang = if (bangla) "bn-BD" else "en-US"
         val probe = VoiceInput.intent(lang)
@@ -372,6 +383,112 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             startActivity(Intent(this, VoiceActivity::class.java).putExtra("lang", lang)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
         } catch (_: Exception) { toast("ভয়েস টাইপিং চালু করা গেল না") }
+    }
+
+    // ---------------------------------------------------------------- Whisper voice (v3.8)
+    private var voicePanel: VoicePanel? = null
+    private var recorder: VoiceRecorder? = null
+    private var voiceJob = 0
+    private var voiceField: String? = null
+    private var voiceHint = ""
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun fieldKey(i: EditorInfo?) = if (i == null) null else "${i.packageName}/${i.fieldId}"
+
+    private fun voiceLangCode(): String? = when (prefs.voiceLang) {
+        "auto" -> null
+        "bn" -> "bn"
+        "en" -> "en"
+        else -> if (if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH) "bn" else "en"
+    }
+
+    private fun startWhisper() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                startActivity(Intent(this, MicPermissionActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+            } catch (_: Exception) { toast("মাইকের অনুমতি দিন: ফোনের সেটিংস › অ্যাপ › মাত্রা-কী › অনুমতি") }
+            return
+        }
+        val silence = prefs.voiceSilenceS.coerceIn(0, 10)
+        lateinit var panel: VoicePanel
+        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { finishWhisper() }, { cancelWhisper() })
+        val rec = VoiceRecorder(cacheDir, silence * 1000, 5 * 60_000, { l -> panel.level(l) }) { reason ->
+            when (reason) {
+                VoiceRecorder.Reason.NO_SPEECH -> { toast("কিছু শোনা যায়নি"); cancelWhisper() }
+                VoiceRecorder.Reason.MAX -> { toast("৫ মিনিট পূর্ণ, এবার লিখছি"); finishWhisper() }
+                VoiceRecorder.Reason.SILENCE -> finishWhisper()
+            }
+        }
+        if (!rec.start()) { toast("মাইক চালু করা গেল না। অন্য কোনো অ্যাপ মাইক ব্যবহার করছে কি না দেখুন।"); return }
+        recorder = rec; voicePanel = panel
+        voiceField = fieldKey(currentInputEditorInfo)
+        voiceHint = VoiceText.contextHint(currentInputConnection?.getTextBeforeCursor(200, 0))
+        panel.onGone = { if (voicePanel === panel) { if (recorder != null) cancelWhisper() else voicePanel = null } }
+        openPanel(panel)
+    }
+
+    /** ✓ / silence: stop recording, transcribe (and tidy) off the main thread, then commit. */
+    private fun finishWhisper() {
+        val rec = recorder ?: return
+        recorder = null
+        val f = rec.stop()
+        if (f == null) { toast("কিছু শোনা যায়নি"); closeWhisper(); return }
+        voicePanel?.busy()
+        val id = ++voiceJob
+        val key = prefs.groqKey; val model = if (prefs.voiceFast) VoiceText.STT_FAST else VoiceText.STT
+        val lang = voiceLangCode(); val hint = voiceHint; val ai = prefs.voiceAiClean; val local = prefs.voiceClean
+        Thread {
+            var out: String? = null; var err: GroqError? = null
+            try {
+                val raw = Groq.transcribe(key, f, model, lang, hint)
+                out = if (raw.isBlank()) "" else (if (ai) Groq.cleanup(key, raw) else null) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+            } catch (e: GroqError) { err = e } catch (e: Exception) { err = GroqError(GroqError.Kind.OTHER, 0, e.toString()) }
+            finally { f.delete() }
+            ui.post {
+                if (id != voiceJob) return@post
+                closeWhisper()
+                val e = err
+                when {
+                    e != null -> Toast.makeText(this, voiceError(e), Toast.LENGTH_LONG).show()
+                    out.isNullOrBlank() -> toast("কিছু শোনা যায়নি")
+                    else -> deliverWhisper(out!!)
+                }
+            }
+        }.start()
+    }
+
+    private fun voiceError(e: GroqError) = when (e.kind) {
+        GroqError.Kind.NET -> "ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার বলুন।"
+        GroqError.Kind.KEY -> "Groq API কী ঠিক নেই। সেটিংস › ভয়েস-এ কী দেখে নিন।"
+        GroqError.Kind.RATE -> "Groq-এর সীমা পূর্ণ (429)। একটু পরে আবার চেষ্টা করুন।"
+        GroqError.Kind.TOO_LARGE -> "রেকর্ডিং খুব বড়, ছোট করে বলুন।"
+        GroqError.Kind.OTHER -> "লেখা বানানো গেল না" + (if (e.code > 0) " (কোড ${e.code})" else "") + "। আবার চেষ্টা করুন।"
+    }
+
+    private fun deliverWhisper(t: String) {
+        val ic = currentInputConnection
+        if (ic == null || passwordField || fieldKey(currentInputEditorInfo) != voiceField) {
+            // the user moved to another field meanwhile: don't type into it, keep the text on the clipboard
+            (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(android.content.ClipData.newPlainText("MatraKi voice", t))
+            toast("লেখাটা কপি হয়েছে, যেখানে চান পেস্ট করুন"); return
+        }
+        val b = ic.getTextBeforeCursor(1, 0)
+        val lead = if (!b.isNullOrEmpty() && !b[0].isWhitespace()) " " else ""
+        ic.commitText(lead + t + " ", 1)
+        afterNonWord()
+    }
+
+    private fun closeWhisper() {
+        val p = voicePanel
+        voicePanel = null
+        val c = content
+        if (p != null && c != null && c.childCount > 0 && c.getChildAt(0) === p) showKeyboard()
+    }
+
+    private fun cancelWhisper() {
+        voiceJob++
+        recorder?.cancel(); recorder = null
+        closeWhisper()
     }
 
     /** Commits a finished voice result into the field that has focus again. */
@@ -512,6 +629,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // keyboard hidden while recording: drop the recording (a transcription already under way still finishes)
+        if (recorder != null) cancelWhisper()
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; selecting = false

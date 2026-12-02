@@ -208,6 +208,18 @@ class Prefs(ctx: Context) {
     /** Drops settings that only v3.6's in-app download used. */
     fun dropOldUpdateKeys() { if (listOf("upd_auto_dl", "upd_wifi", "upd_ready").any { sp.contains(it) }) sp.edit().remove("upd_auto_dl").remove("upd_wifi").remove("upd_ready").apply() }
 
+    // v3.8 Whisper voice (Groq). The key lives only in these local prefs and is left out of the backup file.
+    var groqKey: String get() = sp.getString("groq_key", "") ?: ""; set(v) = sp.edit().putString("groq_key", v.trim()).apply()
+    /** "phone" = the phone's speech recognizer, "whisper" = Whisper on Groq. Default: Whisper once a key is saved. */
+    var voiceEngine: String get() = sp.getString("voice_engine", null) ?: if (groqKey.isNotBlank()) "whisper" else "phone"; set(v) = sp.edit().putString("voice_engine", v).apply()
+    val useWhisper get() = voiceEngine == "whisper" && groqKey.isNotBlank()
+    /** "layout" (follow the current layout), "auto", "bn", "en" */
+    var voiceLang: String get() = sp.getString("voice_lang", "layout") ?: "layout"; set(v) = sp.edit().putString("voice_lang", v).apply()
+    var voiceAiClean: Boolean get() = sp.getBoolean("voice_ai_clean", true); set(v) = sp.edit().putBoolean("voice_ai_clean", v).apply()
+    var voiceFast: Boolean get() = sp.getBoolean("voice_fast", false); set(v) = sp.edit().putBoolean("voice_fast", v).apply()
+    /** Seconds of silence before recording stops by itself; 0 = only the ✓ button. */
+    var voiceSilenceS: Int get() = sp.getInt("voice_silence_s", 2); set(v) = sp.edit().putInt("voice_silence_s", v).apply()
+
     fun baseTheme(ctx: Context): Theme {
         if (theme == "custom") return Themes.custom(cColor("bg", 0xFF101826.toInt()), cColor("key", 0xFF1E2A3D.toInt()), cColor("text", 0xFFF2EEE6.toInt()), cColor("accent", 0xFFC9A961.toInt()))
         if (theme == "auto") {
