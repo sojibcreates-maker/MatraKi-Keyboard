@@ -86,6 +86,7 @@ class Prefs(ctx: Context) {
     var emojiSuggest: Boolean get() = sp.getBoolean("emoji_suggest", true); set(v) = sp.edit().putBoolean("emoji_suggest", v).apply()
     var spellFix: Boolean get() = sp.getBoolean("spell_fix", true); set(v) = sp.edit().putBoolean("spell_fix", v).apply()
     var banglaFont: Boolean get() = sp.getBoolean("tiro_font", true); set(v) = sp.edit().putBoolean("tiro_font", v).apply()
+    var showLogo: Boolean get() = sp.getBoolean("show_logo", true); set(v) = sp.edit().putBoolean("show_logo", v).apply()
     var emojiRow: Boolean get() = sp.getBoolean("emoji_row", true); set(v) = sp.edit().putBoolean("emoji_row", v).apply()
     private var freqCache: LinkedHashMap<String, Int>? = null
     private var freqRaw: String? = null

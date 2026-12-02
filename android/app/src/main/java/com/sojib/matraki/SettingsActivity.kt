@@ -401,6 +401,7 @@ class SettingsActivity : Activity() {
             "layout" -> {
                 slider(c, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 75, 135, prefs.heightPct, "%") { prefs.heightPct = it }
                 pill(c, L("সংখ্যার সারি", "Number row"), prefs.numberRow) { prefs.numberRow = it }
+                pill(c, L("মাত্রা-কী লোগো (টুলবারের বাম পাশে)", "MatraKi logo (left of toolbar)"), prefs.showLogo) { prefs.showLogo = it }
                 pill(c, L("ইমোজি সারি", "Emoji row"), prefs.emojiRow, L("যে ইমোজি বেশি ব্যবহার করেন সেগুলো আগে আসবে", "Your most-used emoji come first")) { prefs.emojiRow = it }
                 c.addView(small(L("এক হাতের মোড", "One-handed mode")).apply { setPadding(0, dp(12), 0, dp(4)) })
                 segmented(c, listOf(L("বন্ধ", "Off") to 0, L("বাম হাত", "Left") to 1, L("ডান হাত", "Right") to 2), prefs.oneHand) { prefs.oneHand = it; openSub(e) }

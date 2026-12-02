@@ -134,6 +134,22 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private val dispCache = HashMap<String, String>()
     private val langRect = RectF()
     private val globe: android.graphics.drawable.Drawable? by lazy { runCatching { context.getDrawable(R.drawable.lc_globe)?.mutate() }.getOrNull() }
+    private val iconCache = HashMap<Int, android.graphics.drawable.Drawable?>()
+    private fun ic(id: Int) = iconCache.getOrPut(id) { runCatching { context.getDrawable(id)?.mutate() }.getOrNull() }
+    private fun enterIcon(): Int = when (enterLabel) {
+        "🔍" -> R.drawable.lc_search; "➤" -> R.drawable.lc_send; "➜" -> R.drawable.lc_arrow_right
+        "⇥" -> R.drawable.lc_arrow_right; "✓" -> R.drawable.lc_check; else -> R.drawable.lc_corner_down_left
+    }
+    /** full-background modern key: diagonal gradient + soft top gloss */
+    private fun gradKey(c: Canvas, rr: RectF, r: Float, c1: Int, c2: Int, pressed: Boolean, gloss: Int = 0x22FFFFFF) {
+        paint.shader = LinearGradient(rr.left, rr.top, rr.right, rr.bottom, if (pressed) c2 else c1, if (pressed) c1 else c2, Shader.TileMode.CLAMP)
+        c.drawRoundRect(rr, r, r, paint); paint.shader = null
+        if (gloss != 0) { paint.color = gloss; c.drawRoundRect(RectF(rr.left + dp(2f), rr.top + dp(1.5f), rr.right - dp(2f), rr.centerY()), r * 0.8f, r * 0.8f, paint) }
+    }
+    private fun drawIcon(c: Canvas, id: Int, cx: Float, cy: Float, size: Float, tint: Int) {
+        val d = ic(id) ?: return
+        d.setTint(tint); d.setBounds((cx - size / 2).toInt(), (cy - size / 2).toInt(), (cx + size / 2).toInt(), (cy + size / 2).toInt()); d.draw(c)
+    }
 
     private fun disp(s: String): String = dispCache.getOrPut(s) {
         val f = s.firstOrNull() ?: return@getOrPut s
@@ -153,6 +169,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         } else c.drawText(s, cx, cy - (text.descent() + text.ascent()) / 2f, text)
     }
     private val inkBounds = Rect()
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        fun ch(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(a shr 16 and 255, b shr 16 and 255) shl 16) or (ch(a shr 8 and 255, b shr 8 and 255) shl 8) or ch(a and 255, b and 255)
+    }
 
     override fun onDraw(c: Canvas) {
         c.drawColor(theme.bg)
@@ -169,6 +189,25 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 else -> theme.key
             }
             if (theme.shadow != 0) { paint.color = theme.shadow; rect.offset(0f, dp(1.2f)); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -dp(1.2f)) }
+            if (k.type == KType.ENTER || k.type == KType.SHIFT || k.type == KType.DELETE) {
+                val brass1 = theme.accent; val brass2 = blend(theme.accent, 0xFF000000.toInt(), 0.24f)
+                val sp1 = blend(theme.special, 0xFFFFFFFF.toInt(), 0.06f); val sp2 = blend(theme.special, 0xFF000000.toInt(), 0.10f)
+                val gold = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
+                if (gold) gradKey(c, rect, r, brass1, brass2, isPressed)
+                else {
+                    gradKey(c, rect, r, if (isPressed) theme.keyPressed else sp1, if (isPressed) theme.keyPressed else sp2, false, 0x0FFFFFFF)
+                    if (borders && theme.border != 0) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+                }
+                val tint = if (gold) theme.accentText else theme.text
+                val icon = when (k.type) {
+                    KType.ENTER -> enterIcon()
+                    KType.SHIFT -> if (shift == 2) R.drawable.lc_arrow_big_up_dash else R.drawable.lc_arrow_big_up
+                    else -> R.drawable.lc_delete
+                }
+                drawIcon(c, icon, rect.centerX(), rect.centerY(), dp(21f), tint)
+                if (k.type == KType.SHIFT && shift == 2) { paint.color = tint; c.drawCircle(rect.centerX(), rect.bottom - dp(6f), dp(1.8f), paint) }
+                continue
+            }
             paint.color = fill; c.drawRoundRect(rect, r, r, paint)
             if (borders && theme.border != 0 && !accentKey) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
             val lbl = labelFor(k)
@@ -182,17 +221,24 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 else -> sp(21f) * textScale
             }
             if (k.type == KType.LANG) {
-                // modern language key: tinted capsule, outline globe and the current layout's name
-                val inset = dp(4f)
-                langRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
-                paint.color = (theme.accent and 0x00FFFFFF) or 0x2E000000
-                c.drawRoundRect(langRect, r, r, paint)
-                val g = globe; val gs = dp(15f).toInt(); val gx = rect.centerX().toInt(); val gy = (rect.centerY() - dp(7f)).toInt()
-                if (g != null) { g.setTint(theme.accent); g.setBounds(gx - gs / 2, gy - gs / 2, gx + gs / 2, gy + gs / 2); g.draw(c) }
-                text.color = theme.accent; text.isFakeBoldText = true
-                text.textSize = if (lbl.length > 5) sp(9.5f) else sp(11f)
-                text.typeface = faceFor(lbl)
-                drawLabel(c, lbl, rect.centerX(), rect.centerY() + dp(10f))
+                // modern language key: solid brass gradient fill, globe + layout name, soft highlight
+                val lr = langRect; lr.set(rect)
+                gradKey(c, lr, r, theme.accent, blend(theme.accent, 0xFF000000.toInt(), 0.24f), isPressed)
+                val fg = theme.accentText
+                text.textSize = if (lbl.length > 6) sp(10.5f) else sp(12f)
+                text.typeface = faceFor(lbl); text.isFakeBoldText = true
+                val gs = dp(15f); val tw = text.measureText(lbl); val gap = dp(5f)
+                val g = globe
+                if (g != null && gs + gap + tw <= lr.width() - dp(10f)) {
+                    // one line: globe then name, centered as a group
+                    val sx = lr.centerX() - (gs + gap + tw) / 2f
+                    g.setTint(fg); g.setBounds(sx.toInt(), (lr.centerY() - gs / 2).toInt(), (sx + gs).toInt(), (lr.centerY() + gs / 2).toInt()); g.draw(c)
+                    text.color = fg; drawLabel(c, lbl, sx + gs + gap + tw / 2f, lr.centerY())
+                } else {
+                    if (g != null) { val gx = lr.centerX(); val gy = lr.centerY() - dp(7f); g.setTint(fg); g.setBounds((gx - gs / 2).toInt(), (gy - gs / 2).toInt(), (gx + gs / 2).toInt(), (gy + gs / 2).toInt()); g.draw(c) }
+                    text.textSize = if (lbl.length > 5) sp(9.5f) else sp(11f)
+                    text.color = fg; drawLabel(c, lbl, lr.centerX(), lr.centerY() + dp(10f))
+                }
                 text.isFakeBoldText = false
             } else if (k.type == KType.SPACE) {
                 text.color = theme.hint

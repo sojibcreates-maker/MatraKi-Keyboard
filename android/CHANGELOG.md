@@ -1,3 +1,20 @@
+# MatraKi v3.5 (versionCode 17), 2026-12-02
+
+## v3.5
+- Enter key shows an icon that matches the field's action (send, search, go, next, done, new line) on a brass gradient key.
+- Shift key: active state on a brass gradient with a caps-lock icon; inactive Shift and Delete use modern gradient keys with Lucide icons.
+- Clipboard: pin, unpin, close and clear-all are now small rounded icon chips.
+
+## v3.4
+- The MatraKi logo on the keyboard is no longer clickable.
+- Language key redesigned: full brass gradient with gloss, globe icon and layout name on one line.
+
+## v3.3
+- Cleaner toolbar: only emoji, clipboard, translate, one-hand and settings. Incognito moved to Settings › Privacy.
+
+## v3.2
+- MatraKi logo at the left of the suggestion bar (can be turned off in settings).
+
 # MatraKi v3.1 (versionCode 13)
 
 ## Translate (user report: «Translate option কাজ করে না»)

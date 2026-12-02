@@ -158,7 +158,8 @@ class EmojiStrip(ctx: Context, private val th: Theme, private val hRow: Int, pri
 /** Candidate strip / toolbar on top of the keyboard (Onyx pill style). */
 class CandidateBar(private val ctx: Context, private val th: Theme, private val hBar: Int,
                    private val onPick: (Int) -> Unit, private val onTool: (String) -> Unit,
-                   private val onRemove: (Int) -> Unit) : LinearLayout(ctx) {
+                   private val onRemove: (Int) -> Unit, private val showLogo: Boolean = true) : LinearLayout(ctx) {
+    private val logoW = if (showLogo) Ui.dp(ctx, 42f) else 0
     private val menuBtn = Ui.icon(ctx, R.drawable.lc_layout_grid, th.accent) { toggle() }
     private val scroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
     private val list = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -169,6 +170,15 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
 
     init {
         orientation = HORIZONTAL; setBackgroundColor(th.strip); gravity = Gravity.CENTER_VERTICAL
+        if (showLogo) {
+            // MatraKi brand mark on the left edge (decorative, not clickable)
+            val logo = ImageView(ctx).apply {
+                setImageResource(R.drawable.logo); scaleType = ImageView.ScaleType.FIT_CENTER
+                val p = Ui.dp(ctx, 7f); setPadding(Ui.dp(ctx, 9f), p, Ui.dp(ctx, 3f), p)
+                contentDescription = "MatraKi"; isClickable = false; isFocusable = false
+            }
+            addView(logo, LayoutParams(logoW, hBar))
+        }
         addView(menuBtn, LayoutParams(Ui.dp(ctx, 46f), hBar))
         scroll.addView(list, LayoutParams(LayoutParams.WRAP_CONTENT, hBar))
         addView(scroll, LayoutParams(0, hBar, 1f))
@@ -199,13 +209,12 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
         toolsShown = true; menuBtn.setImageResource(R.drawable.lc_chevron_left)
         list.removeAllViews()
         val tools = listOf(R.drawable.lc_smile to "emoji", R.drawable.lc_clipboard to "clip", R.drawable.lc_languages to "translate",
-            R.drawable.lc_wand to "convert", R.drawable.lc_calculator to "calc", R.drawable.lc_type to "font", R.drawable.lc_mic to "voice", R.drawable.lc_text_select to "select",
-            R.drawable.lc_hand to "onehand", R.drawable.lc_eye_off to "incognito", R.drawable.lc_settings to "settings")
+            R.drawable.lc_hand to "onehand", R.drawable.lc_settings to "settings")
         // spread evenly so every tool fits on screen without scrolling
-        val cell = maxOf(Ui.dp(ctx, 34f), (resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f)) / tools.size)
+        val cell = maxOf(Ui.dp(ctx, 34f), (resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f) - logoW) / tools.size)
         val dot = minOf(Ui.dp(ctx, 36f), cell - Ui.dp(ctx, 2f))
         tools.forEach { (res, id) ->
-            val active = (id == "incognito" && incognito) || (id == "font" && fancyOn)
+            val active = false
             val box = FrameLayout(ctx)
             val ic = Ui.icon(ctx, res, if (active) th.accent else th.text) { onTool(id) }.apply {
                 alpha = if (active) 1f else 0.82f
@@ -225,7 +234,7 @@ class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (St
         val d = { v: Float -> Ui.dp(ctx, v) }
         val headH = d(46f)
         val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(4f), 0, d(4f), 0) }
-        head.addView(Ui.icon(ctx, R.drawable.lc_chevron_left, th.text) { onBack() }, LayoutParams(d(44f), headH))
+        head.addView(Ui.icon(ctx, R.drawable.lc_chevron_left, th.text) { onBack() }.apply { val pd = d(11f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER }, LayoutParams(d(42f), headH))
         val title = TextView(ctx).apply { setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); typeface = Ui.bangla; gravity = Gravity.CENTER_VERTICAL }
         head.addView(title, LayoutParams(0, headH, 1f))
         val body = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(d(8f), d(2f), d(8f), d(10f)) }
@@ -237,9 +246,9 @@ class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (St
             title.text = if (items.isEmpty()) "  ক্লিপবোর্ড" else "  ক্লিপবোর্ড  ·  ${items.size}"
             if (items.isEmpty()) {
                 val empty = LinearLayout(ctx).apply { orientation = VERTICAL; gravity = Gravity.CENTER; setPadding(0, d(28f), 0, 0) }
-                empty.addView(ImageView(ctx).apply { setImageResource(R.drawable.ic_content_paste); setColorFilter(th.hint); alpha = 0.6f }, LayoutParams(d(44f), d(44f)))
+                empty.addView(ImageView(ctx).apply { setImageResource(R.drawable.lc_clipboard_paste); setColorFilter(th.hint); alpha = 0.7f }, LayoutParams(d(36f), d(36f)))
                 empty.addView(TextView(ctx).apply { text = "কিছু কপি করলে এখানে দেখাবে"; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = Ui.bangla; gravity = Gravity.CENTER; setPadding(0, d(10f), 0, d(2f)) })
-                empty.addView(TextView(ctx).apply { text = "ট্যাপ করলে পেস্ট · 📌 দিয়ে স্থায়ী রাখুন"; setTextColor(th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = Ui.bangla; gravity = Gravity.CENTER })
+                empty.addView(TextView(ctx).apply { text = "ট্যাপ করলে পেস্ট · পিন দিয়ে স্থায়ী রাখুন"; setTextColor(th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = Ui.bangla; gravity = Gravity.CENTER })
                 body.addView(empty, LayoutParams(-1, -2)); return
             }
             var row: LinearLayout? = null
@@ -248,7 +257,7 @@ class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (St
                 val card = LinearLayout(ctx).apply {
                     orientation = VERTICAL
                     background = Ui.bgStroke(th.key, d(14f).toFloat(), if (pinned) th.accent else th.border, d(1f))
-                    setPadding(d(12f), d(10f), d(6f), d(4f))
+                    setPadding(d(12f), d(10f), d(6f), d(7f))
                     isClickable = true; setOnClickListener { onPaste(c) }
                 }
                 card.addView(TextView(ctx).apply {
@@ -257,20 +266,26 @@ class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (St
                 }, LayoutParams(-1, -2).apply { rightMargin = d(6f) })
                 val foot = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 foot.addView(TextView(ctx).apply { text = if (pinned) "পিন করা" else "${c.length} অক্ষর"; setTextColor(if (pinned) th.accent else th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); typeface = Ui.bangla }, LayoutParams(0, -2, 1f))
-                foot.addView(Ui.icon(ctx, R.drawable.ic_push_pin, if (pinned) th.accent else th.hint) {
+                // small modern icon buttons: soft circular chip, thin Lucide glyph
+                fun mini(res: Int, tint: Int, bg: Int, act: () -> Unit) = Ui.icon(ctx, res, tint) { act() }.apply {
+                    val pd = d(6.5f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER
+                    background = Ui.bg(bg, d(13f).toFloat())
+                }
+                foot.addView(mini(if (pinned) R.drawable.lc_pin_off else R.drawable.lc_pin, if (pinned) th.accentText else th.hint,
+                    if (pinned) th.accent else (th.special and 0x00FFFFFF) or 0x99000000.toInt()) {
                     prefs.pins = if (pinned) prefs.pins - c else listOf(c) + prefs.pins; fill()
-                }.apply { setPadding(d(7f), d(7f), d(7f), d(7f)) }, LayoutParams(d(32f), d(32f)))
-                foot.addView(Ui.icon(ctx, R.drawable.ic_close, th.hint) {
+                }, LayoutParams(d(26f), d(26f)).apply { rightMargin = d(5f) })
+                foot.addView(mini(R.drawable.lc_x, th.hint, (th.special and 0x00FFFFFF) or 0x99000000.toInt()) {
                     prefs.pins = prefs.pins - c; prefs.removeClip(c); fill()
-                }.apply { setPadding(d(7f), d(7f), d(7f), d(7f)) }, LayoutParams(d(32f), d(32f)))
+                }, LayoutParams(d(26f), d(26f)).apply { rightMargin = d(2f) })
                 card.addView(foot, LayoutParams(-1, -2))
                 row!!.addView(card, LayoutParams(0, -1, 1f).apply { if (idx % 2 == 0) rightMargin = d(4f) else leftMargin = d(4f) })
             }
             if (items.size % 2 == 1) row?.addView(View(ctx), LayoutParams(0, 1, 1f).apply { leftMargin = d(4f) })
         }
-        head.addView(Ui.icon(ctx, R.drawable.ic_delete_sweep, th.hint) {
+        head.addView(Ui.icon(ctx, R.drawable.lc_trash_2, th.hint) {
             prefs.clearClips(keepPinned = true); fill()
-        }, LayoutParams(d(44f), headH))
+        }.apply { val pd = d(11f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER }, LayoutParams(d(42f), headH))
         addView(head, LayoutParams(-1, headH))
         val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(body) }
         addView(sv, LayoutParams(-1, height - headH))

@@ -95,14 +95,14 @@ class MatraKiIME : InputMethodService(), KeyListener {
     private fun saveLearning() { Thread { bn?.saveUser(); en?.saveUser(); mem?.save() }.start() }
 
     // ---------------------------------------------------------------- views
-    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}"
+    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}"
 
     override fun onCreateInputView(): View {
         theme = prefs.themeObj(this); viewSig = currentSig()
         Ui.bangla = if (prefs.banglaFont) Ui.bnFont(this, prefs.bnFontName) else null
         val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg); setPadding(0, 0, 0, Ui.dp(this@MatraKiIME, prefs.bottomPad.toFloat())) }
         val barH = Ui.dp(this, 46f)
-        bar = CandidateBar(this, theme, barH, { i -> pickCandidate(i) }, { id -> onTool(id) }, { i -> removeSuggestion(i) })
+        bar = CandidateBar(this, theme, barH, { i -> pickCandidate(i) }, { id -> onTool(id) }, { i -> removeSuggestion(i) }, prefs.showLogo)
         bar!!.incognito = prefs.incognito; bar!!.fancyOn = prefs.fancy != 0
         r.addView(bar, LinearLayout.LayoutParams(-1, barH))
         content = FrameLayout(this)
