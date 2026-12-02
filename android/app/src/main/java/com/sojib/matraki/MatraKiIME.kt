@@ -98,6 +98,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onDestroy() {
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
         recorder?.cancel(); recorder = null
+        phoneVoice?.cancel(); phoneVoice = null
         saveLearning(); super.onDestroy()
     }
 
@@ -357,35 +358,111 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         ic.beginBatchEdit(); ic.commitText(out, 1); if (start >= 0) ic.setSelection(start, start + out.length); ic.endBatchEdit()
     }
 
-    /** Voice typing: Whisper on Groq (built-in key, or the user's own) by default, otherwise the phone's speech recognizer. */
+    private fun L(bn: String, e: String) = if (prefs.uiEnglish) e else bn
+
+    /** Bangla voice: the voice language is বাংলা, or it follows the layout and a Bangla layout is on. */
+    private fun voiceBangla(): Boolean = when (prefs.voiceLang) {
+        "bn" -> true
+        "en" -> false
+        else -> if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH
+    }
+
+    /**
+     * Voice typing (v3.10 hybrid). «স্মার্ট» (default): Bangla through the phone's own recognizer (Google) inside the
+     * keyboard, English through Whisper on Groq. «শুধু ফোনের ভয়েস» / «শুধু Whisper» force one engine.
+     * Whisper falls back to the phone's voice when there is no key or it is cooling down after a 429 / bad key.
+     */
     private fun startVoice() {
-        if (passwordField) { toast("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ"); return }
-        if (prefs.incognito) { toast("ইনকগনিটো চালু, তাই ভয়েস টাইপিং বন্ধ"); return }
+        if (passwordField) { toast(L("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ", "Voice typing is off in password fields")); return }
+        if (prefs.incognito) { toast(L("ইনকগনিটো চালু, তাই ভয়েস টাইপিং বন্ধ", "Incognito is on, so voice typing is off")); return }
         if (recorder != null) { finishWhisper(); return }
+        if (phoneVoice != null) { phoneVoice?.stop(); return }
         if (voicePanel != null) return
         commitComposing(false)
-        // no key in this build, or Whisper is cooling down after a 429 / bad key → the phone's voice, without friction
-        if (prefs.useWhisper && android.os.SystemClock.elapsedRealtime() >= whisperPausedUntil) { startWhisper(); return }
+        val whisperOk = prefs.whisperReady && android.os.SystemClock.elapsedRealtime() >= whisperPausedUntil
+        val wantWhisper = when (prefs.voiceEngine) {
+            "whisper" -> true
+            "phone" -> false
+            else -> !voiceBangla() // smart: Google for Bangla, Whisper for English
+        }
+        if (wantWhisper && whisperOk) { startWhisper(); return }
         startPhoneVoice()
     }
 
+    private fun micAllowed() = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun askMic() {
+        try {
+            startActivity(Intent(this, MicPermissionActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+        } catch (_: Exception) { toast(L("মাইকের অনুমতি দিন: ফোনের সেটিংস › অ্যাপ › মাত্রা-কী › অনুমতি", "Allow the microphone: phone Settings › Apps › MatraKi › Permissions")) }
+    }
+
+    /** The phone's own recognizer (Google): inside the keyboard's VoicePanel, else the RecognizerIntent activity. */
     private fun startPhoneVoice() {
-        val bangla = if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH
-        val lang = if (bangla) "bn-BD" else "en-US"
+        val lang = if (voiceBangla()) "bn-BD" else "en-US"
+        if (!micAllowed()) { askMic(); return }
+        if (!PhoneVoice.available(this)) { startVoiceActivity(lang); return }
+        val silence = prefs.voiceSilenceS.coerceIn(0, 10)
+        lateinit var panel: VoicePanel
+        lateinit var pv: PhoneVoice
+        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { pv.stop() }, { cancelPhoneVoice() }, prefs.uiEnglish, google = true)
+        pv = PhoneVoice(this, lang, if (silence > 0) silence * 1000 else 3000,
+            onReady = { panel.listening() },
+            onLevel = { l -> panel.level(l) },
+            onPartial = { t -> panel.partial(t) },
+            onFinal = { t -> if (phoneVoice === pv) { phoneVoice = null; phoneVoiceDone(t) } },
+            onNothing = { if (phoneVoice === pv) { phoneVoice = null; toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper() } },
+            onPermission = { if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); askMic() } },
+            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) } })
+        voiceField = fieldKey(currentInputEditorInfo)
+        phoneVoice = pv; voicePanel = panel
+        panel.onGone = { if (voicePanel === panel) { if (phoneVoice != null) cancelPhoneVoice() else voicePanel = null } }
+        openPanel(panel)
+        if (!pv.start()) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) }
+    }
+
+    /** Final text from the in-keyboard recognizer: AI cleanup (if on), else the offline tidy-up, then commit. */
+    private fun phoneVoiceDone(raw: String) {
+        val key = prefs.activeKey
+        val ai = prefs.voiceAiClean && key.isNotBlank()
+        val local = prefs.voiceClean
+        if (!ai) { closeWhisper(); deliverWhisper(if (local) VoiceClean.clean(raw) else raw.trim()); return }
+        voicePanel?.busy(cleanup = true)
+        val id = ++voiceJob
+        Thread {
+            val out = (try { Groq.cleanup(key, raw) } catch (_: Exception) { null }) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+            ui.post {
+                if (id != voiceJob) return@post
+                closeWhisper()
+                if (out.isBlank()) toast(L("কিছু শোনা যায়নি", "Nothing was heard")) else deliverWhisper(out)
+            }
+        }.start()
+    }
+
+    private fun cancelPhoneVoice() {
+        voiceJob++
+        phoneVoice?.cancel(); phoneVoice = null
+        closeWhisper()
+    }
+
+    /** The old full-screen RecognizerIntent dialog (v3.7), for phones whose recognizer can't run inside the keyboard. */
+    private fun startVoiceActivity(lang: String) {
         val probe = VoiceInput.intent(lang)
         if (packageManager.queryIntentActivities(probe, 0).isEmpty()) {
-            Toast.makeText(this, "ভয়েস টাইপিং পাওয়া যায়নি। Google অ্যাপ বা স্পিচ সার্ভিস চালু করুন।", Toast.LENGTH_LONG).show(); return
+            Toast.makeText(this, L("ভয়েস টাইপিং পাওয়া যায়নি। Google অ্যাপ বা স্পিচ সার্ভিস চালু করুন।", "No voice typing found. Turn on the Google app or a speech service."), Toast.LENGTH_LONG).show(); return
         }
         VoiceInput.targetPkg = currentInputEditorInfo?.packageName
         try {
             startActivity(Intent(this, VoiceActivity::class.java).putExtra("lang", lang)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
-        } catch (_: Exception) { toast("ভয়েস টাইপিং চালু করা গেল না") }
+        } catch (_: Exception) { toast(L("ভয়েস টাইপিং চালু করা গেল না", "Couldn't start voice typing")) }
     }
 
     // ---------------------------------------------------------------- Whisper voice (v3.8)
     private var voicePanel: VoicePanel? = null
     private var recorder: VoiceRecorder? = null
+    private var phoneVoice: PhoneVoice? = null
     private var voiceJob = 0
     private var voiceField: String? = null
     private var voiceHint = ""
@@ -402,16 +479,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     private fun startWhisper() {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            try {
-                startActivity(Intent(this, MicPermissionActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
-            } catch (_: Exception) { toast("মাইকের অনুমতি দিন: ফোনের সেটিংস › অ্যাপ › মাত্রা-কী › অনুমতি") }
-            return
-        }
+        if (!micAllowed()) { askMic(); return }
         val silence = prefs.voiceSilenceS.coerceIn(0, 10)
         lateinit var panel: VoicePanel
-        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { finishWhisper() }, { cancelWhisper() })
+        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { finishWhisper() }, { cancelWhisper() }, prefs.uiEnglish)
         val maxS = prefs.voiceMaxS
         val rec = VoiceRecorder(cacheDir, silence * 1000, maxS * 1000, { l -> panel.level(l) }) { reason ->
             when (reason) {
@@ -640,6 +711,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onFinishInputView(finishingInput: Boolean) {
         // keyboard hidden while recording: drop the recording (a transcription already under way still finishes)
         if (recorder != null) cancelWhisper()
+        if (phoneVoice != null) cancelPhoneVoice()
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; selecting = false

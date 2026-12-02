@@ -71,22 +71,27 @@ class MicView(ctx: Context, private val th: Theme) : View(ctx) {
 }
 
 /**
- * The recording UI that replaces the keys while Whisper voice typing is active (Onyx / brass):
- * ✕ cancel · «শুনছি…» + timer · ✓ stop and send; then «লিখছি…» while Groq transcribes.
+ * The recording UI that replaces the keys while voice typing is active (Onyx / brass):
+ * ✕ cancel · «শুনছি…» + timer · ✓ stop and send; then «লিখছি…» while Groq transcribes or tidies.
+ * v3.10: also hosts the phone's own recognizer (Google), with its live partial text under the mic.
  */
 class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val bnDigits: Boolean, silenceS: Int,
-                 private val onSend: () -> Unit, private val onCancel: () -> Unit) : LinearLayout(ctx) {
+                 private val onSend: () -> Unit, private val onCancel: () -> Unit,
+                 private val en: Boolean = false, private val google: Boolean = false) : LinearLayout(ctx) {
     private val mic = MicView(ctx, th)
     private val status: TextView
     private val timer: TextView
     private val hint: TextView
     private val send: TextView
     private val icon: ImageView
+    private val live: TextView
     private val started = System.currentTimeMillis()
     private var working = false
     var onGone: (() -> Unit)? = null
 
     private fun num(s: String) = if (bnDigits) SmartTools.bnDigits(s) else s
+    private fun L(bn: String, e: String) = if (en) e else bn
+    private val engine get() = if (google) L("Google ভয়েস", "Google voice") else "Whisper AI"
 
     init {
         orientation = VERTICAL; setBackgroundColor(th.bg)
@@ -95,18 +100,18 @@ class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val b
         val cancel = TextView(ctx).apply {
             text = "✕"; gravity = Gravity.CENTER; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             background = Ui.bgStroke(th.special, d(23f).toFloat(), th.border, d(1f)); isClickable = true
-            contentDescription = "বাতিল"; setOnClickListener { onCancel() }
+            contentDescription = L("বাতিল", "Cancel"); setOnClickListener { onCancel() }
         }
         top.addView(cancel, LayoutParams(d(46f), d(46f)))
         val mid = LinearLayout(ctx).apply { orientation = VERTICAL; gravity = Gravity.CENTER }
-        status = TextView(ctx).apply { text = "শুনছি…"; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = Ui.bangla ?: Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER }
+        status = TextView(ctx).apply { text = if (google) L("চালু হচ্ছে…", "Starting…") else L("শুনছি…", "Listening…"); setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = Ui.bangla ?: Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER }
         timer = TextView(ctx).apply { text = num("0:00"); setTextColor(th.accent); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); typeface = Ui.bangla ?: Typeface.MONOSPACE; gravity = Gravity.CENTER }
         mid.addView(status); mid.addView(timer)
         top.addView(mid, LayoutParams(0, -2, 1f))
         send = TextView(ctx).apply {
             text = "✓"; gravity = Gravity.CENTER; setTextColor(th.accentText); setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f); typeface = Typeface.DEFAULT_BOLD
             background = Ui.bg(th.accent, d(23f).toFloat()); isClickable = true
-            contentDescription = "থামুন ও লিখুন"; setOnClickListener { if (!working) onSend() }
+            contentDescription = L("থামুন ও লিখুন", "Stop and type"); setOnClickListener { if (!working) onSend() }
         }
         top.addView(send, LayoutParams(d(46f), d(46f)))
         addView(top, LayoutParams(-1, -2))
@@ -118,8 +123,18 @@ class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val b
         box.setOnClickListener { if (!working) onSend() }
         addView(box, LayoutParams(-1, 0, 1f))
 
+        live = TextView(ctx).apply {
+            setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = Ui.bangla; gravity = Gravity.CENTER
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.START; setPadding(d(14f), 0, d(14f), d(4f)); visibility = GONE
+        }
+        addView(live, LayoutParams(-1, -2))
+
         hint = TextView(ctx).apply {
-            text = if (silenceS > 0) "থামলে ${num(silenceS.toString())} সেকেন্ড পর নিজেই লিখে দেবে · Whisper AI" else "শেষ হলে ✓ চাপুন · Whisper AI"
+            text = when {
+                google -> L("থামলে নিজেই লিখে দেবে, বা ✓ চাপুন · ", "Stops by itself when you pause, or tap ✓ · ") + engine
+                silenceS > 0 -> L("থামলে ${num(silenceS.toString())} সেকেন্ড পর নিজেই লিখে দেবে · ", "Types by itself after ${silenceS} s of silence · ") + engine
+                else -> L("শেষ হলে ✓ চাপুন · ", "Tap ✓ when done · ") + engine
+            }
             setTextColor(th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = Ui.bangla; gravity = Gravity.CENTER
             setPadding(d(10f), 0, d(10f), d(10f))
         }
@@ -137,11 +152,18 @@ class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val b
 
     fun level(l: Float) { if (!working) mic.push(l) }
 
-    /** Switches to «লিখছি…» while the recording is transcribed. */
-    fun busy() {
+    /** The recognizer is ready: «শুনছি…». */
+    fun listening() { if (!working) status.text = L("শুনছি…", "Listening…") }
+
+    /** Live partial text from the phone's recognizer. */
+    fun partial(t: String) { if (working) return; live.text = t; live.visibility = if (t.isBlank()) GONE else VISIBLE }
+
+    /** Switches to «লিখছি…» while the recording is transcribed, or (Google) while AI cleanup tidies the text. */
+    fun busy(cleanup: Boolean = false) {
         working = true; mic.busy = true
-        status.text = "লিখছি…"; send.alpha = 0.35f
-        hint.text = "Whisper AI লেখা বানাচ্ছে · ✕ চাপলে বাতিল"
+        status.text = L("লিখছি…", "Writing…"); send.alpha = 0.35f
+        hint.text = if (cleanup) L("AI ক্লিনআপ দাঁড়ি-কমা ঠিক করছে · ✕ চাপলে বাতিল", "AI cleanup is fixing punctuation · ✕ to cancel")
+                    else L("Whisper AI লেখা বানাচ্ছে · ✕ চাপলে বাতিল", "Whisper AI is writing · ✕ to cancel")
     }
 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); onGone?.invoke() }
@@ -161,8 +183,8 @@ class MicPermissionActivity : Activity() {
         if (savedInstanceState != null) return
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L("মাইক্রোফোনের অনুমতি", "Microphone permission"))
-            .setMessage(L("Whisper AI দিয়ে বলে লিখতে মাত্রা-কী-কে মাইক্রোফোন ব্যবহারের অনুমতি দিন।\n\nমাইক শুধু তখনই চালু হয় যখন আপনি কিবোর্ডের মাইক বোতাম চাপেন। কথাটা লেখায় রূপান্তরের জন্য Groq-এ (Whisper AI) পাঠানো হয়, তারপর ফোন থেকে রেকর্ডিং মুছে যায়। কোনো সেটআপ লাগবে না।",
-                "To type by voice with Whisper AI, allow MatraKi to use the microphone.\n\nThe mic only turns on when you tap the keyboard's mic button. The recording is sent to Groq (Whisper AI) to turn it into text, then deleted from the phone. No setup needed."))
+            .setMessage(L("কিবোর্ডের ভেতরেই বলে লিখতে মাত্রা-কী-কে মাইক্রোফোন ব্যবহারের অনুমতি দিন।\n\nমাইক শুধু তখনই চালু হয় যখন আপনি কিবোর্ডের মাইক বোতাম চাপেন। বাংলা কথা ফোনের নিজের ভয়েস সার্ভিস (Google) লেখে; ইংরেজি রেকর্ডিং Groq-এ (Whisper AI) যায়, তারপর ফোন থেকে মুছে যায়। কোনো সেটআপ লাগবে না।",
+                "To type by voice right inside the keyboard, allow MatraKi to use the microphone.\n\nThe mic only turns on when you tap the keyboard's mic button. Bangla speech is written by your phone's own voice service (Google); English recordings go to Groq (Whisper AI), then are deleted from the phone. No setup needed."))
             .setPositiveButton(L("অনুমতি দিন", "Allow")) { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 5) }
             .setNegativeButton(L("এখন না", "Not now")) { _, _ -> done() }
             .setOnCancelListener { done() }
@@ -178,7 +200,7 @@ class MicPermissionActivity : Activity() {
             Toast.makeText(this, L("সেটিংসে «অনুমতি › মাইক্রোফোন» চালু করুন", "Turn on Permissions › Microphone in settings"), Toast.LENGTH_LONG).show()
             try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         } else {
-            Toast.makeText(this, L("মাইকের অনুমতি ছাড়া Whisper ভয়েস চলবে না", "Whisper voice needs the microphone permission"), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, L("মাইকের অনুমতি ছাড়া কিবোর্ডের ভেতরের ভয়েস চলবে না", "In-keyboard voice needs the microphone permission"), Toast.LENGTH_LONG).show()
         }
         done()
     }

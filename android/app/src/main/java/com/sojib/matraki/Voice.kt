@@ -50,7 +50,7 @@ class VoiceActivity : Activity() {
     }
 
     private fun noRecognizer() {
-        Toast.makeText(this, "ভয়েস টাইপিং পাওয়া যায়নি। Google অ্যাপ বা স্পিচ সার্ভিস চালু করুন।", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, if (Prefs(this).uiEnglish) "No voice typing found. Turn on the Google app or a speech service." else "ভয়েস টাইপিং পাওয়া যায়নি। Google অ্যাপ বা স্পিচ সার্ভিস চালু করুন।", Toast.LENGTH_LONG).show()
         finish()
     }
 
@@ -58,12 +58,24 @@ class VoiceActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val raw = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
-        if (!raw.isNullOrBlank()) {
-            val out = if (Prefs(this).voiceClean) VoiceClean.clean(raw) else raw.trim()
-            if (out.isNotEmpty()) VoiceInput.deliver(out)
-        }
-        finish(); overridePendingTransition(0, 0)
+        if (raw.isNullOrBlank()) { close(); return }
+        val prefs = Prefs(this)
+        val offline = if (prefs.voiceClean) VoiceClean.clean(raw) else raw.trim()
+        val key = prefs.activeKey
+        if (!prefs.voiceAiClean || key.isBlank()) { if (offline.isNotEmpty()) VoiceInput.deliver(offline); close(); return }
+        // v3.10: AI cleanup (Groq) before the keyboard commits; this invisible activity stays up until it answers
+        // (at most 6 s, then the offline tidy-up is used) so the text is ready when the field gets focus again.
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var sent = false
+        fun send(t: String) { if (sent) return; sent = true; if (t.isNotEmpty()) VoiceInput.deliver(t); close() }
+        h.postDelayed({ send(offline) }, 6000)
+        Thread {
+            val out = try { Groq.cleanup(key, raw) } catch (_: Exception) { null }
+            h.post { send(out ?: offline) }
+        }.start()
     }
+
+    private fun close() { if (!isFinishing) { finish(); overridePendingTransition(0, 0) } }
 }
 
 /** Wispr-Flow-style tidy-up of dictated text: drops fillers and stutters, fixes case, ends the sentence. */

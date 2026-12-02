@@ -324,7 +324,7 @@ class SettingsActivity : Activity() {
     private val entries = listOf(
         Entry("typing", R.drawable.ic_keyboard, "টাইপিং ও সাজেশন", "স্মার্ট অভিধান, অটো-কারেক্ট, প্রেডিকশন", "typing suggestion autocorrect dictionary বানান prediction digits সংখ্যা", "Typing & suggestions", "Smart dictionary, autocorrect, prediction"),
         Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
-        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বিল্ট-ইন Whisper AI, নিজের কী, ফোনের ভয়েস", "voice whisper groq mic speech dictation ভয়েস মাইক বলে লেখা", "Voice", "Built-in Whisper AI, own key, phone voice"),
+        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বাংলায় Google, ইংরেজিতে Whisper, AI ক্লিনআপ", "voice whisper google groq mic speech dictation ভয়েস মাইক বলে লেখা", "Voice", "Google for Bangla, Whisper for English, AI cleanup"),
         Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, ইউনিট, তারিখ, ইমোজি কোড", "calculator unit date emoji @today = smart", "Smart tools", "Calculator, units, date, emoji codes"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
         Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, সংখ্যার সারি, লং-প্রেস", "height size one hand number row emoji row long press ইমোজি", "Height & one-handed mode", "Size, number row, long press"),
@@ -652,14 +652,19 @@ class SettingsActivity : Activity() {
     // =============================================================== voice (v3.8; v3.9 built-in key)
     private fun voicePage(c: LinearLayout, col: LinearLayout, e: Entry) {
         c.addView(title(L("ভয়েস ইঞ্জিন", "Voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
-        segmented(c, listOf("Whisper AI" to 1, L("ফোনের ভয়েস", "Phone voice") to 0), if (prefs.voiceEngine == "whisper") 1 else 0) {
-            prefs.voiceEngine = if (it == 1) "whisper" else "phone"; openSub(e)
+        val engines = listOf("smart", "phone", "whisper")
+        chipGrid(c, listOf(L("স্মার্ট (বাংলায় Google, ইংরেজিতে Whisper)", "Smart (Google for Bangla, Whisper for English)"),
+            L("শুধু ফোনের ভয়েস", "Phone voice only"), L("শুধু Whisper", "Whisper only")), engines.indexOf(prefs.voiceEngine).coerceAtLeast(0), cols = 1) {
+            prefs.voiceEngine = engines[it]; openSub(e)
         }
-        c.addView(small(when {
-            prefs.voiceEngine != "whisper" -> L("ফোনের নিজের স্পিচ সার্ভিস (সাধারণত Google) কথা শুনে লেখে।", "Your phone's own speech service (usually Google) listens and types.")
-            prefs.activeKey.isNotBlank() -> L("বিল্ট-ইন Whisper AI: মাত্রা-কী নিজে কথা রেকর্ড করে OpenAI Whisper-এ (Groq) পাঠায়। বাংলায় নির্ভুল, যতিচিহ্নসহ লেখা। কোনো সেটআপ লাগবে না। Whisper ব্যস্ত থাকলে বা ইন্টারনেট না পেলে ফোনের ভয়েস নিজে চালু হয়।",
-                "Built-in Whisper AI: MatraKi records your speech and sends it to OpenAI Whisper on Groq. Accurate Bangla with punctuation, no setup. If Whisper is busy or unreachable, the phone's voice takes over.")
-            else -> L("এই বিল্ডে বিল্ট-ইন কী নেই। নিচে নিজের Groq কী দিন, নইলে ফোনের ভয়েস চলবে।", "This build has no built-in key. Add your own Groq key below, or the phone's voice is used.")
+        c.addView(small(when (prefs.voiceEngine) {
+            "phone" -> L("ফোনের নিজের স্পিচ সার্ভিস (সাধারণত Google) কিবোর্ডের ভেতরেই কথা শুনে লেখে, বাংলা ও ইংরেজি দুটোতেই। AI ক্লিনআপ চালু থাকলে দাঁড়ি-কমা ঠিক করে।",
+                "Your phone's own speech service (usually Google) listens right inside the keyboard, for Bangla and English. AI cleanup fixes the punctuation when it's on.")
+            "whisper" -> if (prefs.whisperReady) L("সব ভাষায় Whisper AI: মাত্রা-কী নিজে কথা রেকর্ড করে OpenAI Whisper-এ (Groq) পাঠায়। Whisper ব্যস্ত থাকলে বা ইন্টারনেট না পেলে ফোনের ভয়েস নিজে চালু হয়।",
+                "Whisper AI for every language: MatraKi records your speech and sends it to OpenAI Whisper on Groq. If Whisper is busy or unreachable, the phone's voice takes over.")
+                else L("এই বিল্ডে বিল্ট-ইন কী নেই। নিচে নিজের Groq কী দিন, নইলে ফোনের ভয়েস চলবে।", "This build has no built-in key. Add your own Groq key below, or the phone's voice is used.")
+            else -> L("বাংলায় ফোনের Google ভয়েস কিবোর্ডের ভেতরেই শোনে (বাংলায় সবচেয়ে নির্ভুল), তারপর AI ক্লিনআপ দাঁড়ি-কমা বসায়। ইংরেজিতে Whisper AI। কোনো সেটআপ লাগবে না।",
+                "Bangla: your phone's Google voice listens right inside the keyboard (the most accurate for Bangla), then AI cleanup adds the punctuation. English: Whisper AI. No setup needed.")
         }).apply { setPadding(0, dp(10), 0, 0) })
 
         val k = card(col)
@@ -724,11 +729,11 @@ class SettingsActivity : Activity() {
             "Your key stays inside the app on this phone and is never put in backup files. Recordings go to Groq only to be transcribed, then are deleted from the phone.")).apply { setPadding(0, dp(6), 0, 0) })
 
         val o = card(col)
-        o.addView(title(L("Whisper-এর ভাষা", "Whisper language"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
+        o.addView(title(L("ভয়েসের ভাষা", "Voice language"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
         val langs = listOf("layout", "auto", "bn", "en")
         chipGrid(o, listOf(L("লেআউট অনুযায়ী", "Follow layout"), L("অটো", "Auto"), L("বাংলা", "Bangla"), "English"), langs.indexOf(prefs.voiceLang).coerceAtLeast(0)) { prefs.voiceLang = langs[it]; openSub(e) }
-        o.addView(small(L("«লেআউট অনুযায়ী»: বাংলা লেআউটে বাংলা, English লেআউটে English। «অটো»: Whisper নিজে ভাষা চিনে নেয়।", "«Follow layout»: Bangla on Bangla layouts, English on English. «Auto»: Whisper detects the language.")).apply { setPadding(0, dp(8), 0, dp(4)) })
-        pill(o, L("AI ক্লিনআপ", "AI cleanup"), prefs.voiceAiClean, L("Wispr-এর মতো: উম/আ/মানে বাদ, «৬টায়, না না ৭টায়» → «৭টায়», ঠিক দাঁড়ি-কমা। ভাষা বা অর্থ বদলায় না।", "Wispr-style: drops um/uh, applies self-corrections, fixes punctuation. Never translates or adds words.")) { prefs.voiceAiClean = it }
+        o.addView(small(L("«লেআউট অনুযায়ী»: বাংলা লেআউটে বাংলা, English লেআউটে English। «বাংলা» বাছলে স্মার্ট মোডে সবসময় Google ভয়েস। «অটো»: Whisper নিজে ভাষা চিনে নেয়।", "«Follow layout»: Bangla on Bangla layouts, English on English. «Bangla» always uses Google voice in Smart mode. «Auto»: Whisper detects the language.")).apply { setPadding(0, dp(8), 0, dp(4)) })
+        pill(o, L("AI ক্লিনআপ", "AI cleanup"), prefs.voiceAiClean, L("Google বা Whisper-এর লেখা Groq AI গুছিয়ে দেয়: উম/আ/মানে বাদ, «৬টায়, না না ৭টায়» → «৭টায়», ঠিক দাঁড়ি (।), প্রশ্নবোধক (?) আর কমা, শুধু স্পষ্ট বানান ভুল ঠিক। ভাষা বা অর্থ বদলায় না।", "Groq AI tidies Google's or Whisper's text: drops um/uh, applies self-corrections, adds । ? and commas, fixes only obvious spelling. Never translates or adds words.")) { prefs.voiceAiClean = it }
         pill(o, L("দ্রুত মোড", "Fast mode"), prefs.voiceFast, L("সব রেকর্ডিংয়ে whisper-large-v3-turbo: বেশি দ্রুত, বাংলায় একটু কম নির্ভুল। ৩০ সেকেন্ডের বেশি লম্বা রেকর্ডিংয়ে এটা এমনিতেই চলে।", "whisper-large-v3-turbo for every clip: faster, slightly less accurate for Bangla. Clips over 30 s always use it.")) { prefs.voiceFast = it }
         slider(o, L("চুপ থাকলে নিজে থামবে (সেকেন্ড, ০ = বন্ধ)", "Auto-stop after silence (s, 0 = off)"), 0, 6, prefs.voiceSilenceS, "") { prefs.voiceSilenceS = it }
         slider(o, L("একবারে সর্বোচ্চ রেকর্ডিং (সেকেন্ড)", "Longest recording (s)"), 15, 120, prefs.voiceMaxS, "") { prefs.voiceMaxS = it }

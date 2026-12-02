@@ -1,12 +1,12 @@
 {
-  "versionCode": 22,
-  "versionName": "3.9",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.9.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.9.apk",
+  "versionCode": 23,
+  "versionName": "3.10",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.10.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.10.apk",
   "minSdk": 24,
   "date": "2026-12-02",
-  "notes_bn": "বিল্ট-ইন Whisper AI ভয়েস: কোনো সেটআপ বা কী লাগবে না, মাইক চাপলেই নির্ভুল বাংলা বা ইংরেজি লেখা\nনিজের Groq কী ঐচ্ছিক: সেটিংস › ভয়েস-এ দিলে সেটাই ব্যবহার হবে; «বিল্ট-ইন কী ব্যবহার করুন» দিয়ে ফেরা যায়\nWhisper ব্যস্ত বা ইন্টারনেট না পেলে ফোনের ভয়েস নিজেই চালু হয়\nএকবারে সর্বোচ্চ ৬০ সেকেন্ড (সেটিংসে ২ মিনিট পর্যন্ত); চুপ থাকা রেকর্ডিং পাঠানো হয় না; লম্বা রেকর্ডিংয়ে দ্রুত মডেল",
-  "notes_en": "Built-in Whisper AI voice: no setup and no key needed, tap the mic for accurate Bangla or English\nYour own Groq key is optional: add it in Settings › Voice to use it instead; «Use built-in key» switches back\nIf Whisper is busy or unreachable, the phone's voice takes over automatically\nUp to 60 s per recording (2 minutes max in settings); silent recordings are never sent; long clips use the faster model",
-  "sha256": "ced4829391c32f2567aa36634651e0d659ba335fe08ad8b583bcda0094ee3b7e",
-  "size": 4313269
+  "notes_bn": "বাংলা ভয়েস এখন ফোনের নিজের Google ভয়েস দিয়ে, কিবোর্ডের ভেতরেই, বলার সাথে সাথে লেখা দেখায়: আগের চেয়ে অনেক নির্ভুল\nAI ক্লিনআপ ঠিক দাঁড়ি (।), প্রশ্নবোধক (?) আর কমা বসায়, উম/আ বাদ দেয়, «কাল, মানে পরশু» → «পরশু»\nইংরেজিতে আগের মতো Whisper AI; নতুন ডিফল্ট «স্মার্ট» সবার জন্য (সেটিংস › ভয়েস: স্মার্ট / শুধু ফোনের ভয়েস / শুধু Whisper)\nকিবোর্ডের ভেতরের ভয়েস না চললে ফোনের ভয়েস ডায়ালগ নিজেই খোলে",
+  "notes_en": "Bangla voice now uses your phone's own Google voice, right inside the keyboard, with live text as you speak: far more accurate than before\nAI cleanup adds proper Bangla punctuation (। ? commas), drops um/uh and applies self-corrections («কাল, মানে পরশু» → «পরশু»)\nEnglish voice keeps Whisper AI; new default engine «Smart» for everyone (Settings › Voice: Smart / Phone voice only / Whisper only)\nIf the in-keyboard voice isn't available, the phone's voice dialog opens instead",
+  "sha256": "0fd9767eb4688ef0ea823b493ac11be6d0e9009049f99cdfcf2a3545d044a163",
+  "size": 4318465
 }

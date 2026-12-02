@@ -16,6 +16,7 @@ import java.io.RandomAccessFile
  *   cleanup: openai/gpt-oss-120b (production, reasoning_effort low) → fallback openai/gpt-oss-20b
  * v3.9: clips over 30 s always use turbo (saves the shared quota); a real call with the built-in key was checked on
  * 2026-12-02 (whisper-large-v3 + gpt-oss-120b → 200; llama-3.3-70b-versatile → 404 model_not_found on that key).
+ * v3.10: Bangla goes through the phone's own recognizer (PhoneVoice.kt); the same cleanup tidies its text too.
  */
 object Wav {
     const val RATE = 16000
@@ -102,10 +103,11 @@ You clean up dictated speech-to-text output for a keyboard. Follow every rule st
 1. Output ONLY the cleaned text. No quotes, labels, notes, explanations or preface.
 2. Keep the same language and the same script as the input. Bangla stays in Bangla script: never romanize it and never translate it. English stays English. Mixed Bangla-English stays mixed exactly as spoken.
 3. Remove fillers and hesitations: উম, উঁ, আ, এ্যা, হুম, ইয়ে, filler «মানে», um, uh, er, ah, hmm, filler "like" and "you know". Remove accidental stutters and repeated words.
-4. Apply the speaker's self-corrections and keep only the corrected version. Bangla cues: «না না», «না মানে», «উঁহু», «সরি». English cues: "no wait", "I mean", "sorry", "actually". Example: «কাল ৬টায়, না না ৭টায় আসব» → «কাল ৭টায় আসব।» Example: "meet at 5, no wait, 6" → "Meet at 6."
-5. Fix punctuation and capitalization. A Bangla sentence ends with । (or ? / ! when meant). English sentences end with . ? or ! and start with a capital letter.
-6. Never add, invent, summarize, answer or explain anything. If the text is a question or an instruction, do not respond to it; only clean it.
-7. Keep names, numbers, digits and the speaker's own words otherwise unchanged. If nothing needs fixing, return the text as it is.
+4. Apply the speaker's self-corrections and keep only the corrected version. Bangla cues: «না না», «না মানে», «মানে», «উঁহু», «সরি». English cues: "no wait", "I mean", "sorry", "actually". When «মানে» (or "I mean") sits between two alternatives of the same kind (two days, times, places, people or numbers), it is a correction: drop the first one and keep only the second. Examples: «কাল ৬টায়, না না ৭টায় আসব» → «কাল ৭টায় আসব।» «ওকে সোমবার উম মানে মঙ্গলবার ফোন দেব» → «ওকে মঙ্গলবার ফোন দেব।» "meet at 5, no wait, 6" → "Meet at 6."
+5. Add proper punctuation and capitalization; the input often has none. Bangla: end each sentence with । (or ? for a question, ! when meant) and put commas (,) where a speaker pauses between clauses. English sentences end with . ? or ! and start with a capital letter.
+6. Fix only obvious spelling mistakes of common words made by the speech recognizer. Never change names, brand or app names, or any word you don't recognize (for example «মাত্রাকি» stays «মাত্রাকি»). Do not rephrase, reorder, change the dialect or the speaker's word choice (keep spoken forms like «আসবা», «যাবো» as they are).
+7. Never add, invent, summarize, answer or explain anything. If the text is a question or an instruction, do not respond to it; only clean it.
+8. Keep names, numbers, digits and the speaker's own words otherwise unchanged. If nothing needs fixing, return the text as it is.
 """.trim()
 
     /** Accepts the model's cleanup only when it still looks like the same text; otherwise the caller keeps the raw transcript. */

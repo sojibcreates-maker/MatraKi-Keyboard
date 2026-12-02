@@ -14,7 +14,7 @@
 ### মাত্রা-কী — বাংলা কিবোর্ড · Type Smarter. Write Better.
 
 [![Desktop Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Desktop&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
-[![Android APK](https://img.shields.io/badge/Android-v3.9%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.9)
+[![Android APK](https://img.shields.io/badge/Android-v3.10%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.10)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-8b5cf6?style=for-the-badge)](#-download-matraki)
 [![Auto-correct entries](https://img.shields.io/badge/Auto--correct-38%2C592%20entries-10b981?style=for-the-badge)](data/autocorrect.json)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](LICENSE)
@@ -51,11 +51,11 @@ Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the 
 
 ## 📥 Download MatraKi
 
-Desktop **v1.2.0** · Android **v3.9** · all builds are free.
+Desktop **v1.2.0** · Android **v3.10** · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
-| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.9.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.9.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.9) |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.10.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.10.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.10) |
 | **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
 | **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
 | **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
@@ -90,14 +90,15 @@ Desktop **v1.2.0** · Android **v3.9** · all builds are free.
 
 ## 📱 MatraKi for Android — Bangla Keyboard APK
 
-**MatraKi for Android v3.9** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
+**MatraKi for Android v3.10** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
 
-**[⬇ Download MatraKi-Keyboard-v3.9.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.9.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.9) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+**[⬇ Download MatraKi-Keyboard-v3.10.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.10.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.10) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
 
 **Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Bijoy (classic) · National (Jatiya) · InScript · Avro Easy · Borno · Handwriting (হাতে লেখা) · English (QWERTY). Turn them on in Settings › Layouts; long-press the space bar to switch.
 
 **Features:**
-- **New in v3.9:** built-in Whisper AI voice, no setup: the mic works right away with no key; your own Groq key is optional, and the phone's voice takes over if Whisper is busy
+- **New in v3.10:** hybrid voice: Bangla uses your phone's own Google voice right inside the keyboard (live text, far more accurate), then AI cleanup adds । ? and commas and applies self-corrections; English keeps Whisper AI. New default engine «Smart» (Settings › Voice: Smart / Phone voice only / Whisper only)
+- **v3.9:** built-in Whisper AI voice, no setup: the mic works right away with no key; your own Groq key is optional, and the phone's voice takes over if Whisper is busy
 - **v3.8:** Whisper AI voice typing (OpenAI Whisper on Groq): records inside the keyboard with a live level meter, accurate Bangla and English, and AI cleanup that drops fillers, applies self-corrections and fixes punctuation without translating
 - **v3.7:** National (Jatiya), Bijoy, InScript and Avro Easy layouts; a handwriting pad (write Bangla or English with your finger, recognized online); voice typing from the toolbar mic with Wispr-Flow-style cleanup (drops um/uh, adds । or .)
 - Glide typing, next-word prediction and spelling fixes; learns the words you type
@@ -261,7 +262,7 @@ Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input meth
 
 <details>
 <summary><b>Is there an Android version?</b></summary>
-Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.9.apk">MatraKi for Android v3.9</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.10.apk">MatraKi for Android v3.10</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
 </details>
 
 <details>

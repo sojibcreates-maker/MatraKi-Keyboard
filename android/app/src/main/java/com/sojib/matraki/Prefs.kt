@@ -215,9 +215,20 @@ class Prefs(ctx: Context) {
     val usingOwnKey get() = groqKey.isNotBlank()
     /** The key a Whisper call uses: the user's own when set, else the built-in one ("" in builds without it). */
     val activeKey: String get() = groqKey.ifBlank { BuiltInKey.value }
-    /** "phone" = the phone's speech recognizer, "whisper" = Whisper on Groq. Default: Whisper whenever a key is available. */
-    var voiceEngine: String get() = sp.getString("voice_engine", null) ?: if (activeKey.isNotBlank()) "whisper" else "phone"; set(v) = sp.edit().putString("voice_engine", v).apply()
-    val useWhisper get() = voiceEngine == "whisper" && activeKey.isNotBlank()
+    /**
+     * v3.10: "smart" = Bangla through the phone's own recognizer (Google) inside the keyboard, English through Whisper;
+     * "phone" = always the phone's recognizer; "whisper" = always Whisper on Groq. Smart is the default for everyone:
+     * an engine chosen in v3.8/v3.9 is reset to smart once (the "voice_v310" flag), later choices are kept.
+     */
+    var voiceEngine: String
+        get() {
+            if (!sp.getBoolean("voice_v310", false)) { sp.edit().putString("voice_engine", "smart").putBoolean("voice_v310", true).apply(); return "smart" }
+            return when (val v = sp.getString("voice_engine", null)) { "phone", "whisper", "smart" -> v; else -> "smart" }
+        }
+        set(v) = sp.edit().putString("voice_engine", v).putBoolean("voice_v310", true).apply()
+    /** Whisper can run at all (a key is available). */
+    val whisperReady get() = activeKey.isNotBlank()
+    val useWhisper get() = voiceEngine == "whisper" && whisperReady
     /** Longest single recording in seconds (default 60, at most 120) to protect the shared quota. */
     var voiceMaxS: Int get() = sp.getInt("voice_max_s", 60).coerceIn(15, 120); set(v) = sp.edit().putInt("voice_max_s", v.coerceIn(15, 120)).apply()
     /** "layout" (follow the current layout), "auto", "bn", "en" */
