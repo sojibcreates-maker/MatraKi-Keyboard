@@ -22,11 +22,11 @@ interface KeyListener {
 }
 
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
-    var theme: Theme = Themes.onyx
-    var rows: List<List<Key>> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidate() }
-    var shift = 0; set(v) { field = v; invalidate() }
-    var enterLabel = "⏎"; set(v) { field = v; invalidate() }
-    var spaceLabel = ""; set(v) { field = v; invalidate() }
+    var theme: Theme = Themes.onyx; set(v) { field = v; invalidateBase() }
+    var rows: List<List<Key>> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidateBase() }
+    var shift = 0; set(v) { if (field != v) { field = v; invalidateBase() } }
+    var enterLabel = "⏎"; set(v) { if (field != v) { field = v; invalidateBase() } }
+    var spaceLabel = ""; set(v) { if (field != v) { field = v; invalidateBase() } }
     var showPreview = true
     var keyHeightPx = dp(54f)
     var numberRowIndex = -1
@@ -35,9 +35,22 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var borders = true
     var longPressMs = 320L
     var deleteRepeatMs = 45L
-    var oneHand = 0; set(v) { field = v; layoutKeys(); invalidate() }
-    var banglaFace: Typeface? = null
-    var incognito = false; set(v) { field = v; invalidate() }
+    var oneHand = 0; set(v) { field = v; layoutKeys(); invalidateBase() }
+    var banglaFace: Typeface? = null; set(v) { field = v; invalidateBase() }
+    var incognito = false; set(v) { if (field != v) { field = v; invalidateBase() } }
+
+    // v3.13: the idle keyboard (every key unpressed) is drawn once into a bitmap and reused; a frame draws that
+    // bitmap plus only what changed (the pressed key, preview, popup, glide trail). onDraw allocates nothing.
+    private var baseBmp: Bitmap? = null
+    private var baseCanvas: Canvas? = null
+    private var baseValid = false
+    private val cellRect = RectF()
+    /** Call after changing anything that changes how idle keys look (KeyboardView setters do it themselves). */
+    fun invalidateBase() { baseValid = false; invalidate() }
+    /** Memory trim / keyboard hidden: drop the cached bitmap (redrawn on the next frame). */
+    // (never recycle(): the last frame's display list may still reference the bitmap; the GC frees it)
+    fun releaseCache() { baseBmp = null; baseCanvas = null; baseValid = false }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); releaseCache() }
     var textScale = 1f
     var radiusDp = 9f
     var gapScale = 1f
@@ -97,7 +110,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     private fun rowH(i: Int) = if (i == numberRowIndex) keyHeightPx * 0.78f else keyHeightPx
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys(); baseValid = false }
 
     private fun layoutKeys() {
         val full = width.toFloat(); if (full <= 0) return
@@ -190,86 +203,88 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         return (0xFF shl 24) or (ch(a shr 16 and 255, b shr 16 and 255) shl 16) or (ch(a shr 8 and 255, b shr 8 and 255) shl 8) or ch(a and 255, b and 255)
     }
 
-    override fun onDraw(c: Canvas) {
-        c.drawColor(theme.bg)
+    /** One key; [isPressed] draws its pressed state. Shared by the cached idle bitmap and the live pressed key. */
+    private fun drawKey(c: Canvas, k: Key, ri: Int, isPressed: Boolean) {
         val mx = dp(2.8f) * gapScale; val my = dp(4.2f) * gapScale; val r = dp(radiusDp)
-        stroke.strokeWidth = dp(1f)
-        for (ri in rows.indices) for (k in rows[ri]) {
-            rect.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
-            val isPressed = k === pressed && popupKey == null && !gliding
-            val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
-            val fill = when {
-                isPressed -> theme.keyPressed
-                accentKey -> theme.accent
-                isSpecial(k) -> theme.special
-                else -> theme.key
-            }
-            if (theme.shadow != 0) { paint.color = theme.shadow; rect.offset(0f, dp(1.2f)); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -dp(1.2f)) }
-            if (k.type == KType.ENTER || k.type == KType.SHIFT || k.type == KType.DELETE) {
-                val brass1 = theme.accent; val brass2 = blend(theme.accent, 0xFF000000.toInt(), 0.24f)
-                val sp1 = blend(theme.special, 0xFFFFFFFF.toInt(), 0.06f); val sp2 = blend(theme.special, 0xFF000000.toInt(), 0.10f)
-                val gold = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
-                if (gold) gradKey(c, rect, r, brass1, brass2, isPressed)
-                else {
-                    gradKey(c, rect, r, if (isPressed) theme.keyPressed else sp1, if (isPressed) theme.keyPressed else sp2, false, 0x0FFFFFFF)
-                    if (borders && theme.border != 0) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
-                }
-                val tint = if (gold) theme.accentText else theme.text
-                val icon = when (k.type) {
-                    KType.ENTER -> enterIcon()
-                    KType.SHIFT -> if (shift == 2) R.drawable.lc_arrow_big_up_dash else R.drawable.lc_arrow_big_up
-                    else -> R.drawable.lc_delete
-                }
-                drawIcon(c, icon, rect.centerX(), rect.centerY(), dp(21f), tint)
-                if (k.type == KType.SHIFT && shift == 2) { paint.color = tint; c.drawCircle(rect.centerX(), rect.bottom - dp(6f), dp(1.8f), paint) }
-                continue
-            }
-            paint.color = fill; c.drawRoundRect(rect, r, r, paint)
-            if (borders && theme.border != 0 && !accentKey) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
-            val lbl = labelFor(k)
-            text.color = if (accentKey) theme.accentText else theme.text
-            text.isFakeBoldText = false
-            text.textSize = when {
-                k.type == KType.SPACE -> sp(12.5f)
-                lbl.codePointCount(0, lbl.length) >= 3 && k.type != KType.CHAR -> sp(14f)
-                ri == numberRowIndex -> sp(16f) * textScale
-                k.type == KType.CHAR && lbl.any { it in '\u0980'..'\u09FF' } -> sp(23f) * textScale
-                else -> sp(21f) * textScale
-            }
-            if (k.type == KType.LANG) {
-                // modern language key: solid brass gradient fill, globe + layout name, soft highlight
-                val lr = langRect; lr.set(rect)
-                gradKey(c, lr, r, theme.accent, blend(theme.accent, 0xFF000000.toInt(), 0.24f), isPressed)
-                val fg = theme.accentText
-                text.textSize = if (lbl.length > 6) sp(10.5f) else sp(12f)
-                text.typeface = faceFor(lbl); text.isFakeBoldText = true
-                val gs = dp(15f); val tw = text.measureText(lbl); val gap = dp(5f)
-                val g = globe
-                if (g != null && gs + gap + tw <= lr.width() - dp(10f)) {
-                    // one line: globe then name, centered as a group
-                    val sx = lr.centerX() - (gs + gap + tw) / 2f
-                    g.setTint(fg); g.setBounds(sx.toInt(), (lr.centerY() - gs / 2).toInt(), (sx + gs).toInt(), (lr.centerY() + gs / 2).toInt()); g.draw(c)
-                    text.color = fg; drawLabel(c, lbl, sx + gs + gap + tw / 2f, lr.centerY())
-                } else {
-                    if (g != null) { val gx = lr.centerX(); val gy = lr.centerY() - dp(7f); g.setTint(fg); g.setBounds((gx - gs / 2).toInt(), (gy - gs / 2).toInt(), (gx + gs / 2).toInt(), (gy + gs / 2).toInt()); g.draw(c) }
-                    text.textSize = if (lbl.length > 5) sp(9.5f) else sp(11f)
-                    text.color = fg; drawLabel(c, lbl, lr.centerX(), lr.centerY() + dp(10f))
-                }
-                text.isFakeBoldText = false
-            } else if (k.type == KType.SPACE) {
-                text.color = theme.hint
-                drawLabel(c, if (incognito) incogLabel(lbl) else lbl, rect.centerX(), rect.centerY())
-                // brass underline like the MatraKi pill
-                paint.color = theme.accent; val lw = dp(22f)
-                c.drawRoundRect(rect.centerX() - lw / 2, rect.bottom - dp(7f), rect.centerX() + lw / 2, rect.bottom - dp(5f), dp(1f), dp(1f), paint)
-            } else drawLabel(c, lbl, rect.centerX(), rect.centerY())
-            val hint = if (showHints && (k.type == KType.CHAR || k.type == KType.PUNCT)) k.hint(shift > 0) else null
-            if (hint != null && hint != lbl && ri != numberRowIndex) {
-                text.textSize = if (hint.codePointAt(0) > 0x2000 && hint[0] !in '\u0980'..'\u09FF') sp(8f) else sp(10f)
-                text.color = theme.hint; text.typeface = faceFor(hint)
-                drawLabel(c, hint, rect.right - dp(10f), rect.top + dp(9.5f))
-            }
+        rect.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
+        val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
+        val fill = when {
+            isPressed -> theme.keyPressed
+            accentKey -> theme.accent
+            isSpecial(k) -> theme.special
+            else -> theme.key
         }
+        if (theme.shadow != 0) { paint.color = theme.shadow; rect.offset(0f, dp(1.2f)); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -dp(1.2f)) }
+        if (k.type == KType.ENTER || k.type == KType.SHIFT || k.type == KType.DELETE) {
+            val brass1 = theme.accent; val brass2 = blend(theme.accent, 0xFF000000.toInt(), 0.24f)
+            val sp1 = blend(theme.special, 0xFFFFFFFF.toInt(), 0.06f); val sp2 = blend(theme.special, 0xFF000000.toInt(), 0.10f)
+            val gold = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
+            if (gold) gradKey(c, rect, r, brass1, brass2, isPressed)
+            else {
+                gradKey(c, rect, r, if (isPressed) theme.keyPressed else sp1, if (isPressed) theme.keyPressed else sp2, false, 0x0FFFFFFF)
+                if (borders && theme.border != 0) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+            }
+            val tint = if (gold) theme.accentText else theme.text
+            val icon = when (k.type) {
+                KType.ENTER -> enterIcon()
+                KType.SHIFT -> if (shift == 2) R.drawable.lc_arrow_big_up_dash else R.drawable.lc_arrow_big_up
+                else -> R.drawable.lc_delete
+            }
+            drawIcon(c, icon, rect.centerX(), rect.centerY(), dp(21f), tint)
+            if (k.type == KType.SHIFT && shift == 2) { paint.color = tint; c.drawCircle(rect.centerX(), rect.bottom - dp(6f), dp(1.8f), paint) }
+            return
+        }
+        paint.color = fill; c.drawRoundRect(rect, r, r, paint)
+        if (borders && theme.border != 0 && !accentKey) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+        val lbl = labelFor(k)
+        text.color = if (accentKey) theme.accentText else theme.text
+        text.isFakeBoldText = false
+        text.textSize = when {
+            k.type == KType.SPACE -> sp(12.5f)
+            lbl.codePointCount(0, lbl.length) >= 3 && k.type != KType.CHAR -> sp(14f)
+            ri == numberRowIndex -> sp(16f) * textScale
+            k.type == KType.CHAR && lbl.any { it in '\u0980'..'\u09FF' } -> sp(23f) * textScale
+            else -> sp(21f) * textScale
+        }
+        if (k.type == KType.LANG) {
+            // modern language key: solid brass gradient fill, globe + layout name, soft highlight
+            val lr = langRect; lr.set(rect)
+            gradKey(c, lr, r, theme.accent, blend(theme.accent, 0xFF000000.toInt(), 0.24f), isPressed)
+            val fg = theme.accentText
+            text.textSize = if (lbl.length > 6) sp(10.5f) else sp(12f)
+            text.typeface = faceFor(lbl); text.isFakeBoldText = true
+            val gs = dp(15f); val tw = text.measureText(lbl); val gap = dp(5f)
+            val g = globe
+            if (g != null && gs + gap + tw <= lr.width() - dp(10f)) {
+                // one line: globe then name, centered as a group
+                val sx = lr.centerX() - (gs + gap + tw) / 2f
+                g.setTint(fg); g.setBounds(sx.toInt(), (lr.centerY() - gs / 2).toInt(), (sx + gs).toInt(), (lr.centerY() + gs / 2).toInt()); g.draw(c)
+                text.color = fg; drawLabel(c, lbl, sx + gs + gap + tw / 2f, lr.centerY())
+            } else {
+                if (g != null) { val gx = lr.centerX(); val gy = lr.centerY() - dp(7f); g.setTint(fg); g.setBounds((gx - gs / 2).toInt(), (gy - gs / 2).toInt(), (gx + gs / 2).toInt(), (gy + gs / 2).toInt()); g.draw(c) }
+                text.textSize = if (lbl.length > 5) sp(9.5f) else sp(11f)
+                text.color = fg; drawLabel(c, lbl, lr.centerX(), lr.centerY() + dp(10f))
+            }
+            text.isFakeBoldText = false
+        } else if (k.type == KType.SPACE) {
+            text.color = theme.hint
+            drawLabel(c, if (incognito) incogLabel(lbl) else lbl, rect.centerX(), rect.centerY())
+            // brass underline like the MatraKi pill
+            paint.color = theme.accent; val lw = dp(22f)
+            c.drawRoundRect(rect.centerX() - lw / 2, rect.bottom - dp(7f), rect.centerX() + lw / 2, rect.bottom - dp(5f), dp(1f), dp(1f), paint)
+        } else drawLabel(c, lbl, rect.centerX(), rect.centerY())
+        val hint = if (showHints && (k.type == KType.CHAR || k.type == KType.PUNCT)) k.hint(shift > 0) else null
+        if (hint != null && hint != lbl && ri != numberRowIndex) {
+            text.textSize = if (hint.codePointAt(0) > 0x2000 && hint[0] !in '\u0980'..'\u09FF') sp(8f) else sp(10f)
+            text.color = theme.hint; text.typeface = faceFor(hint)
+            drawLabel(c, hint, rect.right - dp(10f), rect.top + dp(9.5f))
+        }
+    }
+
+    private fun drawBase(c: Canvas) {
+        c.drawColor(theme.bg)
+        stroke.strokeWidth = dp(1f)
+        for (ri in rows.indices) { val row = rows[ri]; for (ki in row.indices) drawKey(c, row[ki], ri, false) }
         if (oneHand != 0) {
             paint.color = theme.special; c.drawRect(sidePanel, paint)
             text.color = theme.accent; text.textSize = sp(22f)
@@ -278,6 +293,37 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             drawLabel(c, "⧉", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.5f)
             drawLabel(c, "⤢", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.8f)
         }
+    }
+
+    private fun rowOf(k: Key): Int { for (ri in rows.indices) { val row = rows[ri]; for (ki in row.indices) if (row[ki] === k) return ri }; return -1 }
+
+    override fun onDraw(c: Canvas) {
+        val w = width; val h = height
+        if (w <= 0 || h <= 0) return
+        var bmp = baseBmp
+        if (bmp == null || bmp.width != w || bmp.height != h) {
+            bmp = try { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) } catch (_: Throwable) { null }
+            baseBmp = bmp; baseCanvas = bmp?.let { Canvas(it) }; baseValid = false
+        }
+        val bc = baseCanvas
+        val live = pressed?.takeIf { popupKey == null && !gliding }
+        if (bmp == null || bc == null) { drawBase(c); if (live != null) drawKey(c, live, rowOf(live), true) }
+        else {
+            if (!baseValid) { bmp.eraseColor(0); drawBase(bc); baseValid = true }
+            if (live == null) c.drawBitmap(bmp, 0f, 0f, null)
+            else {
+                cellRect.set(live.x, live.y, live.x + live.w, live.y + live.h)
+                c.save()
+                if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutRect(cellRect) else @Suppress("DEPRECATION") c.clipRect(cellRect, Region.Op.DIFFERENCE)
+                c.drawBitmap(bmp, 0f, 0f, null)
+                c.restore()
+                c.save(); c.clipRect(cellRect); c.drawColor(theme.bg)
+                stroke.strokeWidth = dp(1f)
+                drawKey(c, live, rowOf(live), true)
+                c.restore()
+            }
+        }
+        val r = dp(radiusDp)
         if (gn > 1 && glideTrail) {
             trail.color = theme.accent; trail.strokeWidth = dp(5f); trail.alpha = 200
             c.drawPath(trailPath, trail)
@@ -299,7 +345,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             paint.color = theme.key; c.drawRoundRect(popupRect, r, r, paint)
             stroke.color = theme.border; c.drawRoundRect(popupRect, r, r, stroke)
             val cw = popupRect.width() / popupItems.size
-            popupItems.forEachIndexed { i, s ->
+            for (i in popupItems.indices) { val s = popupItems[i]
                 val cell = tmpRect; cell.set(popupRect.left + i * cw, popupRect.top, popupRect.left + (i + 1) * cw, popupRect.bottom)
                 if (i == popupSel) { paint.color = theme.accent; cell.inset(dp(2f), dp(2f)); c.drawRoundRect(cell, r, r, paint) }
                 text.color = if (i == popupSel) theme.accentText else theme.text

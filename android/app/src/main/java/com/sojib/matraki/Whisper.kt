@@ -184,8 +184,16 @@ object Groq {
         c.connectTimeout = 10_000; c.readTimeout = timeoutMs
         c.setRequestProperty("Authorization", "Bearer " + key.trim())
         c.setRequestProperty("User-Agent", "MatraKi-Keyboard")
+        // v3.13: no idle keep-alive socket after a dictation (the network is released as soon as the reply is read)
+        c.setRequestProperty("Connection", "close")
         return c
     }
+
+    // v3.13: small LRU of cleanup results (same words → no second request) and a back-off after HTTP 429
+    private val cleanCache = NetCache<String>(24)
+    private val backoff = Backoff()
+    /** True while Groq asked us to slow down (HTTP 429): the caller keeps the phone recognizer's text. */
+    val rateLimited get() = backoff.active()
 
     private fun fail(c: java.net.HttpURLConnection, code: Int): GroqError {
         val body = runCatching { c.errorStream?.bufferedReader()?.readText() ?: "" }.getOrDefault("")
@@ -247,11 +255,16 @@ object Groq {
 
     /** Chat-completions tidy-up; returns null on any failure so the caller keeps the raw transcript. */
     fun cleanup(key: String, text: String, ctx: VoiceText.Ctx? = null): String? {
+        if (backoff.active()) return null
+        val ck = VoiceText.userMessage(text, ctx)
+        cleanCache.get(ck)?.let { return it }
         for (model in listOf(VoiceText.CLEAN, VoiceText.CLEAN_FALLBACK)) {
             try {
-                val out = chat(key, model, VoiceText.userMessage(text, ctx), text.length)
-                return VoiceText.acceptCleanup(text, out, ctx)
+                val out = chat(key, model, ck, text.length)
+                backoff.ok()
+                return VoiceText.acceptCleanup(text, out, ctx)?.also { cleanCache.put(ck, it) }
             } catch (e: GroqError) {
+                if (e.kind == GroqError.Kind.RATE) { backoff.hit(); return null }
                 // model unavailable for this key → try the fallback; anything else → raw transcript
                 if (e.kind == GroqError.Kind.OTHER && (e.code == 400 || e.code == 404)) continue
                 return null
@@ -371,4 +384,22 @@ class VoiceRecorder(private val dir: File, private val silenceMs: Int, private v
     }
 
     fun cancel() { stop()?.delete(); file?.delete() }
+}
+
+/** v3.13 tiny thread-safe LRU for network results (translation, voice cleanup). */
+class NetCache<V>(private val max: Int) {
+    private val m = object : LinkedHashMap<String, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, V>?) = size > max
+    }
+    @Synchronized fun get(k: String): V? = m[k]
+    @Synchronized fun put(k: String, v: V) { m[k] = v }
+}
+
+/** v3.13 exponential back-off after HTTP 429: 30 s, 60 s, 2 min … up to 10 min; reset by a success. */
+class Backoff {
+    @Volatile private var until = 0L
+    @Volatile private var step = 0
+    fun active() = android.os.SystemClock.elapsedRealtime() < until
+    fun hit() { step = minOf(step + 1, 5); until = android.os.SystemClock.elapsedRealtime() + 15_000L * (1L shl step) }
+    fun ok() { step = 0; until = 0 }
 }

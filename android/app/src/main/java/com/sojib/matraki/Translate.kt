@@ -16,8 +16,15 @@ object Translator {
     const val MAX_CHARS = 1200
     fun hasBangla(s: String) = s.any { it in '\u0980'..'\u09FF' }
 
+    // v3.13: recent translations are kept (no second request for the same text) and HTTP 429 backs off
+    private val cache = NetCache<String>(32)
+    private val backoff = Backoff()
+
     fun run(text: String, tl: String, done: (String?, String?) -> Unit) {
         val main = Handler(Looper.getMainLooper())
+        val ck = tl + "\u0000" + text
+        cache.get(ck)?.let { r -> main.post { done(r, null) }; return }
+        if (backoff.active()) { main.post { done(null, "অনেক বেশি অনুরোধ হয়েছে, একটু পরে আবার চেষ্টা করুন") }; return }
         Thread {
             var res: String? = null
             var err: String? = null
@@ -28,9 +35,10 @@ object Translator {
                 conn = url.openConnection() as java.net.HttpURLConnection
                 conn.connectTimeout = 8000; conn.readTimeout = 8000
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) MatraKi")
+                conn.setRequestProperty("Connection", "close")
                 val code = conn.responseCode
                 when {
-                    code == 429 -> err = "অনেক বেশি অনুরোধ হয়েছে, একটু পরে আবার চেষ্টা করুন"
+                    code == 429 -> { backoff.hit(); err = "অনেক বেশি অনুরোধ হয়েছে, একটু পরে আবার চেষ্টা করুন" }
                     code != 200 -> err = "অনুবাদ করা যায়নি (সার্ভার " + SmartTools.bnDigits(code.toString()) + ")"
                     else -> {
                         val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -41,6 +49,7 @@ object Translator {
                             if (!seg.isNull(0)) sb.append(seg.optString(0))
                         }
                         res = sb.toString().trim().ifEmpty { null }
+                        res?.let { backoff.ok(); cache.put(ck, it) }
                         if (res == null) err = "অনুবাদ পাওয়া যায়নি"
                     }
                 }

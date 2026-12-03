@@ -9,7 +9,7 @@ class PhoneticTest {
         val src = File("../data/bn_words.txt")
         val rows = src.readLines().mapNotNull { val p = it.split('\t'); if (p.size == 2) Triple(p[0], ln(p[1].toFloat() + 1f), Phonetic.signature(p[0])) else null }
         val sorted = rows.sortedWith(compareBy<Triple<String, Float, String>> { Phonetic.keyOf(it.third) }.thenByDescending { it.second })
-        File("src/main/assets/bn_index.txt").writeText(sorted.joinToString("\n") { "${it.first}\t${"%.3f".format(java.util.Locale.US, it.second)}\t${it.third}" })
+        File("src/dictsrc/bn_index.txt").writeText(sorted.joinToString("\n") { "${it.first}\t${"%.3f".format(java.util.Locale.US, it.second)}\t${it.third}" })
     }
 
     @Test fun smart() {

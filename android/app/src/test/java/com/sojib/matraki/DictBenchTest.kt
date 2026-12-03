@@ -9,7 +9,7 @@ class DictBenchTest {
     private val assets = File("src/main/assets")
     private val tmp = createTempDirFor()
     private fun createTempDirFor(): File = File(System.getProperty("java.io.tmpdir"), "matraki_bench_" + System.nanoTime()).apply { mkdirs() }
-    private val opener: (String) -> java.io.InputStream = { File(assets, it).inputStream() }
+    private val opener: (String) -> java.io.InputStream = TestAssets.open
 
     private fun ms(block: () -> Unit): Double { val t = System.nanoTime(); block(); return (System.nanoTime() - t) / 1e6 }
     private fun median(xs: List<Double>) = xs.sorted()[xs.size / 2]
@@ -64,7 +64,34 @@ class DictBenchTest {
         val tNpCold = ms { tr.forEach { nb2.phonetic(it, 9) } }
         val tNp = ms { repeat(3) { tr.forEach { nb2.phonetic(it, 9) } } }
         line("BN phonetic lookup (per call, same warm-up)   v3.10 %.2f ms  ->  v3.11 %.2f ms uncached, %.3f ms cached".format(tOp / tr.size, tNpCold / tr.size, tNp / (3 * tr.size)))
-        val heap = Runtime.getRuntime()
+        // ---- v3.13 memory-mapped binary dictionaries vs the v3.12 text parse
+        val tBn = ArrayList<Double>(); val tEn = ArrayList<Double>(); val bBn = ArrayList<Double>(); val bEn = ArrayList<Double>()
+        repeat(4) { r ->
+            val a = ms { WordDict(opener, tmp, "bn_index.txt", "bn_bigrams.txt", false, true, "u_bn.txt").load() }
+            val b = ms { WordDict(opener, tmp, "bn_index.bin", "bn_bigrams.bin", false, true, "u_bn.txt", TestAssets.map).load() }
+            val c = ms { WordDict(opener, tmp, "en_words.txt", "en_bigrams.txt", true, false, "u_en.txt").load() }
+            val d = ms { WordDict(opener, tmp, "en_words.bin", "en_bigrams.bin", true, false, "u_en.txt", TestAssets.map).load() }
+            if (r > 0) { tBn += a; bBn += b; tEn += c; bEn += d }
+        }
+        line("v3.13 LOAD words+bigrams (median of 3)  bn text %.0f ms -> mapped bin %.1f ms;  en text %.0f ms -> mapped bin %.1f ms".format(median(tBn), median(bBn), median(tEn), median(bEn)))
+        fun heapAfter(make: () -> Any): Long {
+            val rt = Runtime.getRuntime(); repeat(3) { System.gc(); Thread.sleep(80) }
+            val before = rt.totalMemory() - rt.freeMemory(); val keep = make()
+            repeat(3) { System.gc(); Thread.sleep(80) }
+            val after = rt.totalMemory() - rt.freeMemory(); if (keep.hashCode() == 42) println()
+            return (after - before) / 1024 / 1024
+        }
+        val hT = heapAfter { listOf(WordDict(opener, tmp, "bn_index.txt", "bn_bigrams.txt", false, true, "u_bn.txt").also { it.load() }, WordDict(opener, tmp, "en_words.txt", "en_bigrams.txt", true, false, "u_en.txt").also { it.load() }) }
+        val hB = heapAfter { listOf(WordDict(opener, tmp, "bn_index.bin", "bn_bigrams.bin", false, true, "u_bn.txt", TestAssets.map).also { it.load() }, WordDict(opener, tmp, "en_words.bin", "en_bigrams.bin", true, false, "u_en.txt", TestAssets.map).also { it.load() }) }
+        line("v3.13 Java heap for bn+en dictionaries: text %d MB -> mapped bin %d MB (bin data stays in the mapped file)".format(hT, hB))
+        val bnBin = WordDict(opener, tmp, "bn_index.bin", "bn_bigrams.bin", false, true, "u_bn.txt", TestAssets.map).also { it.load() }
+        repeat(3) { wr.forEach { bnBin.phonetic(it + "", 9) } }
+        val tBp = ms { tr.forEach { bnBin.phonetic(it, 9) } }
+        line("v3.13 BN phonetic lookup on mapped bin (per call, uncached) %.2f ms".format(tBp / tr.size))
+        val enBin = WordDict(opener, tmp, "en_words.bin", "en_bigrams.bin", true, false, "u_en.txt", TestAssets.map).also { it.load() }
+        warmTypos.forEach { enBin.corrections(it, 4) }
+        val tBx = ms { enTypos.forEach { enBin.corrections(it, 4) } }
+        line("v3.13 EN typo corrections on mapped bin (per call, uncached) %.2f ms".format(tBx / enTypos.size))
         line("words: bn ${nb.freqOf("আমি") > 0}, en ${ne.contains("hello")}")
         File("build").mkdirs(); File("build/matraki_bench.txt").writeText(sb.toString())
         assertTrue(nb.ready && ne.ready && nb.bigramsReady)

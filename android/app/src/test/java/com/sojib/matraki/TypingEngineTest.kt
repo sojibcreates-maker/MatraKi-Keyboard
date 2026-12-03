@@ -15,9 +15,9 @@ class TypingEngineTest {
         lateinit var bn: WordDict
         private val dir = File(System.getProperty("java.io.tmpdir"), "matraki_te_" + System.nanoTime()).apply { mkdirs() }
         @BeforeClass @JvmStatic fun load() {
-            val open: (String) -> java.io.InputStream = { File("src/main/assets", it).inputStream() }
-            en = WordDict(open, dir, "en_words.txt", "en_bigrams.txt", true, false, "user_en.txt").also { it.load() }
-            bn = WordDict(open, dir, "bn_index.txt", "bn_bigrams.txt", false, true, "user_bn.txt").also { it.load() }
+            val open: (String) -> java.io.InputStream = { TestAssets.file(it).inputStream() }
+            en = WordDict(open, dir, "en_words.bin", "en_bigrams.bin", true, false, "user_en.txt").also { it.load() }
+            bn = WordDict(open, dir, "bn_index.bin", "bn_bigrams.bin", false, true, "user_bn.txt").also { it.load() }
         }
     }
 
@@ -78,14 +78,14 @@ class TypingEngineTest {
     }
 
     @Test fun learning() {
-        val d = WordDict({ File("src/main/assets", it).inputStream() }, dir, "en_words.txt", "en_bigrams.txt", true, false, "user_learn.txt").also { it.load() }
+        val d = WordDict({ TestAssets.file(it).inputStream() }, dir, "en_words.bin", "en_bigrams.bin", true, false, "user_learn.txt").also { it.load() }
         assertFalse(d.contains("matraki"))
         d.learn("matraki"); d.learn("matraki", "love"); d.learn("matraki", "love")
         assertTrue(d.contains("matraki") && d.isLearned("matraki"))
         assertEquals("matraki", d.next("love", 5)[0])
         assertEquals("matraki", d.complete("matr", 3)[0].word)
         d.saveUser()
-        val d2 = WordDict({ File("src/main/assets", it).inputStream() }, dir, "en_words.txt", "en_bigrams.txt", true, false, "user_learn.txt").also { it.load() }
+        val d2 = WordDict({ TestAssets.file(it).inputStream() }, dir, "en_words.bin", "en_bigrams.bin", true, false, "user_learn.txt").also { it.load() }
         assertTrue(d2.contains("matraki")); assertEquals("matraki", d2.next("love", 5)[0])
         d2.forget("matraki"); assertFalse(d2.isLearned("matraki")); assertTrue(d2.next("love", 5).none { it == "matraki" })
     }

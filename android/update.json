@@ -1,12 +1,12 @@
 {
-  "versionCode": 25,
-  "versionName": "3.12",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.12/MatraKi-Keyboard-v3.12.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.12.apk",
+  "versionCode": 26,
+  "versionName": "3.13",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.13.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.13.apk",
   "minSdk": 24,
   "date": "2026-12-03",
-  "notes_bn": "লাইভ ভয়েস টাইপিং: বলার সাথে সাথে লেখা ঘরে দেখায়, থামলেও শুনতে থাকে (লম্বা ডিক্টেশন), ✓ চাপলে শেষ; ফোনে অফলাইন বাংলা প্যাক থাকলে সেটাই আগে\nভয়েস কমান্ড: «দাঁড়ি» → ।, «কমা» → ,, «প্রশ্নবোধক» → ?, «বিস্ময়সূচক» → !, «নতুন লাইন», «মুছে ফেলো»; প্রশ্ন হলে নিজে ? নইলে ।\nবিজয় ⇄ ইউনিকোড রূপান্তর আর সাধু ⇄ চলিত রূপান্তর, টুলবারের অনুবাদ বোতামে, ইন্টারনেট ছাড়াই\nবাংলা বানান যাচাই: ভুল বানানের পর সাজেশন বারে সঠিক বানান (ি/ী, ু/ূ, ন/ণ, শ/ষ/স, কি/কী)\nএক ট্যাপে আজকের বাংলা তারিখ ও বঙ্গাব্দ, ১২৩ ⇄ 123 বদল\nভাসমান কিবোর্ড (এক হাতের প্যানেল বা সেটিংস থেকে), ক্র্যাশ লগ কপি, প্রাইভেসি নীতি, ব্যাকআপে পিন করা ক্লিপবোর্ড",
-  "notes_en": "Live voice typing: words appear in the field as you speak, keeps listening through pauses (long dictation) until ✓; uses the phone's offline Bangla pack when installed\nVoice commands: «দাঁড়ি»/full stop, «কমা»/comma, «প্রশ্নবোধক»/question mark, «বিস্ময়সূচক»/exclamation mark, «নতুন লাইন»/new line, «মুছে ফেলো»/delete that; automatic । or ? at the end\nBijoy ⇄ Unicode and Sadhu ⇄ Cholit converters in the toolbar's translate panel, offline\nBangla spell check: corrections in the suggestion bar after a misspelled word (ি/ী, ু/ূ, ন/ণ, শ/ষ/স, কি/কী)\nOne-tap Bangla date with the Bangabda date, ১২৩ ⇄ 123 flip\nFloating keyboard (from the one-handed panel or Settings), crash log with copy, privacy page, pinned clipboard items in backups",
-  "sha256": "ca9e13f90a51ebfd14bd794f57a30edb345307909e1a7846203e666bea227220",
-  "size": 4383109
+  "notes_bn": "নতুন «মাত্রাকি এআই»: ফোনের ভেতরেই চলা ছোট ভাষা-মডেল, ইন্টারনেট লাগে না; পরের শব্দ, শব্দ পূরণ আর ২–৩ শব্দের বাক্যাংশ সাজেশনে দেয়\nএআই আপনার লেখা থেকে ফোনেই শেখে (পাসওয়ার্ড বা ইনকগনিটোতে কখনো নয়), কিছুই বাইরে যায় না; সেটিংসে চালু/বন্ধ আর «এআই-এর শেখা মুছুন»\nভয়েস আর বানান যাচাইয়ে এআই আগের লেখা দেখে সেরা বিকল্পটা বাছে\nআরও দ্রুত: অভিধান এখন বাইনারি ফাইল থেকে সরাসরি পড়ে, চালু হতে প্রায় সময়ই লাগে না, কম মেমরি; ইংরেজি অভিধান লাগলে তবেই লোড হয়\nসাজেশন আলাদা থ্রেডে তৈরি হয়, কী চাপা মসৃণ; কী-বোর্ড আঁকা ক্যাশ করা, কম্পন আর শব্দ চাপার সাথে সাথে\nটাইপিং পরিসংখ্যানে কী চাপা থেকে স্ক্রিনে আসার সময় আর এআই-এর সময় দেখুন; অনুবাদ ও ভয়েস ক্লিনআপের ফল মনে রাখে, বেশি অনুরোধে অপেক্ষা করে",
+  "notes_en": "New «MatraKi AI»: a small language model that runs on the phone, no internet needed; next word, word completion and 2–3 word phrase suggestions\nThe AI learns from your typing on the phone only (never in password or incognito fields), nothing leaves the phone; turn it on/off and reset its learning in Settings\nVoice and spell check use the AI to pick the alternative that fits the text before it\nFaster: dictionaries are read straight from compact binary files, start-up is near-instant with less memory; the English dictionary loads only when needed\nSuggestions are computed on a background thread for smooth typing; the keyboard drawing is cached, haptics and sound fire on touch-down\nTyping stats show key-press-to-screen time and AI time; translation and voice-cleanup results are cached and back off when the server is busy",
+  "sha256": "aa60ac90c52a3f35715c3e445c2a471828ac4bc1b8cbedb842bac5cb14b08661",
+  "size": 6527111
 }

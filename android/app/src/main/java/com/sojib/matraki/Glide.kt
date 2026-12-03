@@ -15,7 +15,20 @@ class GlideDecoder(private val ctx: Context, private val asset: String, private 
         if (ready) return
         try {
             val ws = ArrayList<String>(); val fs = ArrayList<Float>()
-            ctx.assets.open(asset).bufferedReader().useLines { seq ->
+            if (asset.endsWith(".bin")) {
+                // v3.13: the English word list is the mapped binary dictionary (file order = frequency order)
+                val b = DictBin.mapAsset(ctx, asset)
+                require(b.getInt(4) == DictBin.VERSION && b.getInt(12) and 1 == 0)
+                val n = b.getInt(8); val wb = b.getInt(16)
+                val fr = DictBin.floatArray(b, 32, n)
+                val pool = StrPool(DictBin.offsets(b, 32 + 12 * n, n), DictBin.bytes(b, 32 + 13 * n, wb))
+                var i = 0
+                while (i < n && ws.size < limit) {
+                    val w = pool.get(i).lowercase()
+                    if (w.length >= 2 && w.all { it in 'a'..'z' }) { ws.add(w); fs.add(fr[i]) }
+                    i++
+                }
+            } else ctx.assets.open(asset).bufferedReader().useLines { seq ->
                 for (line in seq) {
                     if (ws.size >= limit) break
                     val t = line.indexOf('\t').let { if (it < 0) line.indexOf(' ') else it }; if (t <= 0) continue

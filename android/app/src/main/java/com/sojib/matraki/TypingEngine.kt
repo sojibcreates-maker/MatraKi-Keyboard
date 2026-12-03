@@ -245,9 +245,11 @@ object VoiceRank {
      * Index of the best hypothesis. The recognizer's first answer is kept unless another one is clearly better
      * (score margin 0.8), so a confident first result is never thrown away for a small dictionary difference.
      */
-    fun pick(alts: List<String>, confs: FloatArray?, known: (String) -> Boolean, freq: (String) -> Float, bigram: (String, String) -> Int): Int {
+    fun pick(alts: List<String>, confs: FloatArray?, known: (String) -> Boolean, freq: (String) -> Float, bigram: (String, String) -> Int,
+             ai: FloatArray? = null): Int {
         if (alts.size <= 1) return 0
-        val s = FloatArray(alts.size) { score(alts[it], confs?.getOrNull(it) ?: -1f, known, freq, bigram) }
+        // v3.13: the on-device model's mean log-prob per piece of each hypothesis (given the text before it) adds in
+        val s = FloatArray(alts.size) { score(alts[it], confs?.getOrNull(it) ?: -1f, known, freq, bigram) + AiBlend.voiceBonus(ai, it) }
         var bi = 0
         for (i in 1 until s.size) if (s[i] > s[bi]) bi = i
         return if (bi != 0 && s[bi] - s[0] >= 0.8f) bi else 0
@@ -285,4 +287,48 @@ object ProbhatCompose {
     }
 
     fun type(keys: List<String>): String = keys.fold("") { b, k -> append(b, k) }
+}
+
+/**
+ * v3.13 how the on-device model («মাত্রাকি এআই», [MatraAi]) is blended with the dictionary. Pure, unit-tested.
+ */
+object AiBlend {
+    /** Dictionary prior for the r-th bigram prediction, in log-prob units (the bigram list is ordered by count). */
+    fun dictPrior(rank: Int) = 2.2f - 0.3f * rank
+
+    /**
+     * Next-word list: the user's own learned pairs ([pinned] first entries of [dict]) stay on top; the rest of the
+     * dictionary's bigram predictions and the model's words (only real dictionary words, [known]) are ranked by
+     * model log-prob + dictionary prior.
+     */
+    fun next(dict: List<String>, pinned: Int, ai: List<Pair<String, Float>>, known: (String) -> Boolean, n: Int): List<String> {
+        if (ai.isEmpty()) return dict.take(n)
+        val aiMap = HashMap<String, Float>(); for ((w, lp) in ai) aiMap[w] = lp
+        val score = LinkedHashMap<String, Float>()
+        for (i in dict.indices) if (i >= pinned) score[dict[i]] = (aiMap[dict[i]] ?: -14f) + dictPrior(i - pinned)
+        for ((w, lp) in ai) if (w !in score && known(w)) score[w] = lp
+        val out = ArrayList<String>(n)
+        for (i in 0 until minOf(pinned, dict.size)) if (out.size < n) out.add(dict[i])
+        for (e in score.entries.sortedByDescending { it.value }) { if (out.size >= n) break; if (e.key !in out) out.add(e.key) }
+        return out
+    }
+
+    /**
+     * Reorders the dictionary words among list[fixed until list.size] (the suggestions after the auto-pick) by
+     * position prior + model log-prob. [slots] are the positions that may move (dictionary words; what was typed,
+     * Latin input, emoji stay where they are), [ai] their log-probs in the same order (null = model off).
+     */
+    fun rerank(list: List<String>, slots: IntArray, ai: FloatArray?): List<String> {
+        if (ai == null || slots.size < 2) return list
+        val order = slots.indices.sortedByDescending { -0.45f * it + 0.6f * ai[it].coerceAtLeast(-20f) }
+        val out = list.toMutableList()
+        for (k in slots.indices) out[slots[k]] = list[slots[order[k]]]
+        return out
+    }
+
+    /** Voice N-best: the model's log-prob per word, scaled to the dictionary score's units. */
+    fun voiceBonus(ai: FloatArray?, i: Int): Float { val v = ai?.getOrNull(i) ?: return 0f; return if (v.isNaN()) 0f else 0.8f * v.coerceAtLeast(-25f) }
+
+    /** Phrase chip only when the model is confident (mean log-prob per piece) and it adds 1–2 real words. */
+    fun phraseOk(meanLp: Float, words: List<String>, known: (String) -> Boolean) = meanLp > -1.6f && words.isNotEmpty() && words.size <= 2 && words.all { known(it) }
 }

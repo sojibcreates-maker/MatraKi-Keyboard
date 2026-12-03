@@ -1,0 +1,6 @@
+# downloaded corpora and training outputs stay out of the repo (see MODEL.md for how to rebuild them)
+data/
+out/
+*.pt
+*.npy
+__pycache__/

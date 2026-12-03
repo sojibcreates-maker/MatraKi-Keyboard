@@ -25,6 +25,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         @Volatile var enGlide: GlideDecoder? = null
         @Volatile var bnGlide: GlideDecoder? = null
         @Volatile var dictLog = ""
+        /** v3.13 «মাত্রাকি এআই», the on-device language model (loaded lazily, released on memory pressure). */
+        @Volatile var ai: MatraAi? = null
+        @Volatile var enRequested = false
+        fun writeDictLog(p: Prefs) {
+            val b = bn; val e = en
+            dictLog = "bn ${b?.loadMs ?: 0} ms + bigrams ${b?.bigramMs ?: 0} ms · en " +
+                (if (e != null && e.ready) "${e.loadMs} ms + bigrams ${e.bigramMs} ms" else "lazy (not needed yet)")
+            p.sp.edit().putString("dict_load_log", dictLog).apply()
+        }
     }
 
     private lateinit var prefs: Prefs
@@ -75,24 +84,31 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
               else @Suppress("DEPRECATION") (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
         audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         mode = runCatching { Mode.valueOf(prefs.mode) }.getOrDefault(Mode.PHONETIC)
+        sgThread = android.os.HandlerThread("matraki-suggest").also { it.start(); sg = android.os.Handler(it.looper) }
+        if (ai == null) ai = MatraAi({ DictBin.mapAsset(applicationContext, MatraAi.ASSET) }, java.io.File(applicationContext.filesDir, MatraAi.PERSONAL))
+        ai?.enabled = prefs.aiOn
         if (bn == null) {
-            val b = WordDict(applicationContext, "bn_index.txt", "bn_bigrams.txt", false, true, "user_bn.txt")
-            val e = WordDict(applicationContext, "en_words.txt", "en_bigrams.txt", true, false, "user_en.txt")
+            val b = WordDict(applicationContext, "bn_index.bin", "bn_bigrams.bin", false, true, "user_bn.txt")
+            val e = WordDict(applicationContext, "en_words.bin", "en_bigrams.bin", true, false, "user_en.txt")
             val m = PhoneticMemory(applicationContext)
-            val eg = GlideDecoder(applicationContext, "en_words.txt", true, 40000)
+            val eg = GlideDecoder(applicationContext, "en_words.bin", true, 40000)
             val bg = GlideDecoder(applicationContext, "bn_rom.txt", false, 30000)
             bn = b; en = e; mem = m; enGlide = eg; bnGlide = bg
             // v3.11: off the IME's main thread; the dictionary of the layout in use loads first, glide decoders last
             val enFirst = mode == Mode.ENGLISH
             Thread {
                 m.load()
-                if (enFirst) { e.load(false); b.load(false) } else { b.load(false); e.load(false) }
-                if (enFirst) { e.loadBigrams(); b.loadBigrams() } else { b.loadBigrams(); e.loadBigrams() }
+                // v3.13: memory-mapped binary dictionaries; English loads only once an English layout (or English
+                // words in phonetic suggestions) needs it (ensureEn)
+                if (enFirst) { enRequested = true; e.load(false) }
+                b.load(false)
+                if (enFirst) e.loadBigrams()
+                b.loadBigrams()
                 EmojiData.warm(applicationContext)
-                // v3.12: the glide decoders (~70k words) load only when glide typing is on; otherwise on the first glide
-                if (prefs.glide) { if (enFirst) { eg.load(); bg.load() } else { bg.load(); eg.load() } }
-                dictLog = "bn ${b.loadMs} ms + bigrams ${b.bigramMs} ms · en ${e.loadMs} ms + bigrams ${e.bigramMs} ms"
-                prefs.sp.edit().putString("dict_load_log", dictLog).apply()
+                // v3.12: the glide decoders load only when glide typing is on; otherwise on the first glide
+                if (prefs.glide) { if (enFirst) { eg.load(); bg.load() } else bg.load() }
+                writeDictLog(prefs)
+                if (prefs.aiOn) ai?.ensureLoaded()
             }.apply { priority = Thread.NORM_PRIORITY - 1; name = "matraki-dict" }.start()
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -112,10 +128,42 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
         recorder?.cancel(); recorder = null
         phoneVoice?.cancel(); phoneVoice = null
-        saveLearning(); super.onDestroy()
+        saveLearning(); sgThread?.quitSafely(); super.onDestroy()
     }
 
-    private fun saveLearning() { Thread { bn?.saveUser(); en?.saveUser(); mem?.save() }.start() }
+    private fun saveLearning() { Thread { bn?.saveUser(); en?.saveUser(); mem?.save(); ai?.saveIfDirty() }.start() }
+
+    // ---------------------------------------------------------------- v3.13 memory + background work
+    /** Suggestion worker: one background thread; stale work is dropped when a newer key arrives. */
+    private var sgThread: android.os.HandlerThread? = null
+    private var sg: android.os.Handler? = null
+    private val SG_TOKEN = Any()
+    private val saveRunnable = Runnable { bn?.saveUser(); en?.saveUser(); mem?.save(); ai?.saveIfDirty() }
+    /** Learned words are written in one batch 15 s after the last change (and when the keyboard closes). */
+    private fun scheduleSave() { val h = sg ?: return; h.removeCallbacks(saveRunnable); h.postDelayed(saveRunnable, 15_000) }
+
+    /** English dictionary on first need (an English layout, English words in phonetic suggestions). */
+    private fun ensureEn() {
+        val e = en ?: return
+        if (e.ready || enRequested) return
+        enRequested = true
+        Thread { e.load(false); e.loadBigrams(); writeDictLog(prefs) }.apply { priority = Thread.NORM_PRIORITY - 1; name = "matraki-en" }.start()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) kb?.releaseCache()
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            saveLearning()
+            bn?.trimMemory(); en?.trimMemory()
+            ai?.release()
+            // the English list and the glide decoders reload on next use (mapped files: a few ms)
+            if (mode != Mode.ENGLISH && en?.ready == true) { en = WordDict(applicationContext, "en_words.bin", "en_bigrams.bin", true, false, "user_en.txt"); enRequested = false }
+            if (enGlide?.ready == true) enGlide = GlideDecoder(applicationContext, "en_words.bin", true, 40000)
+            if (bnGlide?.ready == true && !prefs.glide) bnGlide = GlideDecoder(applicationContext, "bn_rom.txt", false, 30000)
+        }
+    }
 
     // ---------------------------------------------------------------- views
     private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}|${prefs.floating}|${prefs.floatW}"
@@ -192,6 +240,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.swipeDelete = prefs.swipeDelete
         v.showHints = prefs.showHints
         v.swipeUp = prefs.swipeUp
+        v.invalidateBase()
     }
 
     private var strip: EmojiStrip? = null
@@ -591,10 +640,27 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     /** One finished utterance: best of the N alternatives, voice commands, auto end mark, Bangla digits. */
     private fun voiceSegment(alts: List<String>, conf: FloatArray?, bangla: Boolean) {
+        // v3.13: with the on-device model on, every segment goes through the worker (keeps their order) and the
+        // model scores the alternatives by how well they continue the text before them
+        val h = sg
+        if (h != null && prefs.aiOn && !passwordField && (alts.size > 1 || voiceQueued > 0)) {
+            voiceQueued++
+            val a = ai; val ctx = contextWords().let { c -> if (bangla) c else c.map { it.lowercase() } }
+            h.post {
+                val sc = if (alts.size > 1 && a != null) FloatArray(alts.size) { i -> if (i < 5) a.sentenceScore(ctx, if (bangla) alts[i] else alts[i].lowercase()) ?: Float.NaN else Float.NaN } else null
+                ui.post { voiceQueued--; voiceSegmentPicked(alts, conf, bangla, sc) }
+            }
+            return
+        }
+        voiceSegmentPicked(alts, conf, bangla, null)
+    }
+    private var voiceQueued = 0
+
+    private fun voiceSegmentPicked(alts: List<String>, conf: FloatArray?, bangla: Boolean, aiScores: FloatArray?) {
         val d = if (bangla) bn else en
         val pick = if (d != null && d.ready && alts.size > 1) VoiceRank.pick(alts, conf,
             { w -> d.contains(if (bangla) w else w.lowercase()) }, { w -> d.freqOf(if (bangla) w else w.lowercase()) },
-            { a, b -> d.bigramCount(if (bangla) a else a.lowercase(), if (bangla) b else b.lowercase()) }) else 0
+            { a, b -> d.bigramCount(if (bangla) a else a.lowercase(), if (bangla) b else b.lowercase()) }, aiScores) else 0
         var raw = BnNorm.nukta(alts.getOrElse(pick) { alts.firstOrNull().orEmpty() }).trim()
         if (raw.isEmpty()) return
         vAlts.clear(); vAlts.addAll(alts)
@@ -623,6 +689,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     /** End of the session: AI cleanup of everything said (else the local result), then it is committed. */
     private fun voiceSessionEnd(heard: Boolean, bangla: Boolean) {
+        // segments still being scored on the worker come first (same queue order)
+        if (voiceQueued > 0) { val h = sg; if (h != null) { h.post { ui.post { voiceSessionEnd(heard, bangla) } }; return } }
         PhoneVoice.probeOffline(this, if (bangla) "bn-BD" else "en-US")
         val said = vText.toString().trim()
         if (!heard || said.isEmpty()) { dropLive(); toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper(); return }
@@ -858,6 +926,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             return
         }
         if (c != null && hw != null && c.childCount > 0 && c.getChildAt(0) === hw) { hw?.pad?.clear(); c.removeAllViews(); c.addView(kbBox) }
+        if (mode == Mode.ENGLISH) ensureEn()
         val rows = when (layer) {
             1 -> Layouts.symbols(mode)
             2 -> Layouts.symbols2(mode)
@@ -892,6 +961,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         super.onStartInputView(info, restarting)
         if (viewSig.isNotEmpty() && viewSig != currentSig()) setInputView(onCreateInputView())
         kb?.let { configureKb(it) }
+        cacheFeedback(); cancelSugg(); wordCtx = null
+        ai?.enabled = prefs.aiOn
+        if (prefs.aiStamp != seenAiStamp) { seenAiStamp = prefs.aiStamp; sg?.post { ai?.let { a -> if (a.ready) a.personal.load(a.lm!!.tok) } } }
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         restricted = false; layer = 0; phoneField = false; passwordField = false
@@ -924,6 +996,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var phoneField = false
 
     private var seenDictStamp = -1L
+    private var seenAiStamp = -1L
     private var otp: String? = null
     /** A verification code copied in the last 3 minutes shows as a one-tap chip. */
     private fun showOtp() {
@@ -949,6 +1022,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; selecting = false
+        cancelSugg(); wordCtx = null
         super.onFinishInputView(finishingInput); saveLearning()
     }
     override fun onFinishInput() {
@@ -959,6 +1033,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onUpdateSelection(oss: Int, ose: Int, nss: Int, nse: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(oss, ose, nss, nse, cs, ce)
         if (composing && System.currentTimeMillis() - lastEdit > 300 && (cs == -1 || nss != ce || nse != ce)) {
+            cancelSugg(); wordCtx = null
             roman.clear(); clearWord(); smart.clear(); currentInputConnection?.finishComposingText()
             bar?.showTools()
         }
@@ -973,11 +1048,16 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     // ---------------------------------------------------------------- feedback
+    // v3.13: feedback settings cached per input session (no SharedPreferences reads on touch-down)
+    private var fbVibrate = true; private var fbSound = false; private var fbVol = 0.5f; private var fbLevel = 2; private var fbMs = 18L
+    private fun cacheFeedback() { fbVibrate = prefs.vibrate; fbSound = prefs.sound; fbVol = prefs.soundVol / 100f; fbLevel = prefs.hapticLevel; fbMs = prefs.vibrateMs.toLong(); lastFx = null }
+
+    /** Runs on touch-down (KeyboardView.startPointer), before the key is drawn pressed. */
     override fun feedback(k: Key?) {
-        if (prefs.vibrate) haptic()
-        if (prefs.sound) {
+        if (fbVibrate) haptic()
+        if (fbSound) {
             val fx = when (k?.type) { KType.DELETE -> AudioManager.FX_KEYPRESS_DELETE; KType.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR; KType.ENTER -> AudioManager.FX_KEYPRESS_RETURN; else -> AudioManager.FX_KEYPRESS_STANDARD }
-            audio?.playSoundEffect(fx, prefs.soundVol / 100f)
+            audio?.playSoundEffect(fx, fbVol)
         }
     }
 
@@ -985,7 +1065,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var lastFx: VibrationEffect? = null
     private var lastLevel = -1
     private fun haptic() {
-        val level = prefs.hapticLevel
+        val level = fbLevel
         if (level == 0) { kb?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING); return }
         val v = vib ?: return
         try {
@@ -993,13 +1073,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 if (lastFx == null || level != lastLevel || level == 4) {
                     lastLevel = level
                     lastFx = when {
-                        level == 4 -> VibrationEffect.createOneShot(prefs.vibrateMs.toLong().coerceAtLeast(5), VibrationEffect.DEFAULT_AMPLITUDE)
+                        level == 4 -> VibrationEffect.createOneShot(fbMs.coerceAtLeast(5), VibrationEffect.DEFAULT_AMPLITUDE)
                         Build.VERSION.SDK_INT >= 29 -> VibrationEffect.createPredefined(when (level) { 1 -> VibrationEffect.EFFECT_TICK; 3 -> VibrationEffect.EFFECT_HEAVY_CLICK; else -> VibrationEffect.EFFECT_CLICK })
                         else -> VibrationEffect.createOneShot(when (level) { 1 -> 8L; 3 -> 30L; else -> 16L }, if (v.hasAmplitudeControl()) when (level) { 1 -> 70; 3 -> 255; else -> 160 } else VibrationEffect.DEFAULT_AMPLITUDE)
                     }
                 }
                 v.vibrate(lastFx)
-            } else @Suppress("DEPRECATION") v.vibrate(when (level) { 1 -> 8L; 3 -> 30L; 4 -> prefs.vibrateMs.toLong(); else -> 16L })
+            } else @Suppress("DEPRECATION") v.vibrate(when (level) { 1 -> 8L; 3 -> 30L; 4 -> fbMs; else -> 16L })
         } catch (_: Exception) {}
     }
 
@@ -1009,6 +1089,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun isBangla(s: String) = s.isNotEmpty() && s.all { it in '\u0980'..'\u09FF' || it == '\u200C' || it == '\u200D' } && s.none { it in '০'..'৯' } && s != "।"
 
     override fun onText(text: String) {
+        keyT0 = System.nanoTime()
         undo = null
         val ic = currentInputConnection ?: return
         emojiQuery?.let { q -> q.append(text.lowercase()); updateEmojiSearch(); return }
@@ -1130,7 +1211,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         ic.commitText(text, 1); afterNonWord()
     }
 
-    private fun afterNonWord() { lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
+    private fun afterNonWord() { cancelSugg(); wordCtx = null; lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
 
     override fun onSpecial(k: Key) {
         val ic = currentInputConnection
@@ -1213,6 +1294,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun sendKey(code: Int) { currentInputConnection?.let { it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) } }
 
     private fun doDelete() {
+        keyT0 = System.nanoTime()
         val ic = currentInputConnection ?: return
         fromGlide = false
         when {
@@ -1267,6 +1349,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     private fun clearComposing() {
+        cancelSugg()
         roman.clear(); clearWord(); smart.clear(); fromGlide = false
         currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText()
         bar?.showTools()
@@ -1308,7 +1391,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             candWords = cased; defaultIdx = 0; predictions = false
             bar?.showCandidates(cased, 0)
         } else {
-            roman.append(res[0]); updatePhonetic()
+            roman.append(res[0]); updatePhonetic(sync = true)
             val extra = res.drop(1).map { r -> val raw = Phonetic.convert(r, prefs.banglaDigits); bn?.phonetic(raw, 1)?.firstOrNull()?.takeIf { it.dist <= 1f }?.word ?: raw }
             candWords = (candWords + extra).distinct(); bar?.showCandidates(candWords, defaultIdx)
         }
@@ -1331,9 +1414,95 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         bar?.showCandidates(list, defaultIdx)
     }
 
-    private fun updatePhonetic() {
+    // ---------------------------------------------------------------- v3.13 suggestions on the worker thread
+    /** A computed suggestion strip: the list, the auto-pick index and (phonetic) the composing text to show. */
+    private class Sugg(val list: List<String>, val def: Int, val composing: String?)
+    @Volatile private var sgGen = 0
+    /** Same computation without the model, run on the IME thread when a commit needs the result right now. */
+    private var pendingSync: (() -> Sugg)? = null
+    private var keyT0 = 0L
+    /** The words before the one being typed (model context), read once per word. */
+    private var wordCtx: List<String>? = null
+    private val aiOn get() = prefs.aiOn && !restricted && !noSuggestField && !passwordField
+
+    private fun cancelSugg() { sgGen++; pendingSync = null; sg?.removeCallbacksAndMessages(SG_TOKEN) }
+
+    private fun schedule(sync: Boolean, compute: (useAi: Boolean, stale: () -> Boolean) -> Sugg) {
+        val g = ++sgGen
+        val now = { compute(false) { false } }
+        pendingSync = now
+        val h = sg
+        if (sync || h == null) { applySugg(now()); return }
+        val useAi = aiOn
+        h.removeCallbacksAndMessages(SG_TOKEN)
+        h.postAtTime({
+            if (g != sgGen) return@postAtTime
+            val r = try { compute(useAi) { g != sgGen } } catch (_: Exception) { null } ?: return@postAtTime
+            if (g != sgGen) return@postAtTime
+            ui.post { if (g == sgGen && pendingSync != null && composing) applySugg(r) }
+        }, SG_TOKEN, android.os.SystemClock.uptimeMillis())
+    }
+
+    /** Before a commit: the suggestions for the latest key, computed now if the worker hasn't delivered yet. */
+    private fun flushSugg() { val p = pendingSync ?: return; applySugg(p()) }
+
+    private fun applySugg(s: Sugg) {
+        pendingSync = null
+        candWords = s.list; defaultIdx = s.def; predictions = false
+        if (s.composing != null) { lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s.composing, 1) }
+        bar?.showCandidates(s.list, s.def)
+        markRendered()
+    }
+
+    /** Key-press-to-render: from the key event to the start of the frame that draws the new strip. */
+    private fun markRendered() {
+        val t0 = keyT0; if (t0 == 0L) return
+        keyT0 = 0L
+        android.view.Choreographer.getInstance().postFrameCallback { Perf.key((System.nanoTime() - t0) / 1e6f); ai?.let { Perf.aiStepMs = it.avgStepMs; Perf.aiMs = it.lastInferMs }; Perf.maybeSave(prefs) }
+    }
+
+    /** Up to 8 words before the cursor in the current sentence (the model's context). */
+    private fun contextWords(): List<String> {
+        val b = currentInputConnection?.getTextBeforeCursor(160, 0)?.toString() ?: return emptyList()
+        var cut = -1
+        for (i in b.indices.reversed()) if (b[i] in "।.?!\n") { cut = i; break }
+        return b.substring(cut + 1).split(' ', '\t').map { it.trim(',', ';', ':', '"', '\'', '«', '»', '(', ')', '-', '“', '”') }.filter { it.isNotEmpty() }.takeLast(8)
+    }
+    private fun ctxForWord(): List<String> { if (!aiOn) return emptyList(); return wordCtx ?: contextWords().also { wordCtx = it } }
+
+    /** Model reorder of the dictionary words after the auto-pick ([fixed] entries and non-words stay in place). */
+    private fun aiTail(list: List<String>, fixed: Int, ctx: List<String>, useAi: Boolean, stale: () -> Boolean, d: WordDict?): List<String> {
+        if (!useAi || d == null || list.size - fixed < 2) return list
+        val a = ai ?: return list
+        val slots = (fixed until list.size).filter { d.contains(list[it]) }.take(8).toIntArray()
+        if (slots.size < 2) return list
+        val sc = a.scoreWords(ctx, slots.map { list[it] }, stale) ?: return list
+        return AiBlend.rerank(list, slots, sc)
+    }
+
+    /** English: the model was trained on lower case; the shown (cased) words keep their case. */
+    private fun aiTailEn(list: List<String>, fixed: Int, ctx: List<String>, useAi: Boolean, stale: () -> Boolean, d: WordDict): List<String> {
+        if (!useAi || list.size - fixed < 2) return list
+        val a = ai ?: return list
+        val slots = (fixed until list.size).filter { d.contains(list[it].lowercase()) }.take(8).toIntArray()
+        if (slots.size < 2) return list
+        val sc = a.scoreWords(ctx.map { it.lowercase() }, slots.map { list[it].lowercase() }, stale) ?: return list
+        return AiBlend.rerank(list, slots, sc)
+    }
+
+    private fun updatePhonetic(sync: Boolean = false) {
         val r = roman.toString()
         val raw = Phonetic.convert(r, prefs.banglaDigits)
+        if (r.length == 1) wordCtx = null
+        val ctx = ctxForWord()
+        // what was typed shows at once; the dictionary pick replaces it when the worker is done (same frame, usually)
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(raw, 1)
+        if (prefs.mixEnglish && r.length >= 2) ensureEn()
+        val prev = lastWord
+        schedule(sync) { useAi, stale -> phoneticSugg(r, raw, prev, ctx, useAi, stale) }
+    }
+
+    private fun phoneticSugg(r: String, raw: String, prevW: String, ctx: List<String>, useAi: Boolean, stale: () -> Boolean): Sugg {
         val list = ArrayList<String>()
         var def = raw
         val special = SmartTools.phoneticSpecial(r)
@@ -1344,17 +1513,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             remembered != null -> { def = remembered; list.add(remembered) }
             dict.isNotEmpty() && dict[0].dist <= 1.0f -> {
                 // v3.11: among the close matches, the previous word's bigrams / learned pairs break the tie
-                val prev = lastWord
-                def = if (prev.isEmpty()) dict[0].word
-                    else dict.filter { it.dist <= 1.0f }.maxByOrNull { it.score + (bn?.context(prev, it.word) ?: 0f) }?.word ?: dict[0].word
+                def = if (prevW.isEmpty()) dict[0].word
+                    else dict.filter { it.dist <= 1.0f }.maxByOrNull { it.score + (bn?.context(prevW, it.word) ?: 0f) }?.word ?: dict[0].word
             }
         }
         if (prefs.spellFix) SmartTools.spelling[def]?.let { def = it }
         if (def !in list) list.add(0, def)
         // next-word predictions that start with what is being typed (v3.11)
-        if (lastWord.isNotEmpty() && raw.isNotEmpty()) bn?.next(lastWord, 24)?.filter { it.length > raw.length && it.startsWith(raw) }?.take(2)?.forEach { if (it !in list) list.add(it) }
+        if (prevW.isNotEmpty() && raw.isNotEmpty()) bn?.next(prevW, 24)?.filter { it.length > raw.length && it.startsWith(raw) }?.take(2)?.forEach { if (it !in list) list.add(it) }
         if (raw !in list) list.add(raw)
-        val prevW = lastWord
         val ranked = if (prevW.isEmpty()) dict else dict.sortedByDescending { it.score + (bn?.context(prevW, it.word) ?: 0f) }
         for (c in ranked) if (c.word !in list) list.add(c.word)
         val lower = Phonetic.convert(r.lowercase(), prefs.banglaDigits)
@@ -1365,10 +1532,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }
         if (r.length > 1 && r.any { it.isLetter() } && r !in list) list.add(r)
         withExtras(list, def)
-        candWords = list; defaultIdx = list.indexOf(def)
-        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(def, 1)
-        predictions = false
-        bar?.showCandidates(list, defaultIdx)
+        val di = list.indexOf(def)
+        val out = aiTail(list, di + 1, ctx, useAi, stale, bn)
+        return Sugg(out, di, def)
     }
 
     /** True when the word being typed is part of a URL, email, handle or file name: never autocorrect there. */
@@ -1389,17 +1555,26 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      * v3.11 English: contractions (dont → don't, im → I'm) and i → I, proximity-weighted autocorrect (neighbouring keys
      * cost less), and up to 8 ranked suggestions: completions + typo matches + next-word predictions for the previous
      * word, learned words ranked up. ⌫ right after an autocorrect restores the typed word and learns it.
+     * v3.13: computed on the suggestion worker; the model reorders the suggestions after the auto-pick.
      */
     private fun updateEnglish() {
         val t = word.toString()
+        if (t.length == 1) wordCtx = null
+        val ctx = ctxForWord()
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
+        ensureEn()
+        val prev = lastWord.lowercase()
+        val autoOk = prefs.autoCorrect && !inLinkContext()
+        schedule(false) { useAi, stale -> englishSugg(t, prev, autoOk, ctx, useAi, stale) }
+    }
+
+    private fun englishSugg(t: String, prev: String, autoOk: Boolean, ctx: List<String>, useAi: Boolean, stale: () -> Boolean): Sugg {
         val d = en
         val list = ArrayList<String>(); list.add(t)
         var def = t
         if (d != null && d.ready) {
             val lower = t.lowercase()
             val known = d.contains(lower) || d.contains(t)
-            val prev = lastWord.lowercase()
-            val autoOk = prefs.autoCorrect && !inLinkContext()
             val comps = d.complete(lower, 16)
             val corr = if (!known && t.length >= 2) d.corrections(lower, 4) else emptyList()
             val fix = if (autoOk && !d.isLearned(lower)) EnAuto.fix(t) else null
@@ -1410,10 +1585,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             for (w0 in ranked) { val w = EnAuto.applyCase(t, w0); if (w !in list && list.size < 11) list.add(w) }
         }
         withExtras(list, def)
-        candWords = list; defaultIdx = list.indexOf(def)
-        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
-        predictions = false
-        bar?.showCandidates(list, defaultIdx)
+        val di = list.indexOf(def)
+        return Sugg(if (d != null) aiTailEn(list, maxOf(di, 0) + 1, ctx, useAi, stale, d) else list, di, null)
     }
 
     /**
@@ -1422,23 +1595,27 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      */
     private fun updateProbhat() {
         val t = word.toString() + (bijoyKar ?: "")
+        if (t.length <= 1) wordCtx = null
+        val ctx = ctxForWord()
+        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
+        val prev = lastWord
+        schedule(false) { useAi, stale -> probhatSugg(t, prev, ctx, useAi, stale) }
+    }
+
+    private fun probhatSugg(t: String, prev: String, ctx: List<String>, useAi: Boolean, stale: () -> Boolean): Sugg {
         val list = ArrayList<String>()
         val fix = if (prefs.spellFix) SmartTools.spelling[t] else null
         if (fix != null) list.add(fix)
         list.add(t)
         val d = bn
         if (d != null && d.ready && t.isNotEmpty()) {
-            val prev = lastWord
             val comps = d.complete(t, 16)
             val typos = if (comps.size < 4 && t.length >= 3) d.corrections(t, 3, Int.MAX_VALUE) else emptyList()
             val ranked = Suggest.rank(t, comps, typos, d.next(prev, 24), { d.context(prev, it) }, Suggest.MAX, { d.freqOf(it) })
             for (w in ranked) if (w !in list && list.size < 11) list.add(w)
         }
         withExtras(list, t)
-        candWords = list; defaultIdx = 0
-        lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
-        predictions = false
-        bar?.showCandidates(list, defaultIdx)
+        return Sugg(aiTail(list, list.indexOf(t) + 1, ctx, useAi, stale, d), 0, null)
     }
 
     private fun isEmojiOnly(s: String) = s.isNotEmpty() && s.none { it.isLetterOrDigit() }
@@ -1446,6 +1623,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     /** Commits what is being composed. useDefault=true applies the auto pick (dictionary / autocorrect / smart result). */
     private fun commitComposing(useDefault: Boolean, suffix: String = "") {
         val ic = currentInputConnection ?: return
+        flushSugg()
         if (!composing) { if (suffix.isNotEmpty()) ic.commitText(suffix, 1); return }
         if (bijoyKar != null) flushBijoy()
         if (smart.isNotEmpty()) {
@@ -1479,7 +1657,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (!noLearn) prefs.countSugg()
         if (predictions) {
             currentInputConnection?.commitText("$w ", 1)
-            learn(w); lastWord = w; showPredictions(); return
+            // v3.13: a phrase chip («আমি ভালো আছি») commits every word and learns them in order
+            if (w.contains(' ')) { var p = lastWord; for (x in w.split(' ')) { learn(x, p); p = x }; lastWord = p } else { learn(w); lastWord = w }
+            wordCtx = null; showPredictions(); return
         }
         if (smart.isNotEmpty()) { smart.clear(); finishWord(w, if (w.contains('\n')) "" else " ", null, learn = false); return }
         if (isEmojiOnly(w) && composing) {
@@ -1509,6 +1689,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun finishWord(w: String, suffix: String, originalForUndo: String?, learn: Boolean = true) {
         val ic = currentInputConnection ?: return
+        cancelSugg(); wordCtx = null
         val prevW = lastWord
         val shown = if (mode == Mode.ENGLISH && prefs.fancy != 0 && !restricted) Fancy.apply(w, prefs.fancy) else w
         lastEdit = System.currentTimeMillis(); ic.setComposingText(shown, 1); ic.finishComposingText()
@@ -1547,6 +1728,22 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         spellOffer = offer; spellList = labels
         candWords = labels; defaultIdx = -1; predictions = false
         bar?.showCandidates(labels, -1)
+        // v3.13: the on-device model reorders the corrections by what fits after the previous words
+        if (aiOn && ki == null && offer.repl.size > 1) {
+            val a = ai; val g = ++sgGen; pendingSync = null
+            val ctx = contextWords().dropLast(1)
+            val cands = offer.repl.map { it.trim() }
+            sg?.postAtTime({
+                val sc = a?.scoreWords(ctx, cands, { g != sgGen }) ?: return@postAtTime
+                val order = cands.indices.sortedByDescending { -0.5f * it + 0.6f * sc[it] }
+                if (order == cands.indices.toList()) return@postAtTime
+                ui.post {
+                    if (g != sgGen || spellOffer !== offer) return@post
+                    val o2 = SpellOffer(offer.target, order.map { offer.repl[it] }); val l2 = order.map { labels[it] }
+                    spellOffer = o2; spellList = l2; candWords = l2; bar?.showCandidates(l2, -1)
+                }
+            }, SG_TOKEN, android.os.SystemClock.uptimeMillis())
+        }
         return true
     }
 
@@ -1567,17 +1764,49 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun learn(w: String, prev: String = "") {
         if (noLearn) return
         if (w.any { it in '\u0980'..'\u09FF' }) bn?.learn(w, if (prev.any { it in '\u0980'..'\u09FF' }) prev else "")
-        else if (w.all { it.isLetter() || it == '\'' }) en?.learn(w.lowercase(), if (prev.all { it.isLetter() || it == '\'' }) prev.lowercase() else "")
+        else if (w.all { it.isLetter() || it == '\'' }) { ensureEn(); en?.learn(w.lowercase(), if (prev.all { it.isLetter() || it == '\'' }) prev.lowercase() else "") }
+        // v3.13 personal learning of the on-device model (small tokens, local only, never in private fields)
+        if (prefs.aiOn && !passwordField && w.any { it.isLetter() }) { val a = ai; sg?.post { if (a?.ensureLoaded() == true) a.learn(if (w.any { it in '\u0980'..'\u09FF' }) w else w.lowercase(), prev) } }
+        scheduleSave()
     }
 
     private fun showPredictions() {
         if (!prefs.nextWord || restricted || lastWord.isEmpty()) { predictions = false; bar?.showTools(); return }
-        val d = if (lastWord.any { it in '\u0980'..'\u09FF' }) bn else en
+        val bangla = lastWord.any { it in '\u0980'..'\u09FF' }
+        if (!bangla) ensureEn()
+        val d = if (bangla) bn else en
         val nx = d?.next(lastWord, 9) ?: emptyList()
-        if (nx.isEmpty()) { predictions = false; bar?.showTools(); return }
-        val list = if (mode == Mode.ENGLISH && shift > 0) nx.map { it.replaceFirstChar { c -> c.uppercase() } } else nx
-        candWords = list; defaultIdx = -1; predictions = true
-        bar?.showCandidates(list, -1)
+        val cap = mode == Mode.ENGLISH && shift > 0
+        fun cased(l: List<String>) = if (cap) l.map { it.replaceFirstChar { c -> c.uppercase() } } else l
+        if (nx.isEmpty() && !aiOn) { predictions = false; bar?.showTools(); return }
+        if (nx.isNotEmpty()) { val list = cased(nx); candWords = list; defaultIdx = -1; predictions = true; bar?.showCandidates(list, -1) }
+        else { predictions = false; bar?.showTools() }
+        // v3.13: the on-device model re-ranks / adds next words and offers a 2–3 word phrase, on the worker
+        if (!aiOn || d == null) return
+        val a = ai ?: return
+        val g = ++sgGen; pendingSync = null
+        val ctx = contextWords().map { if (bangla) it else it.lowercase() }
+        val prev = if (bangla) lastWord else lastWord.lowercase()
+        sg?.postAtTime({
+            if (g != sgGen) return@postAtTime
+            val stale = { g != sgGen }
+            val pinned = nx.indexOfFirst { d.learnedPair(prev, it) < 2 }.let { if (it < 0) nx.size else it }
+            val preds = a.predictNext(ctx, nx.drop(pinned).take(6), 12, stale)
+            if (preds.isEmpty() || stale()) return@postAtTime
+            val known = { w: String -> d.contains(w) }
+            val list = ArrayList(AiBlend.next(nx, pinned, preds, known, 9))
+            if (list.isNotEmpty()) a.phrase(ctx, list[0], 2, stale)?.let { (more, lp) ->
+                val ws = more.split(' ').filter { it.isNotEmpty() }
+                if (AiBlend.phraseOk(lp, ws, known)) list.add(minOf(2, list.size), list[0] + " " + more)
+            }
+            Perf.aiMs = a.lastInferMs
+            ui.post {
+                if (g != sgGen || composing || lastWord.isEmpty()) return@post
+                val shown = cased(list)
+                candWords = shown; defaultIdx = -1; predictions = true
+                bar?.showCandidates(shown, -1)
+            }
+        }, SG_TOKEN, android.os.SystemClock.uptimeMillis())
     }
 
     private fun updateAutoCap() {

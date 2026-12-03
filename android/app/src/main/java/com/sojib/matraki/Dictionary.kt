@@ -3,43 +3,50 @@ package com.sojib.matraki
 import android.content.Context
 import java.io.File
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ln
 
 class Candidate(val word: String, val score: Float, val dist: Float = 0f, val isRaw: Boolean = false)
 
 /**
  * Word list with prefix search, typo matches, phonetic lookup, next-word bigrams and a learning user dictionary.
- * v3.11: compact primitive arrays (no per-word HashMap, no boxed sorts), the asset parsed in one pass without
- * split(), binary-search lookups, LRU caches of the top candidates per prefix, proximity-weighted corrections with
- * a character-set pre-filter, compact sorted bigrams and learned word pairs (user_*_bg.txt).
+ * v3.11: compact primitive arrays, binary-search lookups, LRU caches of the top candidates per prefix,
+ * proximity-weighted corrections with a character-set pre-filter, compact sorted bigrams and learned word pairs.
+ * v3.13: `*.bin` assets (see [DictBin]) are memory-mapped instead of parsed: no text parsing, sorting or
+ * transliteration at start-up, strings compared inside the mapped file, only used words become Strings.
+ * The `.txt` path is kept for the generator and the tests. The learned maps are concurrent: suggestions are
+ * computed on a background thread while the IME thread learns.
  * Loaded on a background thread; every lookup returns empty until [ready].
  */
 class WordDict(private val open: (String) -> InputStream, private val dir: File, private val asset: String, private val bigramAsset: String,
-               private val logScale: Boolean, private val phonetic: Boolean, private val userFile: String) {
+               private val logScale: Boolean, private val phonetic: Boolean, private val userFile: String,
+               private val mapper: (String) -> ByteBuffer = { DictBin.readDirect(open(it)) }) {
     constructor(ctx: Context, asset: String, bigramAsset: String, logScale: Boolean, phonetic: Boolean, userFile: String) :
-        this({ name: String -> ctx.assets.open(name) }, ctx.filesDir, asset, bigramAsset, logScale, phonetic, userFile)
+        this({ name: String -> ctx.assets.open(name) }, ctx.filesDir, asset, bigramAsset, logScale, phonetic, userFile, { DictBin.mapAsset(ctx, it) })
 
     @Volatile var ready = false
     @Volatile var bigramsReady = false
-    private var words: Array<String> = emptyArray()
+    private var words: Strs = Strs.EMPTY
     private var freq: FloatArray = FloatArray(0)
     private var masks: IntArray = IntArray(0)
     private var byWord: IntArray = IntArray(0)      // indices sorted by word, then freq desc
-    private var keys: Array<String> = emptyArray()  // phonetic keys
-    private var sigs: Array<String> = emptyArray()
+    private var keys: Strs = Strs.EMPTY             // phonetic keys
+    private var sigs: Strs = Strs.EMPTY
     private var byKey: IntArray = IntArray(0)       // indices sorted by key, then freq desc
     // bigrams: unique first words (sorted) → [bgStart[i], bgStart[i+1]) in bgNext/bgCount, best first
-    private var bgFirst: Array<String> = emptyArray()
+    private var bgFirst: Strs = Strs.EMPTY
     private var bgStart: IntArray = IntArray(1)
-    private var bgNext: Array<String> = emptyArray()
+    private var bgNext: Strs = Strs.EMPTY
     private var bgCount: IntArray = IntArray(0)
-    val user = HashMap<String, Int>()
-    private val userBg = HashMap<String, Int>()     // "prev\u0001next" → times typed
-    private var userDirty = false
-    private var bgDirty = false
+    val user: MutableMap<String, Int> = ConcurrentHashMap()
+    private val userBg: MutableMap<String, Int> = ConcurrentHashMap()     // "prev\u0001next" → times typed
+    @Volatile private var userDirty = false
+    @Volatile private var bgDirty = false
     private val bgFile get() = userFile.removeSuffix(".txt") + "_bg.txt"
     var loadMs = 0L; private set
     var bigramMs = 0L; private set
+    val size: Int get() = freq.size
 
     private val cache = object : LinkedHashMap<String, List<Candidate>>(64, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Candidate>>?) = size > 160
@@ -52,10 +59,21 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     }
     private fun dropCache() = synchronized(cache) { cache.clear() }
 
+    /** v3.13 onTrimMemory: drops the lookup caches and every decoded string (they come back from the mapped file). */
+    fun trimMemory() { dropCache(); words.trim(); sigs.trim(); keys.trim(); bgFirst.trim(); bgNext.trim(); topCache = null }
+
     /** Words (and, unless [bigramsToo] is false, the bigrams; then call [loadBigrams] later). */
     fun load(bigramsToo: Boolean = true) {
         val t0 = System.nanoTime()
         try {
+            if (asset.endsWith(".bin")) loadBin() else loadText()
+            loadMs = (System.nanoTime() - t0) / 1_000_000
+            ready = true
+        } catch (e: Exception) { ready = freq.isNotEmpty() }
+        if (bigramsToo) loadBigrams()
+    }
+
+    private fun loadText() {
             val text = open(asset).use { String(it.readBytes(), Charsets.UTF_8) }
             var cap = 1; for (ch in text) if (ch == '\n') cap++
             var ws = arrayOfNulls<String>(cap + 16); var fs = FloatArray(cap + 16); var pre = arrayOfNulls<String>(cap + 16)
@@ -103,18 +121,94 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
                 var sorted = true
                 for (i in 1 until n) if (cmp(bk[i - 1], bk[i]) > 0) { sorted = false; break }
                 if (!sorted) sortIdx(bk, cmp)
-                sigs = sg; keys = ks; byKey = bk
+                sigs = Strs.of(sg); keys = Strs.of(ks); byKey = bk
             }
-            words = wArr; freq = fArr; byWord = byW
-            loadMs = (System.nanoTime() - t0) / 1_000_000
-            ready = true
-        } catch (e: Exception) { ready = words.isNotEmpty() }
-        if (bigramsToo) loadBigrams()
+            words = Strs.of(wArr); freq = fArr; byWord = byW
+    }
+
+    /** v3.13: the memory-mapped binary list (see [DictBin]); learned words not in it are appended in memory. */
+    private fun loadBin() {
+        val b = mapper(asset)
+        require(b.getInt(0) == DictBin.WORDS_MAGIC && b.getInt(4) == DictBin.VERSION) { "bad dictionary" }
+        val n = b.getInt(8); val ph = b.getInt(12) and 1 != 0
+        val wb = b.getInt(16); val kb = b.getInt(20); val ne = b.getInt(24); val eb = b.getInt(28)
+        var p = 32
+        val fr = DictBin.floatArray(b, p, n); p += 4 * n
+        val mk = DictBin.intArray(b, p, n); p += 4 * n
+        val bw = DictBin.intArray(b, p, n); p += 4 * n
+        var bk = IntArray(0); var excIdx = IntArray(0)
+        if (ph) { bk = DictBin.intArray(b, p, n); p += 4 * n; excIdx = DictBin.intArray(b, p, ne); p += 4 * ne }
+        val wOff = DictBin.offsets(b, p, n); p += n
+        var kOff = IntArray(1); var eOff = IntArray(1)
+        if (ph) { kOff = DictBin.offsets(b, p, n); p += n; eOff = DictBin.offsets(b, p, ne); p += ne }
+        val wp = StrPool(wOff, DictBin.bytes(b, p, wb)); p += wb
+        var kp: StrPool? = null; var ep: StrPool? = null
+        if (ph) { kp = StrPool(kOff, DictBin.bytes(b, p, kb)); p += kb; ep = StrPool(eOff, DictBin.bytes(b, p, eb)) }
+        loadUser()
+        val extra = ArrayList<String>()
+        for ((w, u) in user) if (u > 0) {
+            var lo = 0; var hi = n - 1; var found = false
+            while (lo <= hi) { val mid = (lo + hi) ushr 1; val c = wp.cmp(bw[mid], w); if (c < 0) lo = mid + 1 else if (c > 0) hi = mid - 1 else { found = true; break } }
+            if (!found) extra.add(w)
+        }
+        val tot = n + extra.size
+        val wm = arrayOfNulls<String>(tot); for (i in extra.indices) wm[n + i] = extra[i]
+        val fArr = if (extra.isEmpty()) fr else fr.copyOf(tot).also { for (i in n until tot) it[i] = USER_BASE }
+        val ws = Strs(wp, wm)
+        masks = if (extra.isEmpty()) mk else mk.copyOf(tot).also { for (i in n until tot) it[i] = Qwerty.mask(wm[i]!!) }
+        val byW = if (extra.isEmpty()) bw else mergeTail(bw, n, tot) { a, c -> val x = ws.cmp(a, ws[c]); if (x != 0) x else fArr[c].compareTo(fArr[a]) }
+        if (ph) {
+            val sm = arrayOfNulls<String>(tot); val km = arrayOfNulls<String>(tot)
+            for (i in n until tot) { val sg = Phonetic.signature(wm[i]!!); sm[i] = sg; km[i] = Phonetic.keyOf(sg) }
+            val exc = HashMap<Int, Int>(ne * 2 + 1); for (i in 0 until ne) exc[excIdx[i]] = i
+            val ks = Strs(kp, km)
+            val epool = ep!!
+            // signatures are computed on first use (a few stored exceptions differ from Phonetic.signature)
+            sigs = Strs(null, sm, null, { i -> exc[i]?.let { epool.get(it) } ?: Phonetic.signature(ws[i]) }, n); keys = ks
+            byKey = if (extra.isEmpty()) bk else mergeTail(bk, n, tot) { a, c -> val x = ks.cmp(a, ks[c]); if (x != 0) x else fArr[c].compareTo(fArr[a]) }
+        }
+        words = ws; freq = fArr; byWord = byW
+    }
+
+    /**
+     * [sorted] (a stable order of indices 0 until n) plus the tail indices n until tot, merged into the order a
+     * stable sort of all of them would give. [cmp] compares index a with index b (same contract as a comparator).
+     */
+    private inline fun mergeTail(sorted: IntArray, n: Int, tot: Int, crossinline cmp: (Int, Int) -> Int): IntArray {
+        val tail = IntArray(tot - n) { n + it }
+        sortIdx(tail) { a, b -> cmp(a, b) }
+        val out = IntArray(tot); var i = 0; var j = 0; var k = 0
+        while (i < n && j < tail.size) out[k++] = if (cmp(tail[j], sorted[i]) < 0) tail[j++] else sorted[i++]
+        while (i < n) out[k++] = sorted[i++]
+        while (j < tail.size) out[k++] = tail[j++]
+        return out
     }
 
     fun loadBigrams() {
         val t0 = System.nanoTime()
         try {
+            if (bigramAsset.endsWith(".bin")) loadBigramsBin() else loadBigramsText()
+            bigramMs = (System.nanoTime() - t0) / 1_000_000
+            bigramsReady = true
+        } catch (_: Exception) {}
+    }
+
+    private fun loadBigramsBin() {
+        val b = mapper(bigramAsset)
+        require(b.getInt(0) == DictBin.BIGRAM_MAGIC && b.getInt(4) == DictBin.VERSION) { "bad bigrams" }
+        val ns = b.getInt(8); val nf = b.getInt(12); val np = b.getInt(16); val nb = b.getInt(20)
+        var p = 32
+        val first = DictBin.intArray(b, p, nf); p += 4 * nf
+        val start = DictBin.intArray(b, p, nf + 1); p += 4 * (nf + 1)
+        val next = DictBin.intArray(b, p, np); p += 4 * np
+        val cnt = DictBin.intArray(b, p, np); p += 4 * np
+        val off = DictBin.offsets(b, p, ns); p += ns
+        val pool = StrPool(off, DictBin.bytes(b, p, nb))
+        val memo = arrayOfNulls<String>(ns)
+        bgNext = Strs(pool, memo, next); bgCount = cnt; bgStart = start; bgFirst = Strs(pool, memo, first)
+    }
+
+    private fun loadBigramsText() {
             val text = open(bigramAsset).use { String(it.readBytes(), Charsets.UTF_8) }
             var cap = 1; for (ch in text) if (ch == '\n') cap++
             val first = arrayOfNulls<String>(cap); val next = arrayOfNulls<String>(cap); val cnt = IntArray(cap)
@@ -146,26 +240,46 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
             }
             starts.add(m)
             @Suppress("UNCHECKED_CAST")
-            bgNext = outN.copyOf(m) as Array<String>
+            bgNext = Strs.of(outN.copyOf(m) as Array<String>)
             bgCount = outC.copyOf(m)
             bgStart = IntArray(starts.size) { starts[it] }
-            bgFirst = keepF.toTypedArray()
-            bigramMs = (System.nanoTime() - t0) / 1_000_000
-            bigramsReady = true
-        } catch (_: Exception) {}
+            bgFirst = Strs.of(keepF.toTypedArray())
+    }
+
+    /**
+     * Generator (test DictBinGen): writes this text-loaded dictionary as `*.bin`. Bigrams keep the loader's best 24
+     * per first word; pairs seen fewer than [bigramFloor] times are dropped unless they are among a word's best
+     * [keepTop] (v3.13 pruning: rare pairs barely move the ranking).
+     */
+    internal fun exportBin(wordsOut: File, bigramOut: File?, bigramFloor: Int = 0, keepTop: Int = 3) {
+        check(ready && !asset.endsWith(".bin") && user.isEmpty())
+        val n = freq.size
+        DictBin.writeWords(wordsOut, List(n) { words[it] }, freq, masks, byWord,
+            if (phonetic) List(n) { sigs[it] } else null, if (phonetic) List(n) { keys[it] } else null, if (phonetic) byKey else null)
+        if (bigramOut != null) {
+            check(bigramsReady)
+            val fs = ArrayList<String>(); val st = ArrayList<Int>(); val nx = ArrayList<String>(); val ct = ArrayList<Int>()
+            for (r in 0 until bgFirst.size) {
+                val s0 = nx.size
+                for (k in bgStart[r] until bgStart[r + 1]) if (k - bgStart[r] < keepTop || bgCount[k] >= bigramFloor) { nx.add(bgNext[k]); ct.add(bgCount[k]) }
+                if (nx.size > s0) { fs.add(bgFirst[r]); st.add(s0) }
+            }
+            st.add(nx.size)
+            DictBin.writeBigrams(bigramOut, fs, st.toIntArray(), nx, ct.toIntArray())
+        }
     }
 
     private fun findWord(w: String): Int {
         var lo = 0; var hi = byWord.size - 1
         while (lo <= hi) {
-            val mid = (lo + hi) ushr 1; val c = words[byWord[mid]].compareTo(w)
+            val mid = (lo + hi) ushr 1; val c = words.cmp(byWord[mid], w)
             if (c < 0) lo = mid + 1 else if (c > 0) hi = mid - 1 else return byWord[mid]
         }
         return -1
     }
 
     fun contains(w: String) = findWord(w) >= 0 || (user[w] ?: 0) > 0
-    private fun f(i: Int): Float = freq[i] + userBoost(words[i])
+    private fun f(i: Int): Float { val u = user; return if (u.isEmpty()) freq[i] else freq[i] + userBoost(words[i]) }
     private fun userBoost(w: String): Float { val u = user[w] ?: return 0f; if (u < 0) return -60f; if (u == 0) return 0f; return 2.5f + ln(u.toFloat()) * 1.5f }
     fun forget(w: String) {
         if (!ready) return
@@ -177,9 +291,10 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     /** True when the user taught this word (typed it before), so a long-press can remove it. */
     fun isLearned(w: String) = (user[w] ?: 0) > 0
 
-    private inline fun lowerBound(arr: IntArray, key: String, sel: (Int) -> String): Int {
+    /** First position in [arr] whose entry does not compare below the key ([cmp] < 0 means "below"). */
+    private inline fun lowerBound(arr: IntArray, cmp: (Int) -> Int): Int {
         var lo = 0; var hi = arr.size
-        while (lo < hi) { val mid = (lo + hi) ushr 1; if (sel(arr[mid]) < key) lo = mid + 1 else hi = mid }
+        while (lo < hi) { val mid = (lo + hi) ushr 1; if (cmp(arr[mid]) < 0) lo = mid + 1 else hi = mid }
         return lo
     }
 
@@ -189,12 +304,13 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         val p = if (caseFold) prefix.lowercase() else prefix
         val all = cached("c\u0000$p") {
             val top = TopK(16)
-            var i = lowerBound(byWord, p) { words[it] }
+            var i = lowerBound(byWord) { words.cmp(it, p) }
             var scanned = 0
             while (i < byWord.size && scanned < 4000) {
-                val idx = byWord[i]; val w = words[idx]
-                if (!w.startsWith(p)) break
-                val bonus = if (w.length == p.length) 3f else -0.15f * (w.length - p.length).coerceAtMost(8)
+                val idx = byWord[i]
+                if (!words.startsWith(idx, p)) break
+                val wl = words.len(idx)
+                val bonus = if (wl == p.length) 3f else -0.15f * (wl - p.length).coerceAtMost(8)
                 top.offer(idx, f(idx) + bonus, 0f); i++; scanned++
             }
             val base = top.result(words)
@@ -225,10 +341,10 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
             val top = TopK(limit)
             val end = minOf(words.size, scan)
             for (i in 0 until end) {
-                val w = words[i]
-                val dl = w.length - t.length
-                if (dl > maxLen || dl < -maxLen) continue
                 if (Integer.bitCount(masks[i] xor tm) > maxBits) continue
+                val dl = words.len(i) - t.length
+                if (dl > maxLen || dl < -maxLen) continue
+                val w = words[i]
                 val d = Qwerty.distance(t, w, maxC)
                 if (d > maxC || d == 0f && w == t) continue
                 top.offer(i, f(i) - d * 3f, d)
@@ -248,10 +364,10 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         val sig = Phonetic.signature(translit); val key = Phonetic.keyOf(sig)
         if (key.isEmpty()) return emptyList()
         val out = ArrayList<Candidate>()
-        var i = lowerBound(byKey, key) { keys[it] }
+        var i = lowerBound(byKey) { keys.cmp(it, key) }
         var c = 0
         while (i < byKey.size && c < 400) {
-            val idx = byKey[i]; if (keys[idx] != key) break
+            val idx = byKey[i]; if (!keys.eq(idx, key)) break
             val d = Phonetic.distance(sig, sigs[idx])
             if (d <= 2.2f) out.add(Candidate(words[idx], f(idx) - d * 3.2f, d))
             i++; c++
@@ -260,7 +376,7 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         if (key.length >= 2) {
             var scanned = 0; val comp = TopK(5)
             while (i < byKey.size && scanned < 3000) {
-                val idx = byKey[i]; if (!keys[idx].startsWith(key)) break
+                val idx = byKey[i]; if (!keys.startsWith(idx, key)) break
                 val s2 = sigs[idx]
                 val d = Phonetic.distance(sig, s2, sig.length + 1).coerceAtLeast(0f)
                 if (d <= 1.0f) comp.offer(idx, f(idx) - d * 3.2f - 2.5f - 0.2f * (s2.length - sig.length), 1.5f + d)
@@ -277,7 +393,7 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     private fun bgRange(prev: String): Int {
         var lo = 0; var hi = bgFirst.size - 1
         while (lo <= hi) {
-            val mid = (lo + hi) ushr 1; val c = bgFirst[mid].compareTo(prev)
+            val mid = (lo + hi) ushr 1; val c = bgFirst.cmp(mid, prev)
             if (c < 0) lo = mid + 1 else if (c > 0) hi = mid - 1 else return mid
         }
         return -1
@@ -309,7 +425,7 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     fun bigramCount(prev: String, w: String): Int {
         if (!bigramsReady || prev.isEmpty()) return 0
         val r = bgRange(prev); if (r < 0) return 0
-        for (k in bgStart[r] until bgStart[r + 1]) if (bgNext[k] == w) return bgCount[k]
+        for (k in bgStart[r] until bgStart[r + 1]) if (bgNext.eq(k, w)) return bgCount[k]
         return 0
     }
 
@@ -319,14 +435,13 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     fun context(prev: String, w: String): Float =
         if (prev.isEmpty()) 0f else Suggest.contextBonus(bigramCount(prev, w), learnedPair(prev, w))
 
-    /** The words the user typed most, for voice-recognition vocabulary hints. */
     /** v3.12: the [n] most frequent dictionary words (voice recognizer hints), computed once. */
-    private var topCache: List<String>? = null
+    @Volatile private var topCache: List<String>? = null
     fun topWords(n: Int): List<String> {
         if (!ready) return emptyList()
         topCache?.let { if (it.size >= n) return it.take(n) }
         val top = TopK(n)
-        for (i in words.indices) top.offer(i, freq[i], 0f)
+        for (i in 0 until freq.size) top.offer(i, freq[i], 0f)
         val l = top.result(words).map { it.word }
         topCache = l
         return l
@@ -350,6 +465,9 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         dropCache()
     }
 
+    /** True when learned words are waiting to be written (v3.13 debounced save). */
+    val dirty: Boolean get() = userDirty || bgDirty
+
     private fun loadUser() {
         val f = File(dir, userFile)
         if (f.exists()) f.forEachLine { val t = it.indexOf('\t'); if (t > 0) user[it.substring(0, t)] = it.substring(t + 1).trim().toIntOrNull() ?: 1 }
@@ -357,10 +475,11 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         if (g.exists()) g.forEachLine { val t = it.lastIndexOf('\t'); if (t > 0) userBg[it.substring(0, t).replace('\t', '\u0001')] = it.substring(t + 1).trim().toIntOrNull() ?: 1 }
     }
 
-    fun saveUser() {
+    /** Writes the learned words (atomically: temp file + rename), only when something changed. */
+    @Synchronized fun saveUser() {
         try {
-            if (userDirty) { File(dir, userFile).writeText(user.entries.joinToString("\n") { "${it.key}\t${it.value}" }); userDirty = false }
-            if (bgDirty) { File(dir, bgFile).writeText(userBg.entries.joinToString("\n") { "${it.key.replace('\u0001', '\t')}\t${it.value}" }); bgDirty = false }
+            if (userDirty) { userDirty = false; writeAtomic(File(dir, userFile), user.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+            if (bgDirty) { bgDirty = false; writeAtomic(File(dir, bgFile), userBg.entries.joinToString("\n") { "${it.key.replace('\u0001', '\t')}\t${it.value}" }) }
         } catch (_: Exception) {}
     }
 
@@ -376,10 +495,17 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
             while (p > 0 && sc[p - 1] < s) { idx[p] = idx[p - 1]; sc[p] = sc[p - 1]; ds[p] = ds[p - 1]; p-- }
             idx[p] = i; sc[p] = s; ds[p] = d
         }
-        fun result(words: Array<String>): List<Candidate> = List(n) { Candidate(words[idx[it]], sc[it], ds[it]) }
+        fun result(words: Strs): List<Candidate> = List(n) { Candidate(words[idx[it]], sc[it], ds[it]) }
     }
 
     companion object {
+        /** Writes [text] to [f] through a temp file and a rename, so a crash never leaves half a file. */
+        fun writeAtomic(f: File, text: String) {
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
+        }
+
         /** Base score of a learned word that is not in the shipped list (an average word, before the learning boost). */
         const val USER_BASE = 5f
 
@@ -449,12 +575,13 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
 
 /** Remembers which Bangla word the user picked for a given Roman spelling. */
 class PhoneticMemory(private val ctx: Context) {
-    private val map = HashMap<String, String>()
-    private var dirty = false
+    private val map: MutableMap<String, String> = ConcurrentHashMap()
+    @Volatile private var dirty = false
+    val isDirty get() = dirty
     fun load() { val f = File(ctx.filesDir, "phonetic_memory.txt"); if (f.exists()) f.forEachLine { val p = it.split('\t'); if (p.size == 2) map[p[0]] = p[1] } }
     fun get(roman: String) = map[roman.lowercase()]
     fun put(roman: String, word: String) { if (roman.length in 1..30) { map[roman.lowercase()] = word; dirty = true } }
-    fun save() { if (!dirty) return; try { File(ctx.filesDir, "phonetic_memory.txt").writeText(map.entries.joinToString("\n") { "${it.key}\t${it.value}" }); dirty = false } catch (_: Exception) {} }
+    @Synchronized fun save() { if (!dirty) return; try { dirty = false; WordDict.writeAtomic(File(ctx.filesDir, "phonetic_memory.txt"), map.entries.joinToString("\n") { "${it.key}\t${it.value}" }) } catch (_: Exception) {} }
     fun clear() { map.clear(); dirty = true; save() }
     fun reload() { map.clear(); load(); dirty = false }
     fun forgetWord(w: String) { if (map.values.remove(w)) dirty = true }

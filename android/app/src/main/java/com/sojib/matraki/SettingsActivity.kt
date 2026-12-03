@@ -386,6 +386,17 @@ class SettingsActivity : Activity() {
                 pill(c, L("ফনেটিকে ইংরেজি শব্দও সাজেশনে", "English words in phonetic suggestions"), prefs.mixEnglish, "frien → ফ্রেন · friend") { prefs.mixEnglish = it }
                 pill(c, L("স্মার্ট অভিধান", "Smart dictionary"), prefs.phoneticDict, "amra → আমরা, khoma → ক্ষমা") { prefs.phoneticDict = it }
                 pill(c, L("পরের শব্দের প্রেডিকশন", "Next-word prediction"), prefs.nextWord) { prefs.nextWord = it }
+                // v3.13 on-device language model
+                pill(c, L("মাত্রাকি এআই", "MatraKi AI"), prefs.aiOn, L("ফোনের ভেতরেই চলা ছোট ভাষা-মডেল: পরের শব্দ, শব্দ ও বাক্যাংশ পূরণ, ভয়েস ও বানানের সেরা বিকল্প বাছাই। আপনার লেখা থেকে ফোনেই শেখে; কিছুই বাইরে যায় না, ইন্টারনেট লাগে না।",
+                    "A small language model that runs on the phone: next word, word and phrase completion, better voice and spelling picks. It learns from your typing on the phone only; nothing leaves the phone, no internet needed.")) {
+                    prefs.aiOn = it; MatraKiIME.ai?.enabled = it
+                }
+                c.addView(secondary(L("এআই-এর শেখা মুছুন", "Reset AI learning")) {
+                    confirm(L("মাত্রাকি এআই আপনার লেখা থেকে যা শিখেছে তা মুছে যাবে।", "Everything MatraKi AI learned from your typing will be deleted.")) {
+                        MatraKiIME.ai?.clearPersonal(); java.io.File(filesDir, MatraAi.PERSONAL).delete(); prefs.aiStamp = System.currentTimeMillis()
+                        toast(L("মুছে ফেলা হয়েছে", "Cleared"))
+                    }
+                })
                 pill(c, L("বাংলা একাডেমি বানান সংশোধন", "Bangla Academy spelling fixes"), prefs.spellFix, L("পুরষ্কার → পুরস্কার", "পুরষ্কার → পুরস্কার")) { prefs.spellFix = it }
                 pill(c, L("বাংলা বানান যাচাই", "Bangla spell check"), prefs.spellCheck, L("ভুল বানানের শব্দের পর সাজেশন বারে সঠিক বানান (ি/ী, ু/ূ, ন/ণ, শ/ষ/স, কি/কী)", "After a misspelled word its corrections show in the suggestion bar")) { prefs.spellCheck = it }
                 pill(c, L("শব্দের সাথে ইমোজি সাজেশন", "Emoji suggestions"), prefs.emojiSuggest) { prefs.emojiSuggest = it }
@@ -480,8 +491,9 @@ class SettingsActivity : Activity() {
                 linkRow(c, R.drawable.lc_external_link, brass, L("প্রাইভেসি নীতি", "Privacy policy"), L("কী ফোনে থাকে, কী বাইরে যায়", "What stays on the phone, what goes out"), "https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html")
                 c.addView(secondary(L("শেখা শব্দ মুছে ফেলুন", "Clear learned words")) {
                     confirm(L("শেখা সব শব্দ মুছে যাবে।", "All learned words will be deleted.")) {
-                        MatraKiIME.bn?.clearUser(); MatraKiIME.en?.clearUser(); MatraKiIME.mem?.clear()
-                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt").forEach { java.io.File(filesDir, it).delete() }
+                        MatraKiIME.bn?.clearUser(); MatraKiIME.en?.clearUser(); MatraKiIME.mem?.clear(); MatraKiIME.ai?.clearPersonal()
+                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL).forEach { java.io.File(filesDir, it).delete() }
+                        prefs.aiStamp = System.currentTimeMillis()
                         toast(L("মুছে ফেলা হয়েছে", "Cleared"))
                     }
                 })
@@ -558,6 +570,14 @@ class SettingsActivity : Activity() {
                 infoRow(c, L("ইংরেজি শব্দ", "English words"), n("stat_en"))
                 infoRow(c, L("সাজেশন থেকে নেওয়া", "Picked from suggestions"), n("stat_sugg"))
                 prefs.sp.getString("dict_load_log", null)?.let { infoRow(c, L("অভিধান লোড", "Dictionary load"), it) }
+                // v3.13 performance: key press → suggestions on screen, and the on-device model's inference time
+                fun num(v: String) = if (prefs.uiEnglish) v else SmartTools.bnDigits(v)
+                prefs.sp.getString("perf_key", null)?.split('|')?.takeIf { it.size == 3 }?.let { p ->
+                    infoRow(c, L("কী চাপা → স্ক্রিনে", "Key press → on screen"), num("${p[0]} ms") + L(" গড়, ", " avg, ") + num("${p[1]} ms") + L(" (৯৫%) · শেষ ", " p95 · last ") + num(p[2]) + L("টি কী", " keys"))
+                }
+                prefs.sp.getString("perf_ai", null)?.split('|')?.takeIf { it.size == 2 }?.let { p ->
+                    infoRow(c, L("এআই ইনফারেন্স", "AI inference"), num("${p[0]} ms") + L(" প্রতি সাজেশন, ", " per suggestion, ") + num("${p[1]} ms") + L(" প্রতি ধাপ", " per step"))
+                }
                 val saved = prefs.stat("stat_sugg") * 3
                 c.addView(small(L("সাজেশনের জন্য আনুমানিক ${SmartTools.bnDigits(saved.toString())}টি কী চাপা বেঁচেছে। শুধু সংখ্যা রাখা হয়, কোনো লেখা নয়।", "Suggestions saved you about $saved key taps. Only counts are kept, never your text.")).apply { setPadding(0, dp(8), 0, 0) })
                 c.addView(secondary(L("পরিসংখ্যান শূন্য করুন", "Reset stats")) {
@@ -565,7 +585,7 @@ class SettingsActivity : Activity() {
                 })
             }
             "backup" -> {
-                c.addView(small(L("সব সেটিংস, থিম, নিজের শর্টকাট, শেখা শব্দ আর ক্লিপবোর্ডের পিন করা লেখা একটা JSON ফাইলে সেভ হবে (কোনো অনুমতি লাগে না)। নতুন ফোনে রিস্টোর করুন। Groq কী আর ক্লিপবোর্ড হিস্টরি ফাইলে যায় না।", "Settings, theme, your shortcuts, learned words and pinned clipboard items go into one JSON file (no permission needed). Restore it on a new phone. The Groq key and clipboard history are never included.")))
+                c.addView(small(L("সব সেটিংস, থিম, নিজের শর্টকাট, শেখা শব্দ, মাত্রাকি এআই-এর শেখা আর ক্লিপবোর্ডের পিন করা লেখা একটা JSON ফাইলে সেভ হবে (কোনো অনুমতি লাগে না)। নতুন ফোনে রিস্টোর করুন। Groq কী আর ক্লিপবোর্ড হিস্টরি ফাইলে যায় না।", "Settings, theme, your shortcuts, learned words, MatraKi AI learning and pinned clipboard items go into one JSON file (no permission needed). Restore it on a new phone. The Groq key and clipboard history are never included.")))
                 c.addView(primary(L("ব্যাকআপ ফাইল সেভ করুন", "Save backup file")) {
                     try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "matraki-backup.json"), 41) }
                     catch (_: Exception) { toast(L("ফাইল সেভ করা যায়নি", "Couldn't save file")) }
@@ -955,7 +975,8 @@ class SettingsActivity : Activity() {
                     }
                     o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)
                     val files = org.json.JSONObject()
-                    listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt").forEach { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) } }
+                    MatraKiIME.ai?.saveIfDirty()
+                    listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL).forEach { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) } }
                     o.put("files", files)
                     contentResolver.openOutputStream(uri)?.use { it.write(o.toString().toByteArray()) }
                     toast(L("ব্যাকআপ সেভ হয়েছে", "Backup saved"))
@@ -980,8 +1001,8 @@ class SettingsActivity : Activity() {
                         }
                     }
                     ed.apply()
-                    o.optJSONObject("files")?.let { f -> f.keys().forEach { n -> if (n in listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt")) java.io.File(filesDir, n).writeText(f.getString(n)) } }
-                    prefs.dictStamp = System.currentTimeMillis(); toast(L("রিস্টোর হয়েছে", "Restored")); buildShell()
+                    o.optJSONObject("files")?.let { f -> f.keys().forEach { n -> if (n in listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL)) java.io.File(filesDir, n).writeText(f.getString(n)) } }
+                    prefs.dictStamp = System.currentTimeMillis(); prefs.aiStamp = System.currentTimeMillis(); toast(L("রিস্টোর হয়েছে", "Restored")); buildShell()
                 }
             }
         } catch (_: Exception) { toast(L("কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন", "Something went wrong, try again")) }

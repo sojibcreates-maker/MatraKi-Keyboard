@@ -15,8 +15,8 @@ class TextToolsTest {
         lateinit var bn: WordDict
         private val dir = File(System.getProperty("java.io.tmpdir"), "matraki_tt_" + System.nanoTime()).apply { mkdirs() }
         @BeforeClass @JvmStatic fun load() {
-            val open: (String) -> java.io.InputStream = { File("src/main/assets", it).inputStream() }
-            bn = WordDict(open, dir, "bn_index.txt", "bn_bigrams.txt", false, true, "user_bn.txt").also { it.load(false) }
+            val open: (String) -> java.io.InputStream = { TestAssets.file(it).inputStream() }
+            bn = WordDict(open, dir, "bn_index.bin", "bn_bigrams.bin", false, true, "user_bn.txt").also { it.load(false) }
         }
         private fun n(s: String) = BnNorm.nukta(s)
     }

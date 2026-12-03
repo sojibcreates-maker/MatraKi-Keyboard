@@ -63,6 +63,9 @@ class Prefs(ctx: Context) {
     var phoneticDict: Boolean get() = sp.getBoolean("phonetic_dict", true); set(v) = sp.edit().putBoolean("phonetic_dict", v).apply()
     var banglaDigits: Boolean get() = sp.getBoolean("bangla_digits", true); set(v) = sp.edit().putBoolean("bangla_digits", v).apply()
     var nextWord: Boolean get() = sp.getBoolean("next_word", true); set(v) = sp.edit().putBoolean("next_word", v).apply()
+    /** v3.13 «মাত্রাকি এআই»: the on-device language model (predictions, completion, voice/spell rescoring, personal learning). */
+    var aiOn: Boolean get() = sp.getBoolean("ai_on", true); set(v) = sp.edit().putBoolean("ai_on", v).apply()
+    var aiStamp: Long get() = sp.getLong("ai_stamp", 0); set(v) = sp.edit().putLong("ai_stamp", v).apply()
     var mode: String get() = sp.getString("mode", "PHONETIC")!!; set(v) = sp.edit().putString("mode", v).apply()
     var enabledModes: Set<String>
         get() = sp.getStringSet("modes", setOf("ENGLISH", "PHONETIC", "PROBHAT"))!!
