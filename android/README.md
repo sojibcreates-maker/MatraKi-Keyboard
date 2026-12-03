@@ -1,10 +1,10 @@
-# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.15)
+# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.16)
 
 **MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy or Borno, write by hand, or speak with voice typing, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
 
 মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও বর্ণমালা লেআউটে, হাতে লিখে বা মুখে বলে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v3.15-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v3.16-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.16/MatraKi-Keyboard-v3.16.apk)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install--ইনস্টল)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](../LICENSE)
 
@@ -12,7 +12,7 @@
 
 | Version | File | Requirement | Link |
 | :--- | :--- | :--- | :--- |
-| **v3.15** (latest) | `MatraKi-Keyboard-v3.15.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.15) |
+| **v3.16** (latest) | `MatraKi-Keyboard-v3.16.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.16/MatraKi-Keyboard-v3.16.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.16) |
 
 Free · open source (GPL-3.0).
 
@@ -43,6 +43,14 @@ Free · open source (GPL-3.0).
 - **Incognito mode**, **OTP chip**, **number pad** for phone/number fields
 - **Backup & restore**, and a bilingual **Bangla/English settings app**
 - **Offline:** everything except translate, handwriting and voice runs on the phone — অনুবাদ, হাতে লেখা ও ভয়েস ছাড়া সব অফলাইনে
+
+## What's new in v3.16
+- **ক্র্যাশ ঠিক / Crash fixed:** tapping «⋯» on the emoji row no longer closes the keyboard (the row's velocity tracker was recycled twice when the panel replaced the row mid-tap). Every panel (emoji, clipboard, edit, calculator, translate) now opens through a guard: an error is written to the crash log (Settings › About) and the keys come back.
+- **«মুক্তিযুদ্ধ» themes (Liberation War 1971, no people):** মুক্তিযুদ্ধ ১৯৭১ (red sun rising over paddy, flag green `#006A4E`), শিখা চিরন্তন (the Eternal Flame on its plinth), শহীদ বুদ্ধিজীবী স্মৃতিসৌধ (Rayer Bazar's curved brick wall, abstract), ১৬ ডিসেম্বর · বিজয় (the map of Bangladesh with the red sun and fireworks).
+- **«মিনিমাল» themes:** কাগজ, মনো, মনো কালো, স্লেট, পাথর, সেজ সবুজ, কুয়াশা, খাঁটি কালো (AMOLED), খাঁটি সাদা — flat colours, no artwork.
+- **«ভালোবাসা» themes:** হৃদয়, গোলাপ, গোলাপি আভা, ভালোবাসার রেখা (hearts, roses, a pink glow and a one-line heart drawing; no couples or faces). Text ≥ 4.5 : 1 on every new theme (tested).
+- **«অ্যানিমেশন» (Settings › থিম):** on/off plus a key-press effect — কিছু না, রিপল (default), পপ, গ্লো, স্পার্কল — drawn inside the keyboard with preallocated paints, ≤ 150 ms, switched off when the phone's animation scale is 0; optional «খোলার সময় নিচ থেকে উঠে আসবে».
+- **No popup on language switch** (the layout-name toast is gone; the LANG key shows the layout). The first-open intro is all Bangla, with a drawn arrow instead of the → glyph Tiro Bangla lacks.
 
 ## What's new in v3.15
 - **থিম ভাগে ভাগে / Themes in sections:** Settings › থিম — «মডার্ন», «রঙিন», «বাংলাদেশের দিবস», «উৎসব», «ইসলামিক উৎসব», «নিজের ছবি ও রং», each tile a live mini keyboard.
@@ -119,7 +127,7 @@ Free · open source (GPL-3.0).
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install / ইনস্টল
-1. ফোনে `MatraKi-Keyboard-v3.15.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
+1. ফোনে `MatraKi-Keyboard-v3.16.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
 2. প্রয়োজনে “Install unknown apps” অনুমতি দিন। Play Protect সতর্কবার্তা দেখাতে পারে (Play Store-এর বাইরের অ্যাপ বলে) — “Install anyway” চাপুন।
    Allow “Install unknown apps” if asked. Play Protect may warn because the app is sideloaded — tap “Install anyway”.
 3. অ্যাপটি খুলে **MatraKi চালু করুন** → **কিবোর্ড বেছে নিন**। / Open the app, enable MatraKi, then select it as your keyboard.
@@ -131,11 +139,11 @@ The app checks this repository for new versions (since v3.6; since v3.6.1 it onl
 (fallback: `https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/update.json`):
 
 ```json
-{ "versionCode": 28, "versionName": "3.15",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.15.apk",
+{ "versionCode": 29, "versionName": "3.16",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.16/MatraKi-Keyboard-v3.16.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.16.apk",
   "minSdk": 24, "date": "2026-12-03", "notes_bn": "…", "notes_en": "…",
-  "sha256": "<sha256 of the APK>", "size": 6444898 }
+  "sha256": "<sha256 of the APK>", "size": 6478778 }
 ```
 
 A periodic JobScheduler job (~12 h, network required, kept across reboots) and the settings app (at most every 3 h, or

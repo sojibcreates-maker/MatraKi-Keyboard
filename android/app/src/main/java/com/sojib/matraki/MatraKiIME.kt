@@ -240,14 +240,38 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.swipeDelete = prefs.swipeDelete
         v.showHints = prefs.showHints
         v.swipeUp = prefs.swipeUp
+        val sc = animScale()
+        v.animStyle = KeyAnim.effective(prefs.animOn, prefs.keyAnim, sc)
+        v.animMs = KeyAnim.duration(sc)
         v.commitLook()
+    }
+    /** The phone's animator duration scale (Developer options › «অ্যানিমেশন স্কেল»); 0 turns MatraKi's animations off. */
+    private fun animScale(): Float = runCatching {
+        android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f)
+
+    /** v3.16 optional slide-up of the keys when the keyboard opens (≤ 150 ms, off by default). */
+    override fun onWindowShown() {
+        super.onWindowShown()
+        val v = content ?: return
+        val sc = animScale()
+        if (!prefs.animOn || !prefs.animOpen || sc <= 0f) return
+        runCatching {
+            v.animate().cancel()
+            v.translationY = Ui.dp(this, 36f).toFloat(); v.alpha = 0.55f
+            v.animate().translationY(0f).alpha(1f).setDuration(KeyAnim.duration(sc)).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+        }
+    }
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        content?.let { runCatching { it.animate().cancel(); it.translationY = 0f; it.alpha = 1f } }
     }
 
     /**
      * v3.14: key spacing, corner roundness, letter size, height, borders and hints apply to a keyboard that is already
      * showing (e.g. Settings › «এখানে লিখে দেখুন» while moving the sliders), without reopening it.
      */
-    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup")
+    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup", "anim_on", "key_anim")
     private val lookListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && key in lookKeys) kb?.let { v -> v.post { configureKb(v) } }
     }
@@ -262,6 +286,18 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (emojiQuery != null) endEmojiSearch()
         val h = panelHeight()
         content?.removeAllViews(); content?.addView(v, FrameLayout.LayoutParams(-1, h))
+    }
+    /**
+     * v3.16: builds and opens a panel; any error is written to the crash log (Settings › About) and the keys come
+     * back, so a panel can never take the keyboard down.
+     */
+    private inline fun safePanel(where: String, build: () -> View) {
+        try { openPanel(build()) }
+        catch (t: Throwable) {
+            CrashLog.record(this, "panel $where", t)
+            runCatching { showKeyboard() }
+            toast(L("প্যানেলটি খোলা যায়নি", "Couldn't open that panel"))
+        }
     }
     private fun panelHeight(): Int = kbBox?.height?.takeIf { it > 0 } ?: Ui.dp(this, 260f)
 
@@ -288,10 +324,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun onTool(id: String) {
         when (id) {
             "emoji" -> showEmoji()
-            "clip" -> openPanel(ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }))
+            "clip" -> safePanel("clip") { ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }) }
             "voice", "mic" -> startVoice()
             "mode" -> { commitComposing(false); cycleMode() }
-            "select" -> { selecting = false; openPanel(EditPanel(this, theme, panelHeight(), { selecting }, { a -> editAction(a) }, { showKeyboard() })) }
+            "select" -> { selecting = false; safePanel("edit") { EditPanel(this, theme, panelHeight(), { selecting }, { a -> editAction(a) }, { showKeyboard() }) } }
             "onehand" -> { prefs.oneHand = if (prefs.oneHand == 0) 2 else 0; kb?.oneHand = prefs.oneHand }
             "incognito" -> {
                 prefs.incognito = !prefs.incognito; kb?.incognito = prefs.incognito; bar?.incognito = prefs.incognito; bar?.showTools()
@@ -301,7 +337,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             "hide" -> requestHideSelf(0)
             "convert" -> convertBanglish()
             "translate" -> openTranslate()
-            "calc" -> openPanel(CalcPanel(this, theme, panelHeight(), prefs.banglaDigits, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }))
+            "calc" -> safePanel("calc") { CalcPanel(this, theme, panelHeight(), prefs.banglaDigits, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }) }
             "font" -> {
                 prefs.fancy = (prefs.fancy + 1) % Fancy.names.size
                 bar?.fancyOn = prefs.fancy != 0; bar?.showTools()
@@ -415,7 +451,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             else -> null
         }
         val wholeSel = !sel.isNullOrBlank()
-        openPanel(SmartPanel(this, theme, panelHeight(), prefs.uiEnglish, sel, line, clip, block, { out, fromClip, src ->
+        safePanel("translate") { SmartPanel(this, theme, panelHeight(), prefs.uiEnglish, sel, line, clip, block, { out, fromClip, src ->
             val c = currentInputConnection
             if (c != null) {
                 when {
@@ -431,7 +467,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }, { out ->
             runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MatraKi", out)) }
             toast(L("কপি হয়েছে", "Copied"))
-        }, { q -> quickTool(q) }, { showKeyboard() }))
+        }, { q -> quickTool(q) }, { showKeyboard() }) }
     }
 
     /** Quick tools of the smart panel: today's date (Bangla, Gregorian + বঙ্গাব্দ), the Bangabda date, ১২৩ ⇄ 123. */
@@ -494,9 +530,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         bar?.showCandidates(candWords, -1)
     }
 
-    private fun showEmoji() {
-        openPanel(EmojiPanel(this, theme, panelHeight(), prefs, { e -> currentInputConnection?.commitText(e, 1); if (!noLearn && e.isNotBlank() && !e.contains(' ')) prefs.countEmoji(e) },
-            { sendKey(KeyEvent.KEYCODE_DEL) }, { showKeyboard() }, { startEmojiSearch() }))
+    private fun showEmoji() = safePanel("emoji") {
+        EmojiPanel(this, theme, panelHeight(), prefs, { e -> currentInputConnection?.commitText(e, 1); if (!noLearn && e.isNotBlank() && !e.contains(' ')) prefs.countEmoji(e) },
+            { sendKey(KeyEvent.KEYCODE_DEL) }, { showKeyboard() }, { startEmojiSearch() })
     }
 
     private fun editAction(a: String) {
@@ -927,7 +963,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun hwCycleMode() { commitComposing(false); cycleMode() }
     override fun hwPicker() { showLayoutPicker() }
     override fun hwSymbols() { commitComposing(false); layer = 1; applyLayout() }
-    override fun hwLangChanged(lang: String) { commitComposing(false); toast(if (lang == "en") "English handwriting" else "বাংলা হাতের লেখা") }
+    override fun hwLangChanged(lang: String) { commitComposing(false) } // v3.16: no popup (the pad's own language button shows it)
     override fun hwFeedback() { feedback(null) }
 
     private val rowsCache = HashMap<String, List<List<Key>>>()
@@ -1310,7 +1346,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         mode = enabled[(enabled.indexOf(mode) + 1) % enabled.size]
         if (!restricted) prefs.mode = mode.name
         layer = 0; shift = 0; updateAutoCap(); applyLayout()
-        toast(mode.title)
+        // v3.16: no popup on a language switch (the LANG key itself shows the new layout's name)
     }
 
     private fun sendKey(code: Int) { currentInputConnection?.let { it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) } }

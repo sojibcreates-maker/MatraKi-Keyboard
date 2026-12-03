@@ -206,6 +206,15 @@ object Ui {
 }
 
 /**
+ * v3.16: hands a per-gesture resource back exactly once. Pure Kotlin (unit-tested on the JVM, see V316Test): the
+ * caller clears its own reference first, so a nested call made while releasing (a cancel delivered during the
+ * callback) finds nothing left to release.
+ */
+object GestureOnce {
+    inline fun <T> release(t: T?, recycle: (T) -> Unit): Boolean { if (t == null) return false; recycle(t); return true }
+}
+
+/**
  * Row of emoji above the keys (the user's most-used first). v3.15: the row scrolls sideways with a smooth fling, so
  * many more emoji are one swipe away; the ⋯ cell stays pinned on the right and opens the full emoji panel. Cells keep
  * the width set by «কয়টা ইমোজি দেখাবে»; only the visible cells are drawn and onDraw allocates nothing.
@@ -276,20 +285,29 @@ class EmojiStrip(ctx: Context, private val th: Theme, private val hRow: Int, pri
                 lastX = e.x
             }
             MotionEvent.ACTION_UP -> {
+                var pick = -1
                 if (dragging) {
                     v.computeCurrentVelocity(1000, maxFling.toFloat())
                     val vx = v.xVelocity
                     if (kotlin.math.abs(vx) > minFling) { scroller.fling(pos.toInt(), 0, -vx.toInt(), 0, 0, maxPos().toInt(), 0, 0); postInvalidateOnAnimation() }
                 } else {
                     val i = cellAt(e.x)
-                    if (i == pressed && i == MORE) onMore() else if (i == pressed && i >= 0) onPick(items[i])
+                    if (i == pressed && (i == MORE || i >= 0)) pick = i
                 }
-                pressed = -1; dragging = false; invalidate(); v.recycle(); vt = null
+                // v3.16 crash fix: finish this gesture (velocity tracker returned exactly once) BEFORE acting on the
+                // tap. The ⋯ cell opens the emoji panel, which removes this row from the window in the middle of
+                // the touch dispatch; Android then sends this view an ACTION_CANCEL, and the old code recycled the
+                // tracker there and again here ("Already in the pool!"), which killed the keyboard.
+                pressed = -1; dragging = false; invalidate(); releaseTracker()
+                if (pick == MORE) post { onMore() } else if (pick >= 0) { val em = items.getOrNull(pick); if (em != null) onPick(em) }
             }
-            MotionEvent.ACTION_CANCEL -> { pressed = -1; dragging = false; invalidate(); v.recycle(); vt = null }
+            MotionEvent.ACTION_CANCEL -> { pressed = -1; dragging = false; invalidate(); releaseTracker() }
         }
         return true
     }
+    /** Returns the velocity tracker to its pool at most once per gesture (safe to call again, e.g. from a cancel). */
+    private fun releaseTracker() { val t = vt ?: return; vt = null; GestureOnce.release(t) { it.recycle() } }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); scroller.forceFinished(true); pressed = -1; dragging = false; releaseTracker() }
     companion object { private const val MORE = -2 }
 }
 

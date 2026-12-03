@@ -34,20 +34,27 @@ object IntroArt {
             "বাংলা আর ইংরেজিতে দ্রুত, সুন্দর লেখার আধুনিক কিবোর্ড। হালকা, আর আপনার লেখা থাকে আপনার ফোনেই।",
             "A modern keyboard for fast, beautiful Bangla and English. Light, and what you type stays on your phone."),
         Slide(ENABLE, "কিবোর্ড চালু করুন", "Turn the keyboard on",
-            "সেটিংসে MatraKi-র সুইচ অন করুন, তারপর কিবোর্ডের তালিকা থেকে MatraKi বেছে নিন। সতর্কবার্তাটা সব কিবোর্ডেই আসে।",
+            "সেটিংসে মাত্রাকি-র সুইচ চালু করুন, তারপর কিবোর্ডের তালিকা থেকে মাত্রাকি বেছে নিন। সতর্কবার্তাটা সব কিবোর্ডেই আসে।",
             "Switch MatraKi on in Settings, then pick MatraKi from the keyboard list. Android shows the warning for every keyboard.", action = true),
         Slide(PHONETIC, "ফনেটিক টাইপিং", "Phonetic typing",
-            "যেমন বলেন তেমন ইংরেজি হরফে লিখুন: ami → আমি, valobashi → ভালোবাসি। প্রভাত, বিজয়, জাতীয়সহ আরও লেআউট আছে।",
+            "যেমন উচ্চারণ করেন তেমনই ইংরেজি হরফে লিখুন, মাত্রাকি নিজেই বাংলা করে দেবে। প্রভাত, বিজয়, জাতীয়সহ আরও লেআউট আছে।",
             "Type Bangla the way it sounds: ami → আমি, valobashi → ভালোবাসি. Probhat, Bijoy, Jatiya and more are built in."),
         Slide(THEMES, "থিম আর রং", "Themes and colours",
-            "মডার্ন থিম, একুশে, স্বাধীনতা ও বিজয় দিবস, বৈশাখ-ফাল্গুন, ঈদ ও রমজানের থিম, অথবা নিজের ছবি।",
+            "মডার্ন ও মিনিমাল থিম, ভালোবাসা, মুক্তিযুদ্ধ, একুশে ও বিজয় দিবস, বৈশাখ-ফাল্গুন, ঈদ ও রমজানের থিম, অথবা নিজের ছবি।",
             "Modern themes, Ekushe, Independence and Victory Day, Boishakh and Falgun, Eid and Ramadan, or your own photo."),
-        Slide(AI_VOICE, "এআই ও ভয়েস", "AI and voice",
+        Slide(AI_VOICE, "এআই আর ভয়েস", "AI and voice",
             "মাত্রাকি এআই ফোনের ভেতরেই পরের শব্দ বলে দেয়। মাইক চেপে বাংলা বা ইংরেজিতে বলুন, লেখা হয়ে যাবে।",
             "MatraKi AI suggests your next word right on the phone. Tap the mic and speak Bangla or English to type."))
 
     private fun sparkle(p: Pen, cx: Float, cy: Float, r: Float) {
         p.moveTo(cx, cy - r); p.quadTo(cx, cy, cx + r, cy); p.quadTo(cx, cy, cx, cy + r); p.quadTo(cx, cy, cx - r, cy); p.quadTo(cx, cy, cx, cy - r); p.closeFill()
+    }
+
+    /** A drawn arrow from x0 to x1 at height y (never a text glyph). */
+    fun arrow(p: Pen, x0: Float, x1: Float, y: Float, lw: Float) {
+        val hd = lw * 2.6f
+        p.line(x0, y, x1 - lw * 0.5f, y, lw)
+        p.moveTo(x1 - hd, y - hd); p.lineTo(x1, y); p.lineTo(x1 - hd, y + hd); p.strokePath(lw)
     }
 
     fun draw(p: Pen, art: Int, w: Float, h: Float) {
@@ -63,7 +70,7 @@ object IntroArt {
                     if (hi) p.vGrad(x, y, x + kw, y + kw, ACCENT, BRASS) else { p.fill(KEY); p.rrect(x, y, x + kw, y + kw, kw * 0.22f) }
                     if (hi) { p.fill(INK); p.text("ম", x + kw / 2f, y + kw / 2f, kw * 0.62f, true, true) }
                 }
-                p.fill(ThemeArt.a(TEXT, 0xC0)); p.text("অ", left + kw / 2f, top + kw / 2f, kw * 0.5f, false, true); p.text("A", left + kw * 4.5f + g * 4, top + kw * 2.5f + g * 2, kw * 0.45f, false, false)
+                p.fill(ThemeArt.a(TEXT, 0xC0)); p.text("অ", left + kw / 2f, top + kw / 2f, kw * 0.5f, false, true); p.text("আ", left + kw * 4.5f + g * 4, top + kw * 2.5f + g * 2, kw * 0.5f, false, true)
                 p.fill(ACCENT); sparkle(p, left + kw * 5 + g * 6, top - g * 2, m * 0.05f); sparkle(p, left - g * 3, top + kw * 3 + g * 3, m * 0.03f)
             }
             ENABLE -> {
@@ -73,17 +80,20 @@ object IntroArt {
                 p.fill(TEXT); p.circle(cx + tw / 2f - th / 2f, cy, th * 0.4f)
                 p.fill(BRASS); p.circle(cx + tw * 0.62f, cy - th * 1.1f, m * 0.07f)
                 p.fill(INK); p.moveTo(cx + tw * 0.62f - m * 0.032f, cy - th * 1.1f); p.lineTo(cx + tw * 0.62f - m * 0.008f, cy - th * 1.1f + m * 0.025f); p.lineTo(cx + tw * 0.62f + m * 0.035f, cy - th * 1.1f - m * 0.025f); p.strokePath(m * 0.012f)
-                p.fill(MUTED); p.text("MatraKi", cx - tw * 0.1f, cy + th * 0.95f, m * 0.055f, true, false)
+                p.fill(MUTED); p.text("মাত্রাকি", cx - tw * 0.1f, cy + th * 0.95f, m * 0.06f, true, true)
             }
             PHONETIC -> {
                 val ch = m * 0.16f
                 p.fill(KEY); p.rrect(cx - m * 0.44f, cy - ch / 2f, cx - m * 0.08f, cy + ch / 2f, ch / 2f)
                 p.fill(TEXT); p.text("ami", cx - m * 0.26f, cy, ch * 0.5f, false, false)
-                p.fill(BRASS); p.line(cx - m * 0.05f, cy, cx + m * 0.06f, cy, m * 0.012f)
-                p.moveTo(cx + m * 0.04f, cy - m * 0.03f); p.lineTo(cx + m * 0.08f, cy); p.lineTo(cx + m * 0.04f, cy + m * 0.03f); p.strokePath(m * 0.012f)
+                p.fill(BRASS); arrow(p, cx - m * 0.05f, cx + m * 0.08f, cy, m * 0.012f)
                 p.vGrad(cx + m * 0.1f, cy - ch / 2f, cx + m * 0.46f, cy + ch / 2f, ACCENT, BRASS)
                 p.fill(INK); p.text("আমি", cx + m * 0.28f, cy, ch * 0.55f, true, true)
-                p.fill(MUTED); p.text("valobashi → ভালোবাসি", cx, cy + ch * 1.4f, m * 0.06f, false, true)
+                // v3.16: the arrow is drawn (the Bangla font has no → glyph, which showed as a box)
+                val y2 = cy + ch * 1.4f
+                p.fill(MUTED); p.text("valobashi", cx - m * 0.22f, y2, m * 0.06f, false, false)
+                p.fill(BRASS); arrow(p, cx - m * 0.04f, cx + m * 0.06f, y2, m * 0.009f)
+                p.fill(TEXT); p.text("ভালোবাসি", cx + m * 0.22f, y2, m * 0.065f, false, true)
                 p.fill(ACCENT); sparkle(p, cx + m * 0.44f, cy - ch * 0.9f, m * 0.035f)
             }
             THEMES -> {
@@ -154,7 +164,8 @@ class IntroView(ctx: Context, private val tiro: Typeface?, private val en: Boole
     private var downX = 0f; private var downY = 0f; private var startPos = 0f; private var dragging = false
     private var anim: ValueAnimator? = null
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
-    private fun L(bn: String, e: String) = if (en) e else bn
+    // v3.16: the first-open slideshow is always in Bangla (whatever the app language), brand written «মাত্রাকি»
+    @Suppress("UNUSED_PARAMETER") private fun L(bn: String, e: String) = bn
 
     init {
         setBackgroundColor(IntroArt.BG)
@@ -179,7 +190,7 @@ class IntroView(ctx: Context, private val tiro: Typeface?, private val en: Boole
         // top: brand + skip
         val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(22f), dp(20f), dp(12f), 0) }
         top.addView(ImageView(ctx).apply { setImageResource(R.drawable.logo) }, LinearLayout.LayoutParams(dp(30f), dp(30f)))
-        top.addView(TextView(ctx).apply { text = "MatraKi"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(IntroArt.TEXT); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setPadding(dp(10f), 0, 0, 0) },
+        top.addView(TextView(ctx).apply { text = "মাত্রাকি"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(IntroArt.TEXT); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setPadding(dp(10f), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         skip = TextView(ctx).apply {
             text = L("এড়িয়ে যান", "Skip"); typeface = tiro; setTextColor(IntroArt.MUTED); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setPadding(dp(14f), dp(10f), dp(14f), dp(10f))

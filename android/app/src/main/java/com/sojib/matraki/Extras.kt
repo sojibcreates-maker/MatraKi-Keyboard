@@ -81,6 +81,22 @@ object CrashLog {
         }
     }
 
+    /**
+     * v3.16: records a caught error (e.g. a panel that failed to open) in the same crash log Settings › About shows,
+     * without stopping the keyboard. Never throws.
+     */
+    fun record(ctx: android.content.Context, where: String, e: Throwable) {
+        try {
+            val app = ctx.applicationContext ?: ctx
+            val sw = java.io.StringWriter()
+            e.printStackTrace(java.io.PrintWriter(sw))
+            val ver = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
+            val head = "MatraKi $ver · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n" +
+                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(java.util.Date()) + " · caught in $where (keyboard kept running)\n\n"
+            java.io.File(app.filesDir, FILE).writeText(head + sw.toString().take(16000))
+        } catch (_: Throwable) {}
+    }
+
     fun read(ctx: android.content.Context): String? = runCatching { java.io.File(ctx.filesDir, FILE).takeIf { it.exists() }?.readText() }.getOrNull()
     fun clear(ctx: android.content.Context) { runCatching { java.io.File(ctx.filesDir, FILE).delete() } }
 }

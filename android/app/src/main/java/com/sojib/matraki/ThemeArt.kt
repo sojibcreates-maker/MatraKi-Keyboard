@@ -60,8 +60,20 @@ object ThemeArt {
     const val NIGHT_DOMES = 33
     const val MILAD = 34
     const val MOON_PHASES = 35
+    // v3.16 Liberation War 1971 (motifs only: sun, paddy, flame, memorial walls, the map; no people)
+    const val MUKTI_SUN = 13
+    const val SHIKHA = 14
+    const val RAYER_BAZAR = 15
+    const val BD_MAP = 16
+    // v3.16 love (hearts, roses, a line drawing; no couples or faces)
+    const val HEARTS = 40
+    const val ROSES = 41
+    const val LOVE_LINE = 42
     val all = intArrayOf(BLOBS, WAVES, NEON_GRID, SHAHEED_MINAR, SMRITI_SOUDHO, VICTORY, ALPONA, MARIGOLD, PADDY, RAIN, KITES,
-        CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES)
+        CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES, MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP, HEARTS, ROSES, LOVE_LINE)
+    /** v3.16 Liberation War motifs (no figures). */
+    val mukti = intArrayOf(MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP)
+    val love = intArrayOf(HEARTS, ROSES, LOVE_LINE, BLOBS)
     /** Islamic-festival motifs: crescent, stars, lanterns, geometric patterns, dome skylines only (no people, no Kaaba, no script). */
     val islamic = intArrayOf(CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES)
 
@@ -119,7 +131,210 @@ object ThemeArt {
             NIGHT_DOMES -> nightDomes(p, w, h, m, i1, i2)
             MILAD -> { lattice(p, w, h, m, a(i1, 0x2A)); p.glow(w * 0.5f, h * 0.95f, m * 0.7f, a(i1, 0x40)); skyline(p, w, h, m, a(i2, 0xFF), a(i1, 0xC0)) }
             MOON_PHASES -> moonPhases(p, w, h, m, i1, i2)
+            MUKTI_SUN -> muktiSun(p, w, h, m, i1, i2)
+            SHIKHA -> shikha(p, w, h, m, i1, i2)
+            RAYER_BAZAR -> rayerBazar(p, w, h, m, i1, i2, t.bg)
+            BD_MAP -> bdMap(p, w, h, m, i1, i2)
+            HEARTS -> hearts(p, w, h, m, i1, i2)
+            ROSES -> roses(p, w, h, m, i1, i2)
+            LOVE_LINE -> loveLine(p, w, h, m, i1, i2)
         }
+    }
+
+    // ------------------------------------------------------------------ v3.16 Liberation War 1971
+    /** Red sun rising over a green paddy land (the flag's sun and field), soft rays and furrows. */
+    private fun muktiSun(p: Pen, w: Float, h: Float, m: Float, red: Int, green: Int) {
+        val hz = h * 0.60f; val cx = w * 0.46f; val r = m * 0.30f
+        p.glow(cx, hz, m * 0.95f, a(red, 0x48))
+        p.fill(a(red, 0x30))
+        for (k in 0 until 13) {
+            val an = PI + k * PI / 12; val ca = cos(an).toFloat(); val sa = sin(an).toFloat()
+            p.moveTo(cx + ca * r * 1.15f, hz + sa * r * 1.15f)
+            p.lineTo(cx + (ca * 2.6f - sa * 0.07f) * r, hz + (sa * 2.6f + ca * 0.07f) * r)
+            p.lineTo(cx + (ca * 2.6f + sa * 0.07f) * r, hz + (sa * 2.6f - ca * 0.07f) * r); p.closeFill()
+        }
+        p.save(); p.clip(0f, 0f, w, hz)
+        p.fill(a(red, 0xE0)); p.circle(cx, hz, r)
+        p.restore()
+        // the field: furrows that sweep towards the horizon
+        p.fill(a(green, 0x70)); p.rect(0f, hz, w, h)
+        for (i in 0..5) {
+            val y = hz + (h - hz) * (i + 1) / 7f
+            p.fill(a(mix(green, 0xFFFFFFFF.toInt(), 0.25f), 0x30 + i * 6))
+            p.moveTo(0f, y); p.quadTo(w * 0.5f, y - (h - hz) * 0.10f, w, y + (h - hz) * 0.04f); p.lineTo(w, y + (h - hz) * 0.07f)
+            p.quadTo(w * 0.5f, y - (h - hz) * 0.03f, 0f, y + (h - hz) * 0.05f); p.closeFill()
+        }
+        // paddy stalks on the horizon line
+        seed = 71
+        val lw = max(1f, m * 0.006f)
+        for (k in 0 until 26) {
+            val x = w * (k + rnd() * 0.6f) / 26f; val tall = m * (0.05f + rnd() * 0.06f); val lean = (rnd() - 0.5f) * tall * 0.8f
+            p.fill(a(mix(green, 0xFF000000.toInt(), 0.2f), 0xC0)); p.moveTo(x, hz + m * 0.01f); p.quadTo(x, hz - tall * 0.5f, x + lean, hz - tall); p.strokePath(lw)
+            p.fill(a(0xFFE9C46A.toInt(), 0xB0)); p.oval(x + lean - lw * 1.4f, hz - tall - lw * 2.6f, x + lean + lw * 1.4f, hz - tall + lw * 1.2f)
+        }
+    }
+
+    /** শিখা চিরন্তন: the eternal flame on a stepped stone plinth, embers rising, red-gold light. */
+    private fun shikha(p: Pen, w: Float, h: Float, m: Float, flame: Int, red: Int) {
+        val cx = w * 0.5f; val base = h * 0.80f
+        p.glow(cx, base - m * 0.22f, m * 0.75f, a(flame, 0x55))
+        p.glow(cx, base - m * 0.12f, m * 0.35f, a(red, 0x50))
+        // plinth steps
+        val stone = 0xFFB8AEA2.toInt()
+        p.fill(a(stone, 0x2C)); p.rect(w * 0.06f, base + h * 0.10f, w * 0.94f, h)
+        p.fill(a(stone, 0x40)); p.rect(w * 0.18f, base + h * 0.05f, w * 0.82f, base + h * 0.10f)
+        p.fill(a(stone, 0x58)); p.rect(w * 0.30f, base, w * 0.70f, base + h * 0.05f)
+        p.fill(a(stone, 0x80)); p.rrect(cx - m * 0.14f, base - m * 0.04f, cx + m * 0.14f, base, m * 0.01f)
+        // flame: three tongues, outer red → inner gold
+        fun tongue(sc: Float, lean: Float, c: Int) {
+            val hh = m * 0.42f * sc; val ww = m * 0.13f * sc; val y0 = base - m * 0.04f
+            p.fill(c)
+            p.moveTo(cx - ww, y0); p.quadTo(cx - ww * 1.25f, y0 - hh * 0.45f, cx + lean, y0 - hh)
+            p.quadTo(cx + ww * 1.1f, y0 - hh * 0.5f, cx + ww, y0); p.closeFill()
+        }
+        tongue(1f, m * 0.03f, a(red, 0xC8)); tongue(0.78f, -m * 0.02f, a(flame, 0xD8)); tongue(0.5f, m * 0.01f, a(0xFFFFE08A.toInt(), 0xE8))
+        // embers
+        seed = 52
+        for (k in 0 until 18) {
+            val ex = cx + (rnd() - 0.5f) * m * 0.7f; val ey = base - m * (0.45f + rnd() * 0.5f)
+            p.fill(a(if (k % 3 == 0) red else flame, 0x50 + (rnd() * 0x60).toInt())); p.circle(ex, ey, m * (0.004f + rnd() * 0.007f))
+        }
+    }
+
+    /** শহীদ বুদ্ধিজীবী স্মৃতিসৌধ (Rayer Bazar), abstract: a curved brick wall with its square opening, still water below. */
+    private fun rayerBazar(p: Pen, w: Float, h: Float, m: Float, brick: Int, water: Int, bg: Int) {
+        val wl = h * 0.74f
+        p.glow(w * 0.72f, h * 0.28f, m * 0.6f, a(brick, 0x30))
+        // the wall: tall on the left, curving down and away to the right
+        val top0 = h * 0.12f; val l = w * 0.08f; val r = w * 0.96f
+        p.fill(a(brick, 0xC0)); p.moveTo(l, wl); p.lineTo(l, top0); p.quadTo(w * 0.55f, top0 + h * 0.02f, r, h * 0.50f); p.lineTo(r, wl); p.closeFill()
+        // brick courses
+        val lw = max(1f, m * 0.003f)
+        p.fill(a(mix(brick, 0xFF000000.toInt(), 0.35f), 0x70))
+        for (i in 1..9) {
+            val f = i / 10f; val y = wl - (wl - top0) * f
+            // follow the curve: the course ends where the wall top drops below it
+            var xr = r; var k = 0
+            while (k < 24) { val t = k / 24f; val u = 1 - t; val tx = u * u * l + 2 * u * t * (w * 0.55f) + t * t * r; val ty = u * u * top0 + 2 * u * t * (top0 + h * 0.02f) + t * t * (h * 0.50f); if (ty > y) { xr = tx; break }; k++ }
+            p.line(l, y, xr, y, lw)
+        }
+        // the square opening (a window of sky), lighter frame
+        val sx = w * 0.30f; val sy = h * 0.30f; val ss = m * 0.22f
+        p.fill(a(mix(bg, 0xFFFFFFFF.toInt(), 0.12f), 0xFF)); p.rect(sx, sy, sx + ss, sy + ss)
+        p.fill(a(0xFFF42A41.toInt(), 0x90)); p.circle(sx + ss * 0.5f, sy + ss * 0.55f, ss * 0.22f)
+        // water with the wall's reflection
+        p.fill(a(water, 0x30)); p.rect(0f, wl, w, h)
+        p.fill(a(brick, 0x38)); p.moveTo(l, wl); p.lineTo(l, wl + (wl - top0) * 0.32f); p.quadTo(w * 0.55f, wl + (wl - top0) * 0.30f, r, wl + (wl - h * 0.5f) * 0.32f); p.lineTo(r, wl); p.closeFill()
+        p.fill(a(0xFFFFFFFF.toInt(), 0x28))
+        for (i in 0 until 5) { val y = wl + (h - wl) * (0.15f + i * 0.18f); p.line(w * (0.1f + i * 0.07f), y, w * (0.5f + i * 0.08f), y, lw * 1.3f) }
+    }
+
+    // Bangladesh outline, (lon − 88) / 4.7 and (26.7 − lat) / 6 of the border's main turns (simplified)
+    private val MAP = floatArrayOf(
+        0.09f, 0.02f, 0.21f, 0.07f, 0.28f, 0.13f, 0.38f, 0.13f, 0.40f, 0.22f, 0.47f, 0.25f, 0.64f, 0.25f, 0.83f, 0.25f, 0.94f, 0.28f,
+        0.96f, 0.36f, 0.90f, 0.42f, 0.80f, 0.44f, 0.72f, 0.47f, 0.68f, 0.58f, 0.75f, 0.62f, 0.83f, 0.56f, 0.91f, 0.62f,
+        0.98f, 0.78f, 0.92f, 0.90f, 0.92f, 1.00f, 0.86f, 0.92f, 0.81f, 0.75f, 0.74f, 0.68f, 0.64f, 0.68f, 0.55f, 0.75f, 0.47f, 0.80f,
+        0.34f, 0.80f, 0.21f, 0.83f, 0.21f, 0.70f, 0.19f, 0.58f, 0.15f, 0.52f, 0.02f, 0.42f, 0.00f, 0.35f, 0.13f, 0.27f, 0.19f, 0.23f,
+        0.09f, 0.15f, 0.02f, 0.12f)
+
+    /** ১৬ ডিসেম্বর: the map of Bangladesh in flag green with the red sun, victory fireworks around it. */
+    private fun bdMap(p: Pen, w: Float, h: Float, m: Float, green: Int, red: Int) {
+        val gold = 0xFFFFD166.toInt(); val lw = max(1f, m * 0.006f)
+        val mh = m * 0.86f; val mw = mh * 0.71f; val ox = w * 0.5f - mw / 2f; val oy = h * 0.5f - mh / 2f
+        p.glow(w * 0.5f, h * 0.5f, m * 0.7f, a(green, 0x60))
+        p.fill(a(green, 0xF0))
+        var k = 0
+        while (k < MAP.size) { val x = ox + MAP[k] * mw; val y = oy + MAP[k + 1] * mh; if (k == 0) p.moveTo(x, y) else p.lineTo(x, y); k += 2 }
+        p.closeFill()
+        p.fill(a(0xFFFFFFFF.toInt(), 0x70))
+        k = 0
+        while (k < MAP.size) { val x = ox + MAP[k] * mw; val y = oy + MAP[k + 1] * mh; if (k == 0) p.moveTo(x, y) else p.lineTo(x, y); k += 2 }
+        p.lineTo(ox + MAP[0] * mw, oy + MAP[1] * mh); p.strokePath(lw)
+        p.fill(a(red, 0xE8)); p.circle(ox + mw * 0.47f, oy + mh * 0.47f, mh * 0.12f)
+        burst(p, w * 0.13f, h * 0.24f, m * 0.15f, a(gold, 0xB0), lw)
+        burst(p, w * 0.87f, h * 0.20f, m * 0.18f, a(red, 0xC0), lw)
+        burst(p, w * 0.86f, h * 0.76f, m * 0.12f, a(0xFFFFFFFF.toInt(), 0x90), lw)
+        burst(p, w * 0.11f, h * 0.78f, m * 0.11f, a(red, 0xA0), lw)
+        seed = 1971
+        p.fill(a(gold, 0x90))
+        for (q in 0 until 22) star5(p, w * rnd(), h * rnd() * 0.95f, m * (0.007f + rnd() * 0.01f))
+    }
+
+    // ------------------------------------------------------------------ v3.16 love
+    /** A heart of quadratic curves around (cx, cy), half-width ≈ r. */
+    private fun heart(p: Pen, cx: Float, cy: Float, r: Float) {
+        p.moveTo(cx, cy + r)
+        p.quadTo(cx - r * 1.05f, cy + r * 0.40f, cx - r, cy - r * 0.15f)
+        p.quadTo(cx - r * 0.95f, cy - r * 0.78f, cx - r * 0.5f, cy - r * 0.76f)
+        p.quadTo(cx - r * 0.12f, cy - r * 0.74f, cx, cy - r * 0.34f)
+        p.quadTo(cx + r * 0.12f, cy - r * 0.74f, cx + r * 0.5f, cy - r * 0.76f)
+        p.quadTo(cx + r * 0.95f, cy - r * 0.78f, cx + r, cy - r * 0.15f)
+        p.quadTo(cx + r * 1.05f, cy + r * 0.40f, cx, cy + r)
+        p.closeFill()
+    }
+
+    private fun hearts(p: Pen, w: Float, h: Float, m: Float, c1: Int, c2: Int) {
+        p.glow(w * 0.80f, h * 0.30f, m * 0.7f, a(c1, 0x50))
+        p.glow(w * 0.12f, h * 0.85f, m * 0.6f, a(c2, 0x30))
+        p.fill(a(c1, 0xB0)); heart(p, w * 0.80f, h * 0.32f, m * 0.17f)
+        p.fill(a(c2, 0x90)); heart(p, w * 0.67f, h * 0.55f, m * 0.08f)
+        seed = 214
+        for (k in 0 until 22) {
+            val x = w * rnd(); val y = h * rnd(); val r = m * (0.02f + rnd() * 0.045f)
+            p.save(); p.rotate((rnd() - 0.5f) * 40f, x, y)
+            p.fill(a(if (k % 2 == 0) c1 else c2, 0x30 + (rnd() * 0x50).toInt())); heart(p, x, y, r)
+            p.restore()
+        }
+    }
+
+    private fun rose(p: Pen, cx: Float, cy: Float, r: Float, petal: Int, leaf: Int) {
+        p.fill(a(leaf, 0x90))
+        p.save(); p.rotate(-35f, cx, cy); p.oval(cx + r * 0.7f, cy - r * 0.28f, cx + r * 1.7f, cy + r * 0.28f); p.restore()
+        p.save(); p.rotate(150f, cx, cy); p.oval(cx + r * 0.7f, cy - r * 0.24f, cx + r * 1.5f, cy + r * 0.24f); p.restore()
+        for (k in 0 until 5) {
+            p.save(); p.rotate(k * 72f + 10f, cx, cy)
+            p.fill(a(petal, 0x70)); p.oval(cx - r * 0.55f, cy - r * 1.0f, cx + r * 0.55f, cy - r * 0.05f)
+            p.restore()
+        }
+        p.fill(a(mix(petal, 0xFF000000.toInt(), 0.12f), 0xC0)); p.circle(cx, cy, r * 0.55f)
+        // the bud's spiral
+        p.fill(a(0xFFFFFFFF.toInt(), 0x60))
+        p.moveTo(cx - r * 0.38f, cy + r * 0.05f); p.quadTo(cx - r * 0.3f, cy - r * 0.4f, cx + r * 0.1f, cy - r * 0.32f)
+        p.quadTo(cx + r * 0.4f, cy - r * 0.15f, cx + r * 0.18f, cy + r * 0.15f); p.quadTo(cx - r * 0.05f, cy + r * 0.3f, cx - r * 0.12f, cy)
+        p.strokePath(max(1f, r * 0.07f))
+    }
+
+    private fun roses(p: Pen, w: Float, h: Float, m: Float, petal: Int, leaf: Int) {
+        p.glow(w * 0.85f, h * 0.15f, m * 0.6f, a(petal, 0x30))
+        rose(p, w * 0.88f, h * 0.18f, m * 0.13f, petal, leaf)
+        rose(p, w * 0.10f, h * 0.84f, m * 0.11f, petal, leaf)
+        rose(p, w * 0.62f, h * 0.90f, m * 0.07f, petal, leaf)
+        seed = 1402
+        for (k in 0 until 16) {
+            val x = w * rnd(); val y = h * rnd(); val r = m * (0.012f + rnd() * 0.02f)
+            p.save(); p.rotate(rnd() * 180f, x, y); p.fill(a(petal, 0x38 + (rnd() * 0x40).toInt())); p.oval(x - r, y - r * 0.6f, x + r, y + r * 0.6f); p.restore()
+        }
+    }
+
+    /** One continuous line that loops into hearts as it crosses the keyboard (single-line drawing style). */
+    private fun loveLine(p: Pen, w: Float, h: Float, m: Float, c1: Int, c2: Int) {
+        p.glow(w * 0.5f, h * 0.5f, m * 0.6f, a(c2, 0x40))
+        val y = h * 0.62f; val lw = max(1.2f, m * 0.008f); val r = m * 0.09f
+        p.fill(a(c1, 0xA0))
+        p.moveTo(0f, y + m * 0.04f); p.quadTo(w * 0.12f, y - m * 0.06f, w * 0.24f, y)
+        // loop 1 (a heart drawn with the line)
+        val hx = w * 0.32f
+        p.quadTo(hx - r * 1.2f, y - r * 0.6f, hx - r * 0.6f, y - r * 1.5f); p.quadTo(hx - r * 0.1f, y - r * 1.9f, hx, y - r * 1.2f)
+        p.quadTo(hx + r * 0.1f, y - r * 1.9f, hx + r * 0.6f, y - r * 1.5f); p.quadTo(hx + r * 1.2f, y - r * 0.6f, hx, y + r * 0.1f)
+        p.quadTo(w * 0.45f, y + m * 0.08f, w * 0.58f, y - m * 0.02f)
+        val hx2 = w * 0.70f; val r2 = r * 1.5f
+        p.quadTo(hx2 - r2 * 1.2f, y - r2 * 0.6f, hx2 - r2 * 0.6f, y - r2 * 1.5f); p.quadTo(hx2 - r2 * 0.1f, y - r2 * 1.9f, hx2, y - r2 * 1.2f)
+        p.quadTo(hx2 + r2 * 0.1f, y - r2 * 1.9f, hx2 + r2 * 0.6f, y - r2 * 1.5f); p.quadTo(hx2 + r2 * 1.2f, y - r2 * 0.6f, hx2, y + r2 * 0.1f)
+        p.quadTo(w * 0.85f, y + m * 0.08f, w, y - m * 0.03f)
+        p.strokePath(lw)
+        seed = 1402
+        p.fill(a(c2, 0x90))
+        for (k in 0 until 10) { val x = w * rnd(); val yy = h * rnd() * 0.45f; heart(p, x, yy, m * (0.012f + rnd() * 0.016f)) }
     }
 
     private fun star5(p: Pen, cx: Float, cy: Float, r: Float) {

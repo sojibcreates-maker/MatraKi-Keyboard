@@ -238,7 +238,10 @@ class SettingsActivity : Activity() {
             "color" to L("হালকা ও গাঢ় রঙিন থিম", "Soft and deep colour themes"),
             "bd" to L("শহীদ মিনার, স্মৃতিসৌধ, বিজয়ের আতশবাজি; পতাকার সবুজ ও লাল", "Shaheed Minar, National Memorial, victory fireworks; flag green and red"),
             "fest" to L("আলপনা, গাঁদা ফুল, কদম ফুল, ধানের শীষ, ঘুড়ি", "Alpona, marigolds, kadam flowers, paddy, kites"),
-            "islamic" to L("চাঁদ-তারা, লণ্ঠন, জ্যামিতিক নকশা, মসজিদের গম্বুজ", "Crescent and stars, lanterns, geometric patterns, domes"))
+            "islamic" to L("চাঁদ-তারা, লণ্ঠন, জ্যামিতিক নকশা, মসজিদের গম্বুজ", "Crescent and stars, lanterns, geometric patterns, domes"),
+            "minimal" to L("শান্ত, হালকা, ছবি ছাড়া সমতল রং", "Quiet, light, flat colours without artwork"),
+            "love" to L("হৃদয়, গোলাপ, গোলাপি আভা, ভালোবাসার রেখা", "Hearts, roses, pink glow, a love line"),
+            "mukti" to L("লাল সূর্য ও ধানক্ষেত, শিখা চিরন্তন, শহীদ বুদ্ধিজীবী স্মৃতিসৌধ, বিজয়ের মানচিত্র", "Red sun over paddy, the eternal flame, Martyred Intellectuals Memorial, the victory map"))
         for (g in Themes.groups) {
             val c = card(col)
             c.addView(title(L(g.bn, g.en), 18f))
@@ -297,6 +300,16 @@ class SettingsActivity : Activity() {
             segmented(cp, listOf(L("উপর", "Top") to 1, L("মাঝখান", "Middle") to 0, L("নিচ", "Bottom") to 2), prefs.bgFocus) { prefs.bgFocus = it; prefs.bgStamp = System.currentTimeMillis(); tab = 1; buildShell() }
             pill(cp, L("ছবি ঝাপসা (নরম) করুন", "Soften (blur) photo"), prefs.bgBlur) { prefs.bgBlur = it; prefs.bgStamp = System.currentTimeMillis() }
             cp.addView(secondary(L("ছবি সরিয়ে ফেলুন", "Remove photo")) { prefs.bgImage = false; java.io.File(filesDir, "kb_bg.jpg").delete(); prefs.bgStamp = System.currentTimeMillis(); show(1) })
+        }
+        // ---- v3.16 «অ্যানিমেশন»: light key-press effects (drawn by the keyboard itself, ≤ 150 ms)
+        val ca = card(col)
+        ca.addView(title(L("অ্যানিমেশন", "Animation"), 18f))
+        ca.addView(small(L("কী চাপলে হালকা একটা ইফেক্ট। ফোনের «অ্যানিমেশন স্কেল» বন্ধ থাকলে নিজে থেকেই বন্ধ থাকে।", "A light effect when you press a key. Turns itself off when the phone's animation scale is off.")))
+        pill(ca, L("অ্যানিমেশন চালু", "Animations on"), prefs.animOn) { prefs.animOn = it; tab = 1; buildShell() }
+        if (prefs.animOn) {
+            ca.addView(small(L("কী চাপার ইফেক্ট", "Key press effect")).apply { setTextColor(ink); setPadding(0, dp(10), 0, dp(6)) })
+            segmented(ca, KeyAnim.ids.map { L(KeyAnim.labels[it].first, KeyAnim.labels[it].second) to it }, prefs.keyAnim) { prefs.keyAnim = it; tab = 1; buildShell() }
+            pill(ca, L("খোলার সময় নিচ থেকে উঠে আসবে", "Slide up when the keyboard opens"), prefs.animOpen) { prefs.animOpen = it }
         }
         val c2 = card(col)
         c2.addView(title(L("কিবোর্ডের চেহারা", "Keyboard look"), 18f))

@@ -86,14 +86,37 @@ object Themes {
         "ramadan" to ("রমজান" to art(0xFF1A1236, 0xFF0D0920, 0xFF241A47, 0xFFFBF3E4, 0xFFB0A6C8, 0xFFFFB74D, 0xFF1A1236, true, ThemeArt.LANTERNS, 0xFFFFA726, 0xFFFFE0A3)),
         "shab" to ("শবে বরাত · শবে কদর" to art(0xFF0A1128, 0xFF050A18, 0xFF131D3B, 0xFFEEF2FF, 0xFF9AA6C8, 0xFFF2D57E, 0xFF0A1128, true, ThemeArt.NIGHT_DOMES, 0xFFFFF3C4, 0xFF16204A)),
         "milad" to ("ঈদে মিলাদুন্নবী" to art(0xFF0F3D2E, 0xFF082419, 0xFF145040, 0xFFF7F2E3, 0xFFA9C4B6, 0xFFE8D18B, 0xFF0F3D2E, true, ThemeArt.MILAD, 0xFFE8D18B, 0xFF0B2E22)),
-        "hijri" to ("হিজরি নববর্ষ" to art(0xFF101826, 0xFF080D16, 0xFF18233A, 0xFFEEF3FA, 0xFF97A6BD, 0xFF9DB8D9, 0xFF101826, true, ThemeArt.MOON_PHASES, 0xFFDDE6F0, 0xFF0C1424))
+        "hijri" to ("হিজরি নববর্ষ" to art(0xFF101826, 0xFF080D16, 0xFF18233A, 0xFFEEF3FA, 0xFF97A6BD, 0xFF9DB8D9, 0xFF101826, true, ThemeArt.MOON_PHASES, 0xFFDDE6F0, 0xFF0C1424)),
+        // ---- v3.16 minimal: flat, quiet colours, no artwork (lightest to draw)
+        "kagoj" to ("কাগজ" to t(0xFFF6F3EC, 0xFFFFFFFF, 0xFFE9E3D6, 0xFFEAE5DA, 0xFF1C1B19, 0xFF6F6A60, 0xFF2B2A27, 0xFFFFFFFF, 0xFFF6F3EC, 0x14000000, 0xFFE4DED2, false)),
+        "mono" to ("মনো" to t(0xFFEDEDED, 0xFFFFFFFF, 0xFFDCDCDC, 0xFFE0E0E0, 0xFF111111, 0xFF6B6B6B, 0xFF111111, 0xFFFFFFFF, 0xFFEDEDED, 0x12000000, 0xFFDADADA, false)),
+        "mono_dark" to ("মনো কালো" to t(0xFF111111, 0xFF1E1E1E, 0xFF333333, 0xFF181818, 0xFFF2F2F2, 0xFF8C8C8C, 0xFFF2F2F2, 0xFF111111, 0xFF111111, 0x44000000, 0xFF2A2A2A, true)),
+        "slate" to ("স্লেট" to t(0xFF1D242C, 0xFF29323C, 0xFF3A4551, 0xFF222A33, 0xFFE9EEF3, 0xFF93A1B0, 0xFF9FB4C8, 0xFF1D242C, 0xFF1D242C, 0x44000000, 0xFF35404B, true)),
+        "stone" to ("পাথর" to t(0xFF1E1C1A, 0xFF2A2825, 0xFF3D3A36, 0xFF242220, 0xFFEFEAE2, 0xFF9E978C, 0xFFC9B79C, 0xFF1E1C1A, 0xFF1E1C1A, 0x44000000, 0xFF37342F, true)),
+        "sage" to ("সেজ সবুজ" to t(0xFFE7ECE4, 0xFFF8FAF6, 0xFFD9E2D4, 0xFFDCE3D7, 0xFF1D2A1F, 0xFF62705C, 0xFF4A6A4D, 0xFFFFFFFF, 0xFFEEF2EB, 0x14000000, 0xFFD5DDD0, false)),
+        "mist" to ("কুয়াশা" to t(0xFFE6EAF0, 0xFFF8FAFC, 0xFFD6DDE7, 0xFFDAE0E8, 0xFF19212E, 0xFF627085, 0xFF3F5F82, 0xFFFFFFFF, 0xFFEDF0F5, 0x14000000, 0xFFD3DAE4, false)),
+        "pure_black" to ("খাঁটি কালো" to t(0xFF000000, 0xFF000000, 0xFF262626, 0xFF0A0A0A, 0xFFFFFFFF, 0xFF8E8E8E, 0xFFFFFFFF, 0xFF000000, 0xFF000000, 0, 0xFF2E2E2E, true)),
+        "pure_white" to ("খাঁটি সাদা" to t(0xFFFFFFFF, 0xFFFFFFFF, 0xFFEDEDED, 0xFFF5F5F5, 0xFF000000, 0xFF6E6E6E, 0xFF000000, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFDDDDDD, false)),
+        // ---- v3.16 love (hearts, roses, a line drawing; no couples or faces)
+        "l_hearts" to ("হৃদয়" to art(0xFF2A0E18, 0xFF16070D, 0xFF3A1622, 0xFFFFEEF2, 0xFFD3A3B1, 0xFFFF6B94, 0xFF2A0E18, true, ThemeArt.HEARTS, 0xFFFF5C8A, 0xFFFFB3C7)),
+        "l_rose" to ("গোলাপ" to art(0xFFFFF1F3, 0xFFF9E1E6, 0xFFFFFFFF, 0xFF4A1020, 0xFF8E5A68, 0xFFC2185B, 0xFFFFFFFF, false, ThemeArt.ROSES, 0xFFE0436B, 0xFF6BA368)),
+        "l_glow" to ("গোলাপি আভা" to art(0xFFFFE3EC, 0xFFFFEBDD, 0xFFFFFFFF, 0xFF3D1426, 0xFF8A6070, 0xFFC2185B, 0xFFFFFFFF, false, ThemeArt.BLOBS, 0xFFFF8FB1, 0xFFFFC09F)),
+        "l_line" to ("ভালোবাসার রেখা" to art(0xFFFBF6F4, 0xFFF6ECEA, 0xFFFFFFFF, 0xFF2B1B1F, 0xFF85707A, 0xFFAD2E4C, 0xFFFFFFFF, false, ThemeArt.LOVE_LINE, 0xFFE57A94, 0xFFF2B8C6)),
+        // ---- v3.16 Liberation War 1971 (flag green #006A4E and red; sun, paddy, eternal flame, memorials, the map; no people)
+        "mukti71" to ("মুক্তিযুদ্ধ ১৯৭১" to art(0xFF006A4E, 0xFF003A2B, 0xFF0A4D3A, 0xFFFFFFFF, 0xFFA8D1C1, 0xFFC8102E, 0xFFFFFFFF, true, ThemeArt.MUKTI_SUN, 0xFFF42A41, 0xFF2FA37B)),
+        "shikha" to ("শিখা চিরন্তন" to art(0xFF14110F, 0xFF0A0807, 0xFF221D1A, 0xFFF8F1E7, 0xFFB3A69A, 0xFFE8A33D, 0xFF14110F, true, ThemeArt.SHIKHA, 0xFFFF7A2F, 0xFFF42A41)),
+        "rayer" to ("শহীদ বুদ্ধিজীবী স্মৃতিসৌধ" to art(0xFF1B1F2A, 0xFF2A1B1E, 0xFF262A35, 0xFFF3EEE8, 0xFFA8A2A0, 0xFFD9826A, 0xFF140F0E, true, ThemeArt.RAYER_BAZAR, 0xFFB5523B, 0xFF6F8FAF)),
+        "bijoy16" to ("১৬ ডিসেম্বর · বিজয়" to art(0xFF0A1A14, 0xFF04100B, 0xFF13291F, 0xFFFFFFFF, 0xFF9CC4B3, 0xFFC8102E, 0xFFFFFFFF, true, ThemeArt.BD_MAP, 0xFF006A4E, 0xFFF42A41))
     )
     class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
     /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
     val groups = listOf(
         Group("modern", "মডার্ন", "Modern", listOf("auto", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
+        Group("minimal", "মিনিমাল", "Minimal", listOf("kagoj", "mono", "mono_dark", "slate", "stone", "sage", "mist", "pure_black", "pure_white")),
         Group("color", "রঙিন", "Colourful", listOf("rose", "sky", "mint", "lavender", "sand", "plum", "coffee", "teal")),
+        Group("love", "ভালোবাসা", "Love", listOf("l_hearts", "l_rose", "l_glow", "l_line")),
         Group("bd", "বাংলাদেশের দিবস", "Bangladesh national days", listOf("ekushe", "shadhinota", "bijoy", "green", "crimson")),
+        Group("mukti", "মুক্তিযুদ্ধ", "Liberation War 1971", listOf("mukti71", "shikha", "rayer", "bijoy16")),
         Group("fest", "উৎসব", "Festivals", listOf("boishakh", "falgun", "barsha", "nabanna", "shakrain")),
         Group("islamic", "ইসলামিক উৎসব", "Islamic festivals", listOf("eid_fitr", "eid_adha", "ramadan", "shab", "milad", "hijri")))
     val en = mapOf("auto" to "System auto", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
@@ -102,7 +125,11 @@ object Themes {
         "aurora" to "Aurora", "sunset" to "Sunset", "ocean" to "Ocean", "neon" to "Neon", "nord" to "Nord", "frost" to "Frost", "blossom" to "Blossom",
         "ekushe" to "Ekushe · Language Day", "shadhinota" to "Independence Day", "bijoy" to "Victory Day",
         "boishakh" to "Pohela Boishakh", "falgun" to "Spring · Falgun", "barsha" to "Monsoon", "nabanna" to "Nabanna harvest", "shakrain" to "Kite festival · Shakrain",
-        "eid_fitr" to "Eid ul-Fitr", "eid_adha" to "Eid ul-Adha", "ramadan" to "Ramadan", "shab" to "Shab-e-Barat · Qadr", "milad" to "Eid-e-Milad", "hijri" to "Hijri New Year")
+        "eid_fitr" to "Eid ul-Fitr", "eid_adha" to "Eid ul-Adha", "ramadan" to "Ramadan", "shab" to "Shab-e-Barat · Qadr", "milad" to "Eid-e-Milad", "hijri" to "Hijri New Year",
+        "kagoj" to "Paper", "mono" to "Mono", "mono_dark" to "Mono Dark", "slate" to "Slate", "stone" to "Stone", "sage" to "Sage", "mist" to "Mist",
+        "pure_black" to "Pure Black", "pure_white" to "Pure White",
+        "l_hearts" to "Hearts", "l_rose" to "Roses", "l_glow" to "Pink Glow", "l_line" to "Love Line",
+        "mukti71" to "Liberation War 1971", "shikha" to "Eternal Flame", "rayer" to "Martyred Intellectuals Memorial", "bijoy16" to "16 December · Victory")
 }
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
@@ -212,6 +239,14 @@ class Prefs(ctx: Context) {
     var bgFocus: Int get() = sp.getInt("bg_focus", 0); set(v) = sp.edit().putInt("bg_focus", v).apply()
     /** v3.15 soft (blurred) photo */
     var bgBlur: Boolean get() = sp.getBoolean("bg_blur", false); set(v) = sp.edit().putBoolean("bg_blur", v).apply()
+    /**
+     * v3.16 key animations (Settings › থিম › «অ্যানিমেশন»): master switch, the press effect ([KeyAnim] style id) and
+     * an optional slide-up when the keyboard opens. On by default with the subtle ripple; the system's
+     * «অ্যানিমেশন স্কেল» 0 turns them all off.
+     */
+    var animOn: Boolean get() = sp.getBoolean("anim_on", true); set(v) = sp.edit().putBoolean("anim_on", v).apply()
+    var keyAnim: Int get() = sp.getInt("key_anim", KeyAnim.RIPPLE); set(v) = sp.edit().putInt("key_anim", v).apply()
+    var animOpen: Boolean get() = sp.getBoolean("anim_open", false); set(v) = sp.edit().putBoolean("anim_open", v).apply()
     /** v3.15 first-open intro slideshow shown */
     var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
     // typing statistics (counts only, never the words)

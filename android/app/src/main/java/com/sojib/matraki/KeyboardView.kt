@@ -23,7 +23,7 @@ interface KeyListener {
 
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
     var theme: Theme = Themes.onyx; set(v) { field = v; invalidateBase() }
-    var rows: List<List<Key>> = emptyList(); set(v) { if (v === field) return; field = v; requestLayout(); layoutKeys(); invalidateBase() }
+    var rows: List<List<Key>> = emptyList(); set(v) { if (v === field) return; field = v; animKey = null; requestLayout(); layoutKeys(); invalidateBase() }
     var shift = 0; set(v) { if (field != v) { field = v; invalidateBase() } }
     var enterLabel = "⏎"; set(v) { if (field != v) { field = v; invalidateBase() } }
     var spaceLabel = ""; set(v) { if (field != v) { field = v; invalidateBase() } }
@@ -72,6 +72,18 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var swipeDelete = true
     var showHints = true
     var swipeUp = true
+
+    // v3.16 key-press animation ([KeyAnim]): set by the IME (already off when the system animation scale is 0)
+    var animStyle = KeyAnim.NONE; set(v) { field = v; if (v == KeyAnim.NONE) animKey = null }
+    var animMs = KeyAnim.MAX_MS
+    private var animKey: Key? = null
+    private var animStart = 0L
+    private var animX = 0f; private var animY = 0f
+    private val animPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val animStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val animRect = RectF()
+    private val animPath = Path()
+    private fun animT(): Float = KeyAnim.progress(android.os.SystemClock.uptimeMillis(), animStart, animMs)
 
     /** What a swipe-up on a key types: its first digit/symbol alternate, else its first alternate. */
     private fun swipeChar(k: Key): String? {
@@ -344,20 +356,23 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
         val bc = baseCanvas
         val live = pressed?.takeIf { popupKey == null && !gliding }
+        // v3.16 «পপ»: the animating key is drawn live (scaled) until its short burst ends, pressed or not
+        val ak = animKey
+        val at = if (ak != null) animT() else 1f
+        val popK = if (ak != null && animStyle == KeyAnim.POP && at < 1f) ak else null
+        val popS = if (popK != null) KeyAnim.popScale(at) else 1f
         if (bmp == null || bc == null) { drawBase(c); if (live != null) drawKey(c, live, rowOf(live), true) }
         else {
             if (!baseValid) { bmp.eraseColor(0); drawBase(bc); baseValid = true }
-            if (live == null) c.drawBitmap(bmp, 0f, 0f, null)
+            if (live == null && popK == null) c.drawBitmap(bmp, 0f, 0f, null)
             else {
-                cellRect.set(live.x, live.y, live.x + live.w, live.y + live.h)
                 c.save()
-                if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutRect(cellRect) else @Suppress("DEPRECATION") c.clipRect(cellRect, Region.Op.DIFFERENCE)
+                if (live != null) clipOutKey(c, live)
+                if (popK != null && popK !== live) clipOutKey(c, popK)
                 c.drawBitmap(bmp, 0f, 0f, null)
                 c.restore()
-                c.save(); c.clipRect(cellRect); c.drawColor(theme.bg)
-                stroke.strokeWidth = dp(1f)
-                drawKey(c, live, rowOf(live), true)
-                c.restore()
+                if (popK != null && popK !== live) drawCell(c, popK, false, popS)
+                if (live != null) drawCell(c, live, true, if (live === popK) popS else 1f)
             }
         }
         val r = dp(radiusDp)
@@ -393,6 +408,59 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (cursorMode) {
             text.textSize = sp(12f); text.color = theme.accent
             pressed?.let { drawLabel(c, "◀  কার্সর  ▶", it.x + it.w / 2, it.y + it.h / 2) }
+        }
+        if (ak != null) {
+            if (at >= 1f) animKey = null
+            else { drawAnim(c, ak, at); postInvalidateOnAnimation() }
+        }
+    }
+
+    private fun clipOutKey(c: Canvas, k: Key) {
+        cellRect.set(k.x, k.y, k.x + k.w, k.y + k.h)
+        if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutRect(cellRect) else @Suppress("DEPRECATION") c.clipRect(cellRect, Region.Op.DIFFERENCE)
+    }
+    /** One key drawn live over its own cell (pressed state and/or the «পপ» scale). */
+    private fun drawCell(c: Canvas, k: Key, isPressed: Boolean, scale: Float) {
+        cellRect.set(k.x, k.y, k.x + k.w, k.y + k.h)
+        c.save(); c.clipRect(cellRect); c.drawColor(theme.bg)
+        stroke.strokeWidth = dp(1f)
+        if (scale != 1f) c.scale(scale, scale, cellRect.centerX(), cellRect.centerY())
+        drawKey(c, k, rowOf(k), isPressed)
+        c.restore()
+    }
+    /** v3.16 ripple / glow / sparkle over key [k] at progress [t] (0..1); preallocated paints only. */
+    private fun drawAnim(c: Canvas, k: Key, t: Float) {
+        val mx = minOf(dp(gapHdp) / 2f, k.w * 0.3f); val my = minOf(dp(gapVdp) / 2f, k.h * 0.3f)
+        val r = minOf(dp(radiusDp), (k.h - 2 * my) / 2f)
+        val e = KeyAnim.easeOut(t)
+        animRect.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
+        val acc = theme.accent and 0x00FFFFFF
+        when (animStyle) {
+            KeyAnim.RIPPLE -> {
+                c.save()
+                animPath.reset(); animPath.addRoundRect(animRect, r, r, Path.Direction.CW); c.clipPath(animPath)
+                animPaint.color = acc or (KeyAnim.fade(t, 0x5C) shl 24)
+                c.drawCircle(animX.coerceIn(animRect.left, animRect.right), animY.coerceIn(animRect.top, animRect.bottom), hypot(animRect.width(), animRect.height()) * (0.15f + 0.85f * e), animPaint)
+                c.restore()
+            }
+            KeyAnim.GLOW -> {
+                animPaint.color = acc or (KeyAnim.fade(t, 0x2E) shl 24); c.drawRoundRect(animRect, r, r, animPaint)
+                animStroke.strokeWidth = dp(2f)
+                for (i in 0 until 3) {
+                    val g = dp(1.6f) * (i + 1) * (0.4f + 0.6f * e)
+                    animStroke.color = acc or (KeyAnim.fade(t, 0x90 - i * 0x28) shl 24)
+                    animRect.inset(-g, -g); c.drawRoundRect(animRect, r + g, r + g, animStroke); animRect.inset(g, g)
+                }
+            }
+            KeyAnim.SPARKLE -> {
+                val cx = animRect.centerX(); val cy = animRect.centerY()
+                val dist = minOf(animRect.width(), animRect.height()) * 0.35f + dp(20f) * e
+                val pr = dp(2.4f) * (1f - 0.55f * t)
+                animPaint.color = acc or (KeyAnim.fade(t, 0xE0) shl 24)
+                for (i in 0 until KeyAnim.SPARKS) c.drawCircle(cx + KeyAnim.sparkCos[i] * dist, cy + KeyAnim.sparkSin[i] * dist * 0.8f, pr, animPaint)
+                animPaint.color = 0x00FFFFFF or (KeyAnim.fade(t, 0x70) shl 24)
+                c.drawCircle(cx, cy, dp(3f) * (1f - t) + dp(1f), animPaint)
+            }
         }
     }
 
@@ -484,6 +552,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         popupKey = null
         h.removeCallbacksAndMessages(null)
         gn = 0; trailPath.reset()
+        if (animStyle != KeyAnim.NONE && animMs > 0) { animKey = k; animStart = android.os.SystemClock.uptimeMillis(); animX = downX; animY = downY }
         listener.feedback(k)
         if (k.type == KType.DELETE) h.postDelayed(repeatRunnable, 380) else h.postDelayed(longPressRunnable, longPressMs)
         invalidate()
