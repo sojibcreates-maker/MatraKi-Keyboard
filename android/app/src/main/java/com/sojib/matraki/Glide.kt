@@ -11,7 +11,8 @@ class GlideDecoder(private val ctx: Context, private val asset: String, private 
     private var freq = FloatArray(0)
     private var byFirst: Map<Char, IntArray> = emptyMap()
 
-    fun load() {
+    @Synchronized fun load() {
+        if (ready) return
         try {
             val ws = ArrayList<String>(); val fs = ArrayList<Float>()
             ctx.assets.open(asset).bufferedReader().useLines { seq ->

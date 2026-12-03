@@ -320,6 +320,18 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         if (prev.isEmpty()) 0f else Suggest.contextBonus(bigramCount(prev, w), learnedPair(prev, w))
 
     /** The words the user typed most, for voice-recognition vocabulary hints. */
+    /** v3.12: the [n] most frequent dictionary words (voice recognizer hints), computed once. */
+    private var topCache: List<String>? = null
+    fun topWords(n: Int): List<String> {
+        if (!ready) return emptyList()
+        topCache?.let { if (it.size >= n) return it.take(n) }
+        val top = TopK(n)
+        for (i in words.indices) top.offer(i, freq[i], 0f)
+        val l = top.result(words).map { it.word }
+        topCache = l
+        return l
+    }
+
     fun topUser(n: Int): List<String> = user.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.take(n).map { it.key }
 
     // ---------------- user learning ----------------

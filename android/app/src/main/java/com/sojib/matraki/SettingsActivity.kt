@@ -45,6 +45,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         prefs = Prefs(this)
         tiro = Ui.bnFont(this, "tiro")
         tab = savedInstanceState?.getInt("tab") ?: 0
@@ -386,6 +387,7 @@ class SettingsActivity : Activity() {
                 pill(c, L("স্মার্ট অভিধান", "Smart dictionary"), prefs.phoneticDict, "amra → আমরা, khoma → ক্ষমা") { prefs.phoneticDict = it }
                 pill(c, L("পরের শব্দের প্রেডিকশন", "Next-word prediction"), prefs.nextWord) { prefs.nextWord = it }
                 pill(c, L("বাংলা একাডেমি বানান সংশোধন", "Bangla Academy spelling fixes"), prefs.spellFix, L("পুরষ্কার → পুরস্কার", "পুরষ্কার → পুরস্কার")) { prefs.spellFix = it }
+                pill(c, L("বাংলা বানান যাচাই", "Bangla spell check"), prefs.spellCheck, L("ভুল বানানের শব্দের পর সাজেশন বারে সঠিক বানান (ি/ী, ু/ূ, ন/ণ, শ/ষ/স, কি/কী)", "After a misspelled word its corrections show in the suggestion bar")) { prefs.spellCheck = it }
                 pill(c, L("শব্দের সাথে ইমোজি সাজেশন", "Emoji suggestions"), prefs.emojiSuggest) { prefs.emojiSuggest = it }
                 pill(c, L("ইংরেজি অটো-কারেক্ট", "English autocorrect"), prefs.autoCorrect, L("⌫ চাপলে আগের শব্দ ফিরে আসে", "Backspace undoes a correction")) { prefs.autoCorrect = it }
                 pill(c, L("বাক্যের শুরুতে বড় হাতের অক্ষর", "Auto-capitalization"), prefs.autoCap) { prefs.autoCap = it }
@@ -414,6 +416,13 @@ class SettingsActivity : Activity() {
                     "=1bigha" to L("জমি → ৩৩ শতক", "Land → ৩৩ decimals"), "@today" to L("আজকের বাংলা ও বঙ্গাব্দ তারিখ", "Today in Bangla + Bangla calendar"), "@time" to L("এখনকার সময়", "Current time"), "@hijri" to L("আজকের হিজরি তারিখ", "Today's Hijri date"), "=1250000" to L("কথায়: বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র", "In words: বারো লক্ষ পঞ্চাশ হাজার"),
                     "500tk" to "৳৫০০", "1la · 21she" to "১লা · ২১শে", ":smile" to "😊")
                     .forEach { (k, v) -> c.addView(shortcutRow(k, v)) }
+                val t2 = card(col)
+                t2.addView(title(L("লেখার টুলস (টুলবারের অনুবাদ বোতাম)", "Text tools (toolbar translate button)"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+                listOf(L("বিজয় → ইউনিকোড", "Bijoy → Unicode") to "Avgvi †mvbvi evsjv → আমার সোনার বাংলা", L("ইউনিকোড → বিজয়", "Unicode → Bijoy") to "ধর্ম → ag©",
+                    L("সাধু → চলিত", "Sadhu → Cholit") to "তাহারা যাইতেছে → তারা যাচ্ছে", L("চলিত → সাধু", "Cholit → Sadhu") to "করেছি → করিয়াছি",
+                    L("আজকের তারিখ", "Today's date") to L("বাংলায়, বঙ্গাব্দসহ", "In Bangla, with the Bangabda date"), "১২৩ ⇄ 123" to L("সংখ্যা বদল", "Flip digits"))
+                    .forEach { (k, v) -> t2.addView(shortcutRow(k, v)) }
+                t2.addView(small(L("লেখা সিলেক্ট করুন, বা লাইন লিখুন, বা কপি করুন, তারপর টুলবারের অনুবাদ বোতাম। বিজয় আর সাধু-চলিত ইন্টারনেট ছাড়াই চলে।", "Select text, type a line or copy it, then tap the toolbar's translate button. Bijoy and Sadhu-Cholit work offline.")).apply { setPadding(0, dp(8), 0, 0) })
             }
             "snippets" -> {
                 c.addView(small(L("! লিখে শর্টকাট দিন, যেমন !salam → আসসালামু আলাইকুম। নিজেরটা যোগ করুন, বদলাতে ট্যাপ করুন, মুছতে চেপে ধরুন।",
@@ -435,6 +444,11 @@ class SettingsActivity : Activity() {
                 pill(c, L("ইমোজি সারি", "Emoji row"), prefs.emojiRow, L("যে ইমোজি বেশি ব্যবহার করেন সেগুলো আগে আসবে", "Your most-used emoji come first")) { prefs.emojiRow = it }
                 c.addView(small(L("এক হাতের মোড", "One-handed mode")).apply { setPadding(0, dp(12), 0, dp(4)) })
                 segmented(c, listOf(L("বন্ধ", "Off") to 0, L("বাম হাত", "Left") to 1, L("ডান হাত", "Right") to 2), prefs.oneHand) { prefs.oneHand = it; openSub(e) }
+                pill(c, L("ভাসমান কিবোর্ড", "Floating keyboard"), prefs.floating, L("ছোট কিবোর্ড, উপরের দাগ ধরে টেনে যেখানে খুশি সরান; চারপাশে অ্যাপ ব্যবহার করা যায়। এক হাতের মোডের পাশের বোতাম থেকেও চালু/বন্ধ।", "A smaller keyboard you drag by its top handle; the app stays usable around it. Also from the one-handed side panel.")) { prefs.floating = it; openSub(e) }
+                if (prefs.floating) {
+                    slider(c, L("ভাসমান কিবোর্ডের চওড়া", "Floating keyboard width"), 55, 95, prefs.floatW, "%") { prefs.floatW = it }
+                    c.addView(secondary(L("ভাসমান কিবোর্ড নিচে ফেরান", "Reset floating position")) { prefs.floatX = -1; prefs.floatY = -1; toast(L("হয়েছে", "Done")) })
+                }
                 slider(c, L("লং-প্রেসের সময়", "Long-press delay"), 200, 700, prefs.longPressMs, " ms") { prefs.longPressMs = it }
                 slider(c, L("⌫ চেপে ধরলে মোছার গতি", "Backspace repeat speed"), 25, 120, prefs.deleteRepeatMs, " ms") { prefs.deleteRepeatMs = it }
                 slider(c, L("ইমোজি সারিতে কয়টি ইমোজি", "Emoji in the emoji row"), 5, 12, prefs.emojiCount, "") { prefs.emojiCount = it }
@@ -463,6 +477,7 @@ class SettingsActivity : Activity() {
                 pill(c, L("অনুবাদ (ইন্টারনেট লাগে)", "Translation (needs internet)"), prefs.translateOn,
                     L("টুলবারের অনুবাদ বোতামে চাপলে শুধু সেই লেখাটা অনুবাদের জন্য Google-এ পাঠানো হয়। ইনকগনিটোতে অনুবাদ বন্ধ থাকে।", "Only the text you translate is sent to Google, and only when you tap the translate button. Off in incognito.")) { prefs.translateOn = it }
                 c.addView(small(L("পাসওয়ার্ড ও ইমেইল ঘরে MatraKi নিজে থেকেই কিছু শেখে না।", "MatraKi never learns from password or email fields.")).apply { setPadding(0, dp(6), 0, 0) })
+                linkRow(c, R.drawable.lc_external_link, brass, L("প্রাইভেসি নীতি", "Privacy policy"), L("কী ফোনে থাকে, কী বাইরে যায়", "What stays on the phone, what goes out"), "https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html")
                 c.addView(secondary(L("শেখা শব্দ মুছে ফেলুন", "Clear learned words")) {
                     confirm(L("শেখা সব শব্দ মুছে যাবে।", "All learned words will be deleted.")) {
                         MatraKiIME.bn?.clearUser(); MatraKiIME.en?.clearUser(); MatraKiIME.mem?.clear()
@@ -542,6 +557,7 @@ class SettingsActivity : Activity() {
                 infoRow(c, L("বাংলা শব্দ", "Bangla words"), n("stat_bn"))
                 infoRow(c, L("ইংরেজি শব্দ", "English words"), n("stat_en"))
                 infoRow(c, L("সাজেশন থেকে নেওয়া", "Picked from suggestions"), n("stat_sugg"))
+                prefs.sp.getString("dict_load_log", null)?.let { infoRow(c, L("অভিধান লোড", "Dictionary load"), it) }
                 val saved = prefs.stat("stat_sugg") * 3
                 c.addView(small(L("সাজেশনের জন্য আনুমানিক ${SmartTools.bnDigits(saved.toString())}টি কী চাপা বেঁচেছে। শুধু সংখ্যা রাখা হয়, কোনো লেখা নয়।", "Suggestions saved you about $saved key taps. Only counts are kept, never your text.")).apply { setPadding(0, dp(8), 0, 0) })
                 c.addView(secondary(L("পরিসংখ্যান শূন্য করুন", "Reset stats")) {
@@ -549,7 +565,7 @@ class SettingsActivity : Activity() {
                 })
             }
             "backup" -> {
-                c.addView(small(L("সব সেটিংস, থিম, নিজের শর্টকাট আর শেখা শব্দ একটা ফাইলে সেভ হবে। নতুন ফোনে রিস্টোর করুন।", "Settings, theme, your shortcuts and learned words go into one file. Restore it on a new phone.")))
+                c.addView(small(L("সব সেটিংস, থিম, নিজের শর্টকাট, শেখা শব্দ আর ক্লিপবোর্ডের পিন করা লেখা একটা JSON ফাইলে সেভ হবে (কোনো অনুমতি লাগে না)। নতুন ফোনে রিস্টোর করুন। Groq কী আর ক্লিপবোর্ড হিস্টরি ফাইলে যায় না।", "Settings, theme, your shortcuts, learned words and pinned clipboard items go into one JSON file (no permission needed). Restore it on a new phone. The Groq key and clipboard history are never included.")))
                 c.addView(primary(L("ব্যাকআপ ফাইল সেভ করুন", "Save backup file")) {
                     try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "matraki-backup.json"), 41) }
                     catch (_: Exception) { toast(L("ফাইল সেভ করা যায়নি", "Couldn't save file")) }
@@ -617,7 +633,24 @@ class SettingsActivity : Activity() {
                 infoRow(c, L("বাংলা অভিধান", "Bangla dictionary"), L("১,৫০,০০০ শব্দ", "150,000 words"))
                 infoRow(c, L("প্রেডিকশন", "Prediction"), L("১,২০,০০০ শব্দজোড়া", "120,000 word pairs"))
                 infoRow(c, L("লেআউট", "Layouts"), L("ফনেটিক · প্রভাত · ইউনিজয় · বর্ণমালা · জাতীয় · বিজয় · ইনস্ক্রিপ্ট · অভ্র ইজি · হাতে লেখা · English", "Phonetic · Probhat · Unijoy · Alphabet · National · Bijoy · Inscript · Avro Easy · Handwriting · English"))
-                c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC)").apply { setPadding(0, dp(10), 0, 0) })
+                linkRow(c, R.drawable.lc_external_link, brass, L("ওপেন সোর্স (GPL-3.0)", "Open source (GPL-3.0)"), "github.com/sojibcreates-maker/MatraKi-Keyboard", "https://github.com/sojibcreates-maker/MatraKi-Keyboard")
+                linkRow(c, R.drawable.lc_external_link, brass, L("প্রাইভেসি নীতি", "Privacy policy"), L("কী ফোনে থাকে, কী বাইরে যায়", "What stays on the phone, what goes out"), "https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html")
+                c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC), bijoy2unicode table (MPL-2.0)").apply { setPadding(0, dp(10), 0, 0) })
+                val cr = card(col)
+                cr.addView(title(L("ক্র্যাশ লগ", "Crash log"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+                val log = CrashLog.read(this)
+                if (log.isNullOrBlank()) cr.addView(small(L("কোনো ক্র্যাশ হয়নি। কিবোর্ড বন্ধ হয়ে গেলে শেষ ত্রুটিটা এখানে থাকবে (শুধু এই ফোনে, কোথাও পাঠানো হয় না)।", "No crash so far. If the keyboard ever closes by itself, the last error is kept here (only on this phone, never sent).")))
+                else {
+                    cr.addView(TextView(this).apply { text = log.take(1500); typeface = Typeface.MONOSPACE; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f); setTextColor(mut); setTextIsSelectable(true)
+                        background = Ui.bg(surface2, dp(10).toFloat()); setPadding(dp(10), dp(8), dp(10), dp(8)) })
+                    val rr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    rr.addView(primary(L("কপি করুন", "Copy")) {
+                        runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MatraKi crash", log)) }
+                        toast(L("কপি হয়েছে, ডেভেলপারকে পাঠাতে পারেন", "Copied; you can send it to the developer"))
+                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(10); rightMargin = dp(6) })
+                    rr.addView(secondary(L("মুছুন", "Clear")) { CrashLog.clear(this); openSub(e) }, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(10); leftMargin = dp(6) })
+                    cr.addView(rr)
+                }
             }
         }
         body.removeAllViews(); body.addView(sv)
@@ -737,6 +770,14 @@ class SettingsActivity : Activity() {
         pill(o, L("দ্রুত মোড", "Fast mode"), prefs.voiceFast, L("সব রেকর্ডিংয়ে whisper-large-v3-turbo: বেশি দ্রুত, বাংলায় একটু কম নির্ভুল। ৩০ সেকেন্ডের বেশি লম্বা রেকর্ডিংয়ে এটা এমনিতেই চলে।", "whisper-large-v3-turbo for every clip: faster, slightly less accurate for Bangla. Clips over 30 s always use it.")) { prefs.voiceFast = it }
         slider(o, L("চুপ থাকলে নিজে থামবে (সেকেন্ড, ০ = বন্ধ)", "Auto-stop after silence (s, 0 = off)"), 0, 6, prefs.voiceSilenceS, "") { prefs.voiceSilenceS = it }
         slider(o, L("একবারে সর্বোচ্চ রেকর্ডিং (সেকেন্ড)", "Longest recording (s)"), 15, 120, prefs.voiceMaxS, "") { prefs.voiceMaxS = it }
+        val g = card(col)
+        g.addView(title(L("কিবোর্ডের ভেতরে Google ভয়েস", "Google voice inside the keyboard"), 16f).apply { setPadding(0, dp(2), 0, dp(6)) })
+        pill(g, L("লম্বা ডিক্টেশন", "Long dictation"), prefs.voiceLong, L("থামলেও শুনতে থাকে, ✓ চাপলে বা অনেকক্ষণ চুপ থাকলে শেষ", "Keeps listening through pauses; ends on ✓ or a long silence")) { prefs.voiceLong = it }
+        pill(g, L("বলার সাথে সাথে ঘরে লেখা দেখাও", "Show words in the field while speaking"), prefs.voiceLive) { prefs.voiceLive = it }
+        pill(g, L("ভয়েস কমান্ড", "Voice commands"), prefs.voiceCommands, L("«দাঁড়ি» → ।  «কমা» → ,  «প্রশ্নবোধক» → ?  «বিস্ময়সূচক» → !  «নতুন লাইন»  «মুছে ফেলো» (শেষ শব্দ)", "\"full stop\" \"comma\" \"question mark\" \"exclamation mark\" \"new line\" \"delete that\"; in Bangla «দাঁড়ি» «কমা» «নতুন লাইন» «মুছে ফেলো»")) { prefs.voiceCommands = it }
+        pill(g, L("বাক্যের শেষে নিজে দাঁড়ি/প্রশ্নবোধক", "Automatic sentence ends"), prefs.voiceAutoPunct, L("কি, কেন, কোথায়, কে, কখন, কীভাবে থাকলে ?, নইলে ।", "? for questions (কি, কেন, কোথায়…, what/why/how…), else । or .")) { prefs.voiceAutoPunct = it }
+        pill(g, L("অফলাইন ভয়েস (থাকলে)", "Offline voice (when installed)"), prefs.voiceOffline, L("ফোনে বাংলা অফলাইন ভয়েস প্যাক থাকলে সেটাই আগে (Android 13+)", "Uses the phone's offline language pack first when it's installed (Android 13+)")) { prefs.voiceOffline = it }
+        g.addView(small(L("Android 13+ এ আপনার বেশি লেখা শব্দ আর সাধারণ শব্দগুলো Google-কে ইঙ্গিত হিসেবে দেওয়া হয়, যাতে ঠিক বানানে লেখে।", "On Android 13+ your most-typed words and common words are passed to Google as hints for better spelling.")).apply { setPadding(0, dp(6), 0, 0) })
         o.addView(small(L("স্বাভাবিক ৬০ সেকেন্ড, সর্বোচ্চ ২ মিনিট। কিছু শোনা না গেলে রেকর্ডিং পাঠানো হয় না। ইনকগনিটো আর পাসওয়ার্ডের ঘরে ভয়েস বন্ধ থাকে।", "60 s by default, 2 minutes at most. Silent recordings are never sent. Voice is off in incognito and password fields.")).apply { setPadding(0, dp(8), 0, 0) })
     }
 

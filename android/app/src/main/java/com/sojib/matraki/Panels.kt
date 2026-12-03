@@ -268,6 +268,9 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     private var lastWords: List<String> = emptyList()
     private var lastDefault = -1
     var incognito = false
+    /** v3.12: width the bar lays its chips out for (the floating keyboard is narrower than the screen); 0 = screen width */
+    var availW = 0
+    private val screenW get() = if (availW > 0) availW else resources.displayMetrics.widthPixels
 
     init {
         orientation = HORIZONTAL; setBackgroundColor(th.strip); gravity = Gravity.CENTER_VERTICAL
@@ -309,7 +312,7 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
         toolsShown = false; menuBtn.setImageResource(R.drawable.lc_layout_grid)
         list.removeAllViews()
         val pad = Ui.dp(ctx, 6f)
-        val avail = resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f) - logoW
+        val avail = screenW - Ui.dp(ctx, 46f) - logoW
         val third = avail / 3 - pad
         words.forEachIndexed { i, w ->
             val tv = chipAt(i)
@@ -331,7 +334,7 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
         val tools = listOf(R.drawable.lc_smile to "emoji", R.drawable.lc_clipboard to "clip", R.drawable.lc_mic to "mic", R.drawable.lc_languages to "translate",
             R.drawable.lc_hand to "onehand", R.drawable.lc_settings to "settings")
         // spread evenly so every tool fits on screen without scrolling
-        val cell = maxOf(Ui.dp(ctx, 34f), (resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f) - logoW) / tools.size)
+        val cell = maxOf(Ui.dp(ctx, 34f), (screenW - Ui.dp(ctx, 46f) - logoW) / tools.size)
         val dot = minOf(Ui.dp(ctx, 36f), cell - Ui.dp(ctx, 2f))
         tools.forEach { (res, id) ->
             val active = false

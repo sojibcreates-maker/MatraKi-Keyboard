@@ -238,6 +238,25 @@ class Prefs(ctx: Context) {
     /** Seconds of silence before recording stops by itself; 0 = only the ✓ button. */
     var voiceSilenceS: Int get() = sp.getInt("voice_silence_s", 2); set(v) = sp.edit().putInt("voice_silence_s", v).apply()
 
+    // v3.12
+    /** Long dictation: listen again after every pause until ✓ or a long silence. */
+    var voiceLong: Boolean get() = sp.getBoolean("voice_long", true); set(v) = sp.edit().putBoolean("voice_long", v).apply()
+    /** Show the words in the text field while speaking (composing text). */
+    var voiceLive: Boolean get() = sp.getBoolean("voice_live", true); set(v) = sp.edit().putBoolean("voice_live", v).apply()
+    /** «দাঁড়ি», «কমা», «নতুন লাইন», «মুছে ফেলো» … */
+    var voiceCommands: Boolean get() = sp.getBoolean("voice_cmds", true); set(v) = sp.edit().putBoolean("voice_cmds", v).apply()
+    /** । or ? at the end of an utterance that has no end mark. */
+    var voiceAutoPunct: Boolean get() = sp.getBoolean("voice_auto_punct", true); set(v) = sp.edit().putBoolean("voice_auto_punct", v).apply()
+    /** Prefer the phone's offline recognizer when the language is installed for offline use (Android 13+). */
+    var voiceOffline: Boolean get() = sp.getBoolean("voice_offline", true); set(v) = sp.edit().putBoolean("voice_offline", v).apply()
+    /** Bangla spell check: corrections for a misspelled word in the suggestion strip. */
+    var spellCheck: Boolean get() = sp.getBoolean("spell_check", true); set(v) = sp.edit().putBoolean("spell_check", v).apply()
+    /** Floating keyboard: smaller, movable, the app stays usable around it. */
+    var floating: Boolean get() = sp.getBoolean("floating", false); set(v) = sp.edit().putBoolean("floating", v).apply()
+    var floatX: Int get() = sp.getInt("float_x", -1); set(v) = sp.edit().putInt("float_x", v).apply()
+    var floatY: Int get() = sp.getInt("float_y", -1); set(v) = sp.edit().putInt("float_y", v).apply()
+    var floatW: Int get() = sp.getInt("float_w", 78).coerceIn(55, 95); set(v) = sp.edit().putInt("float_w", v.coerceIn(55, 95)).apply()
+
     fun baseTheme(ctx: Context): Theme {
         if (theme == "custom") return Themes.custom(cColor("bg", 0xFF101826.toInt()), cColor("key", 0xFF1E2A3D.toInt()), cColor("text", 0xFFF2EEE6.toInt()), cColor("accent", 0xFFC9A961.toInt()))
         if (theme == "auto") {

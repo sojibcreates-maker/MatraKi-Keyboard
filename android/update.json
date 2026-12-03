@@ -1,12 +1,12 @@
 {
-  "versionCode": 24,
-  "versionName": "3.11",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.11/MatraKi-Keyboard-v3.11.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.11.apk",
+  "versionCode": 25,
+  "versionName": "3.12",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.12/MatraKi-Keyboard-v3.12.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.12.apk",
   "minSdk": 24,
   "date": "2026-12-03",
-  "notes_bn": "ভয়েস আরও নির্ভুল: Google-এর ৫টা বিকল্প থেকে অভিধান দেখে সেরাটা বাছে, আগের লেখা আর আপনার শেখা শব্দ দেখে AI ভুল শোনা শব্দ ঠিক করে; বাংলায় বাংলা অঙ্ক, ঠিক । ? আর কমা\nইংরেজি অটো-কারেক্ট নতুন: পাশের কী ভুল চাপলে বোঝে, dont → don't, im → I'm, i → I; ⌫ চাপলে আগের শব্দ ফেরে আর শিখে নেয়\nবেশি সাজেশন: ৮টা পর্যন্ত, প্রথম ৩টা বড় করে, বাকিগুলো সরিয়ে দেখুন; আগের শব্দ দেখে পরের শব্দ; আপনার লেখা শব্দজোড়া শেখে; লম্বা চাপে শেখা শব্দ মুছুন\nইমোজি সাজানো: সাম্প্রতিক, হাসি, মানুষ, প্রকৃতি, খাবার, ভ্রমণ, খেলা, জিনিস, প্রতীক, পতাকা; ওপরের আইকনে চাপলেই সেই ভাগে যায়\nপ্রভাত: মানক কী-ম্যাপ মিলিয়ে দেখা, শব্দের শুরুতে কার দিলে স্বরবর্ণ, লম্বা চাপে যুক্তাক্ষর আর বাড়তি অক্ষর, বাংলা সাজেশন ও পরের শব্দ\nআরও দ্রুত: অভিধান দ্রুত লোড হয়, সাজেশন প্রায় সাথে সাথে, কম মেমরি",
-  "notes_en": "More accurate voice: picks the best of Google's 5 alternatives with the dictionary; AI cleanup now sees the text before the cursor and your own words to fix mis-heard words; Bangla digits and proper । ? commas in Bangla\nNew English autocorrect: understands neighbouring-key slips, dont → don't, im → I'm, i → I; backspace right after restores your word and learns it\nMore suggestions: up to 8, the first 3 wide and the rest scrollable; next-word predictions from the previous word; learns your word pairs; long-press to remove a learned word\nEmoji organised: Recent, Smileys, People, Nature, Food, Travel, Activities, Objects, Symbols, Flags with a tab bar that jumps to each section\nProbhat: key map checked against the standard, a kar at the start of a word becomes its vowel, long-press for conjuncts and extra letters, Bangla suggestions and next-word predictions\nFaster: dictionaries load faster, suggestions appear almost instantly, less memory",
-  "sha256": "df314c0a7f43a30747a748d43d8bd1532f1cd504b898e059546297568156014c",
-  "size": 4346345
+  "notes_bn": "লাইভ ভয়েস টাইপিং: বলার সাথে সাথে লেখা ঘরে দেখায়, থামলেও শুনতে থাকে (লম্বা ডিক্টেশন), ✓ চাপলে শেষ; ফোনে অফলাইন বাংলা প্যাক থাকলে সেটাই আগে\nভয়েস কমান্ড: «দাঁড়ি» → ।, «কমা» → ,, «প্রশ্নবোধক» → ?, «বিস্ময়সূচক» → !, «নতুন লাইন», «মুছে ফেলো»; প্রশ্ন হলে নিজে ? নইলে ।\nবিজয় ⇄ ইউনিকোড রূপান্তর আর সাধু ⇄ চলিত রূপান্তর, টুলবারের অনুবাদ বোতামে, ইন্টারনেট ছাড়াই\nবাংলা বানান যাচাই: ভুল বানানের পর সাজেশন বারে সঠিক বানান (ি/ী, ু/ূ, ন/ণ, শ/ষ/স, কি/কী)\nএক ট্যাপে আজকের বাংলা তারিখ ও বঙ্গাব্দ, ১২৩ ⇄ 123 বদল\nভাসমান কিবোর্ড (এক হাতের প্যানেল বা সেটিংস থেকে), ক্র্যাশ লগ কপি, প্রাইভেসি নীতি, ব্যাকআপে পিন করা ক্লিপবোর্ড",
+  "notes_en": "Live voice typing: words appear in the field as you speak, keeps listening through pauses (long dictation) until ✓; uses the phone's offline Bangla pack when installed\nVoice commands: «দাঁড়ি»/full stop, «কমা»/comma, «প্রশ্নবোধক»/question mark, «বিস্ময়সূচক»/exclamation mark, «নতুন লাইন»/new line, «মুছে ফেলো»/delete that; automatic । or ? at the end\nBijoy ⇄ Unicode and Sadhu ⇄ Cholit converters in the toolbar's translate panel, offline\nBangla spell check: corrections in the suggestion bar after a misspelled word (ি/ী, ু/ূ, ন/ণ, শ/ষ/স, কি/কী)\nOne-tap Bangla date with the Bangabda date, ১২৩ ⇄ 123 flip\nFloating keyboard (from the one-handed panel or Settings), crash log with copy, privacy page, pinned clipboard items in backups",
+  "sha256": "ca9e13f90a51ebfd14bd794f57a30edb345307909e1a7846203e666bea227220",
+  "size": 4383109
 }

@@ -88,7 +88,7 @@ object VoiceClean {
     private fun core(tok: String) = tok.trimEnd { it in TRAIL }.lowercase()
     private fun isBn(s: String) = s.any { it in '\u0980'..'\u09FF' }
 
-    fun clean(input: String): String {
+    fun clean(input: String, end: Boolean = true): String {
         val toks = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val out = ArrayList<String>()
         var i = 0
@@ -121,8 +121,9 @@ object VoiceClean {
             }
             s = sb.toString()
         }
-        val end = s.last()
-        if (end !in ".।!?") s = s.trimEnd { it in ",;:" } + if (bangla) "।" else "."
+        if (!end) return s
+        val last = s.last()
+        if (last !in ".।!?") s = s.trimEnd { it in ",;:" } + if (bangla) "।" else "."
         return s
     }
 }

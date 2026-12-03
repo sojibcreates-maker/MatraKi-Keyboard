@@ -77,7 +77,7 @@ class MicView(ctx: Context, private val th: Theme) : View(ctx) {
  */
 class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val bnDigits: Boolean, silenceS: Int,
                  private val onSend: () -> Unit, private val onCancel: () -> Unit,
-                 private val en: Boolean = false, private val google: Boolean = false) : LinearLayout(ctx) {
+                 private val en: Boolean = false, private val google: Boolean = false, private val long: Boolean = false) : LinearLayout(ctx) {
     private val mic = MicView(ctx, th)
     private val status: TextView
     private val timer: TextView
@@ -131,6 +131,7 @@ class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val b
 
         hint = TextView(ctx).apply {
             text = when {
+                google && long -> L("বলতে থাকুন, থামলেও শুনবে · শেষ হলে ✓ · «দাঁড়ি», «কমা», «নতুন লাইন» বলা যায়", "Keep talking, pauses are fine · tap ✓ when done · say \"comma\", \"new line\"")
                 google -> L("থামলে নিজেই লিখে দেবে, বা ✓ চাপুন · ", "Stops by itself when you pause, or tap ✓ · ") + engine
                 silenceS > 0 -> L("থামলে ${num(silenceS.toString())} সেকেন্ড পর নিজেই লিখে দেবে · ", "Types by itself after ${silenceS} s of silence · ") + engine
                 else -> L("শেষ হলে ✓ চাপুন · ", "Tap ✓ when done · ") + engine

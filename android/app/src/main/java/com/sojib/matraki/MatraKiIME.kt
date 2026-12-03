@@ -24,6 +24,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         @Volatile var mem: PhoneticMemory? = null
         @Volatile var enGlide: GlideDecoder? = null
         @Volatile var bnGlide: GlideDecoder? = null
+        @Volatile var dictLog = ""
     }
 
     private lateinit var prefs: Prefs
@@ -66,6 +67,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         prefs = Prefs(this)
         // keep the 12-hour update check scheduled (off the typing path, on its own thread; never checks the network here)
         Thread { Updater.schedule(applicationContext) }.apply { priority = Thread.MIN_PRIORITY }.start()
@@ -87,7 +89,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 if (enFirst) { e.load(false); b.load(false) } else { b.load(false); e.load(false) }
                 if (enFirst) { e.loadBigrams(); b.loadBigrams() } else { b.loadBigrams(); e.loadBigrams() }
                 EmojiData.warm(applicationContext)
-                if (enFirst) { eg.load(); bg.load() } else { bg.load(); eg.load() }
+                // v3.12: the glide decoders (~70k words) load only when glide typing is on; otherwise on the first glide
+                if (prefs.glide) { if (enFirst) { eg.load(); bg.load() } else { bg.load(); eg.load() } }
+                dictLog = "bn ${b.loadMs} ms + bigrams ${b.bigramMs} ms · en ${e.loadMs} ms + bigrams ${e.bigramMs} ms"
+                prefs.sp.edit().putString("dict_load_log", dictLog).apply()
             }.apply { priority = Thread.NORM_PRIORITY - 1; name = "matraki-dict" }.start()
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -113,9 +118,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun saveLearning() { Thread { bn?.saveUser(); en?.saveUser(); mem?.save() }.start() }
 
     // ---------------------------------------------------------------- views
-    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}"
+    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}|${prefs.floating}|${prefs.floatW}"
 
     override fun onCreateInputView(): View {
+        floatCard = null; floatHost = null
+        val root = buildInputView()
+        return if (prefs.floating) floatWrap(root) else root
+    }
+
+    private fun buildInputView(): View {
         theme = prefs.themeObj(this); viewSig = currentSig(); hw = null
         Ui.bangla = if (prefs.banglaFont) Ui.bnFont(this, prefs.bnFontName) else null
         val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg); setPadding(0, 0, 0, Ui.dp(this@MatraKiIME, prefs.bottomPad.toFloat())) }
@@ -234,44 +245,154 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     override fun onOneHand(action: Int) {
+        if (action == 2) { prefs.oneHand = 0; setFloating(true); return }
         prefs.oneHand = if (action == 0) 0 else if (prefs.oneHand == 1) 2 else 1
         kb?.oneHand = prefs.oneHand
     }
 
+    // ---------------------------------------------------------------- v3.12 floating keyboard
+    private var floatCard: View? = null
+    private var floatHost: FrameLayout? = null
+
+    private fun setFloating(on: Boolean) {
+        commitComposing(false)
+        prefs.floating = on
+        toast(if (on) L("ভাসমান কিবোর্ড: উপরের দাগ ধরে টেনে সরান", "Floating keyboard: drag the top handle to move it") else L("কিবোর্ড আবার নিচে", "Keyboard docked"))
+        setInputView(onCreateInputView())
+    }
+
+    /** Wraps the keyboard in a transparent full-width host: a smaller card the user drags by its handle. */
+    private fun floatWrap(root: View): View {
+        val dm = resources.displayMetrics
+        val hostH = (dm.heightPixels * 0.62f).toInt()
+        val cardW = dm.widthPixels * prefs.floatW / 100
+        val host = FrameLayout(this).apply { setBackgroundColor(0) }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bgStroke(theme.bg.let { if (android.graphics.Color.alpha(it) == 0) 0xFF0A0B0C.toInt() else it }, Ui.dp(this@MatraKiIME, 16f).toFloat(), theme.border, Ui.dp(this@MatraKiIME, 1f))
+            clipToOutline = true
+            elevation = Ui.dp(this@MatraKiIME, 8f).toFloat()
+        }
+        val handleH = Ui.dp(this, 26f)
+        val handle = FrameLayout(this)
+        handle.addView(View(this).apply { background = Ui.bg(theme.hint, Ui.dp(this@MatraKiIME, 3f).toFloat()) },
+            FrameLayout.LayoutParams(Ui.dp(this, 46f), Ui.dp(this, 5f), android.view.Gravity.CENTER))
+        handle.addView(android.widget.TextView(this).apply {
+            text = "⤓"; setTextColor(theme.accent); gravity = android.view.Gravity.CENTER; textSize = 17f
+            contentDescription = L("কিবোর্ড নিচে ফেরান", "Dock the keyboard"); setOnClickListener { setFloating(false) }
+        }, FrameLayout.LayoutParams(Ui.dp(this, 44f), -1, android.view.Gravity.END))
+        card.addView(handle, LinearLayout.LayoutParams(-1, handleH))
+        card.addView(root, LinearLayout.LayoutParams(-1, -2))
+        val lp = FrameLayout.LayoutParams(cardW, -2)
+        host.addView(card, lp)
+        floatHost = host; floatCard = card
+        bar?.availW = cardW; bar?.showTools()
+        fun place() {
+            val maxX = (host.width - card.width).coerceAtLeast(0)
+            val maxY = (host.height - card.height).coerceAtLeast(0)
+            val x = if (prefs.floatX < 0) maxX / 2 else prefs.floatX.coerceIn(0, maxX)
+            val y = if (prefs.floatY < 0) maxY else prefs.floatY.coerceIn(0, maxY)
+            if (lp.leftMargin != x || lp.topMargin != y) { lp.leftMargin = x; lp.topMargin = y; card.layoutParams = lp }
+        }
+        host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
+        var dx = 0f; var dy = 0f
+        handle.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { dx = ev.rawX - lp.leftMargin; dy = ev.rawY - lp.topMargin; true }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val maxX = (host.width - card.width).coerceAtLeast(0); val maxY = (host.height - card.height).coerceAtLeast(0)
+                    lp.leftMargin = (ev.rawX - dx).toInt().coerceIn(0, maxX); lp.topMargin = (ev.rawY - dy).toInt().coerceIn(0, maxY)
+                    card.layoutParams = lp; true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { prefs.floatX = lp.leftMargin; prefs.floatY = lp.topMargin; true }
+                else -> false
+            }
+        }
+        host.layoutParams = android.view.ViewGroup.LayoutParams(-1, hostH)
+        return host
+    }
+
+    /** Floating: the app is not resized and only the card takes touches; the rest of the host passes through. */
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        super.onComputeInsets(outInsets)
+        val card = floatCard; val host = floatHost
+        if (!prefs.floating || card == null || host == null || !card.isAttachedToWindow || isFullscreenMode) return
+        val decor = window?.window?.decorView ?: return
+        val h = decor.height
+        if (h <= 0) return
+        val loc = IntArray(2); card.getLocationInWindow(loc)
+        outInsets.contentTopInsets = h
+        outInsets.visibleTopInsets = h
+        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(loc[0], loc[1], loc[0] + card.width, loc[1] + card.height)
+    }
+
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
-    /** Real translation Bangla ⇄ English of the selection, or of the current line before the cursor. */
+    /**
+     * v3.12 «লেখার টুলস»: translation (online) plus offline Bijoy ⇄ Unicode and সাধু ⇄ চলিত of the selection, the current
+     * line or the clipboard, and quick Bangla date / digit tools. The online part is blocked in incognito, when
+     * translation is off and in restricted fields; the offline converters always work.
+     */
     private fun openTranslate() {
-        if (prefs.incognito) { toast("ইনকগনিটো চালু, তাই অনুবাদ বন্ধ (লেখা বাইরে পাঠানো হয় না)"); return }
-        if (!prefs.translateOn) { toast("অনুবাদ বন্ধ আছে। চালু করুন: সেটিংস › প্রাইভেসি ও ডেটা"); return }
-        if (restricted) { toast("এই ঘরে অনুবাদ চলে না"); return }
         commitComposing(false)
         val ic = currentInputConnection ?: return
         val sel = ic.getSelectedText(0)?.toString()
-        val fromSel = !sel.isNullOrBlank()
-        val src = if (fromSel) sel!!.take(Translator.MAX_CHARS)
-                  else (ic.getTextBeforeCursor(4000, 0)?.toString() ?: "").substringAfterLast('\n').takeLast(Translator.MAX_CHARS)
-        if (src.isBlank()) { toast("আগে কিছু লিখুন বা লেখা সিলেক্ট করুন, তারপর অনুবাদ চাপুন"); return }
-        val wholeSel = fromSel && sel!!.length <= Translator.MAX_CHARS
-        openPanel(TranslatePanel(this, theme, panelHeight(), src, { out ->
+        val line = (ic.getTextBeforeCursor(4000, 0)?.toString() ?: "").substringAfterLast('\n')
+        val clip = if (restricted || passwordField) null else runCatching {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        }.getOrNull()?.takeIf { it.isNotBlank() && it.length <= 20000 }
+        val block = when {
+            prefs.incognito -> L("ইনকগনিটো চালু, তাই অনুবাদ বন্ধ (লেখা বাইরে পাঠানো হয় না)। বিজয় ও সাধু-চলিত রূপান্তর অফলাইনে চলে।", "Incognito is on, so translation is off (nothing leaves the phone). Bijoy and Sadhu-Cholit work offline.")
+            !prefs.translateOn -> L("অনুবাদ বন্ধ আছে। চালু করুন: সেটিংস › প্রাইভেসি ও ডেটা", "Translation is off. Turn it on: Settings › Privacy & data")
+            restricted -> L("এই ঘরে অনুবাদ চলে না", "Translation doesn't work in this field")
+            else -> null
+        }
+        val wholeSel = !sel.isNullOrBlank()
+        openPanel(SmartPanel(this, theme, panelHeight(), prefs.uiEnglish, sel, line, clip, block, { out, fromClip, src ->
             val c = currentInputConnection
             if (c != null) {
-                if (fromSel) {
-                    if (!wholeSel) {
-                        val et = c.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
-                        if (et != null) { val end = et.startOffset + maxOf(et.selectionStart, et.selectionEnd); c.setSelection(end, end) }
-                        c.commitText(" $out", 1)
-                    } else c.commitText(out, 1)
-                } else {
-                    if (c.getTextBeforeCursor(src.length, 0)?.toString() == src) c.deleteSurroundingText(src.length, 0)
-                    c.commitText(out, 1)
+                when {
+                    fromClip -> c.commitText(out, 1)
+                    wholeSel -> c.commitText(out, 1)
+                    else -> {
+                        if (c.getTextBeforeCursor(src.length, 0)?.toString() == src) c.deleteSurroundingText(src.length, 0)
+                        c.commitText(out, 1)
+                    }
                 }
             }
             showKeyboard(); afterNonWord()
         }, { out ->
             runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MatraKi", out)) }
-            toast("অনুবাদ কপি হয়েছে")
-        }, { showKeyboard() }))
+            toast(L("কপি হয়েছে", "Copied"))
+        }, { q -> quickTool(q) }, { showKeyboard() }))
+    }
+
+    /** Quick tools of the smart panel: today's date (Bangla, Gregorian + বঙ্গাব্দ), the Bangabda date, ১২৩ ⇄ 123. */
+    private fun quickTool(q: String) {
+        val ic = currentInputConnection ?: return
+        when (q) {
+            "date" -> { ic.commitText(SmartTools.banglaDate() + " (" + SmartTools.bongabdo() + ")", 1); showKeyboard(); afterNonWord() }
+            "bong" -> { ic.commitText(SmartTools.bongabdo(), 1); showKeyboard(); afterNonWord() }
+            "digits" -> {
+                val sel = ic.getSelectedText(0)?.toString()
+                if (!sel.isNullOrEmpty() && sel.any { it in '0'..'9' || it in '০'..'৯' }) {
+                    ic.commitText(if (sel.any { it in '০'..'৯' }) SmartTools.asciiDigits(sel) else SmartTools.bnDigits(sel), 1)
+                } else {
+                    // the number right before the cursor flips too
+                    val before = ic.getTextBeforeCursor(40, 0)?.toString().orEmpty()
+                    val m = Regex("[0-9০-৯][0-9০-৯.,:/-]*$").find(before)
+                    if (m != null) {
+                        val n = m.value
+                        ic.deleteSurroundingText(n.length, 0)
+                        ic.commitText(if (n.any { it in '০'..'৯' }) SmartTools.asciiDigits(n) else SmartTools.bnDigits(n), 1)
+                    }
+                }
+                prefs.banglaDigits = !prefs.banglaDigits
+                toast(if (prefs.banglaDigits) L("এখন থেকে বাংলা সংখ্যা ১২৩", "Bangla digits ১২৩ from now") else L("এখন থেকে ইংরেজি সংখ্যা 123", "English digits 123 from now"))
+                showKeyboard(); applyLayout()
+            }
+        }
     }
 
     /** Banglish → বাংলা: converts the selected text, or the current line before the cursor. */
@@ -406,6 +527,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         } catch (_: Exception) { toast(L("মাইকের অনুমতি দিন: ফোনের সেটিংস › অ্যাপ › মাত্রা-কী › অনুমতি", "Allow the microphone: phone Settings › Apps › MatraKi › Permissions")) }
     }
 
+    // v3.12 live dictation state: the text said so far (after commands / auto punctuation) shown as composing text
+    private val vText = StringBuilder()
+    private var vLead = ""
+    private var vLive = false
+    private var vBangla = true
+    private val vAlts = ArrayList<String>()
+
     /** The phone's own recognizer (Google): inside the keyboard's VoicePanel, else the RecognizerIntent activity. */
     private fun startPhoneVoice() {
         val bangla = voiceBangla()
@@ -415,62 +543,132 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val silence = prefs.voiceSilenceS.coerceIn(0, 10)
         lateinit var panel: VoicePanel
         lateinit var pv: PhoneVoice
-        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { pv.stop() }, { cancelPhoneVoice() }, prefs.uiEnglish, google = true)
+        val long = prefs.voiceLong
+        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { pv.stop() }, { cancelPhoneVoice(keep = false) }, prefs.uiEnglish, google = true, long = long)
+        vText.setLength(0); vAlts.clear(); vBangla = bangla
+        val ic0 = currentInputConnection
+        val b1 = ic0?.getTextBeforeCursor(1, 0)
+        vLead = if (!b1.isNullOrEmpty() && !b1[0].isWhitespace()) " " else ""
+        vLive = prefs.voiceLive && !restricted && ic0 != null
         pv = PhoneVoice(this, lang, if (silence > 0) silence * 1000 else 3000,
             onReady = { panel.listening() },
             onLevel = { l -> panel.level(l) },
-            onPartial = { t -> panel.partial(t) },
-            onFinal = { alts, conf -> if (phoneVoice === pv) { phoneVoice = null; phoneVoiceDone(alts, conf, bangla) } },
-            onNothing = { if (phoneVoice === pv) { phoneVoice = null; toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper() } },
-            onPermission = { if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); askMic() } },
-            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) } },
-            bias = ArrayList(voiceVocab(bangla).take(50)))
+            onPartial = { t -> panel.partial(t); if (phoneVoice === pv) livePartial(t) },
+            onSegment = { alts, conf -> if (phoneVoice === pv) voiceSegment(alts, conf, bangla) },
+            onEnd = { heard -> if (phoneVoice === pv) { phoneVoice = null; voiceSessionEnd(heard, bangla) } },
+            onPermission = { if (phoneVoice === pv) { phoneVoice = null; dropLive(); closeWhisper(); askMic() } },
+            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; dropLive(); closeWhisper(); startVoiceActivity(lang) } },
+            bias = voiceBias(bangla), continuous = long, preferOffline = prefs.voiceOffline)
         voiceField = fieldKey(currentInputEditorInfo)
         voiceBefore = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
         phoneVoice = pv; voicePanel = panel
-        panel.onGone = { if (voicePanel === panel) { if (phoneVoice != null) cancelPhoneVoice() else voicePanel = null } }
+        panel.onGone = { if (voicePanel === panel) { if (phoneVoice != null) cancelPhoneVoice(keep = true) else voicePanel = null } }
         openPanel(panel)
         if (!pv.start()) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) }
+    }
+
+    /** Recognizer hints (Android 13+): the user's most-typed words, then the most common dictionary words (≤ 100). */
+    private fun voiceBias(bangla: Boolean): ArrayList<String> {
+        val out = LinkedHashSet<String>()
+        voiceVocab(bangla).take(50).forEach { out.add(it) }
+        val d = if (bangla) bn else en
+        runCatching { d?.topWords(100) }.getOrNull()?.forEach { if (out.size < 100 && it.length > 1) out.add(it) }
+        return ArrayList(out)
     }
 
     /** The user's most-typed words for the voice language (recognizer biasing, Whisper prompt, cleanup vocabulary). */
     private fun voiceVocab(bangla: Boolean): List<String> =
         if (prefs.incognito) emptyList() else runCatching { (if (bangla) bn else en)?.topUser(60) ?: emptyList() }.getOrDefault(emptyList())
 
-    /**
-     * Final result from the in-keyboard recognizer (v3.11): the best of its N alternatives by dictionary/bigram score,
-     * then the AI cleanup with the text before the cursor, the user's words and the other alternatives
-     * (else the offline tidy-up), Bangla digits in Bangla text, then commit.
-     */
-    private fun phoneVoiceDone(alts: List<String>, conf: FloatArray?, bangla: Boolean) {
+    private fun showLive(extra: String) {
+        if (!vLive) return
+        val ic = currentInputConnection ?: return
+        if (fieldKey(currentInputEditorInfo) != voiceField) return
+        val body = vText.toString() + (if (extra.isNotEmpty()) (if (vText.isNotEmpty() && vText.last() != '\n') " " else "") + extra else "")
+        ic.setComposingText(if (body.isEmpty()) "" else vLead + body, 1)
+    }
+    private fun livePartial(t: String) = showLive(BnNorm.nukta(t))
+
+    /** One finished utterance: best of the N alternatives, voice commands, auto end mark, Bangla digits. */
+    private fun voiceSegment(alts: List<String>, conf: FloatArray?, bangla: Boolean) {
         val d = if (bangla) bn else en
         val pick = if (d != null && d.ready && alts.size > 1) VoiceRank.pick(alts, conf,
             { w -> d.contains(if (bangla) w else w.lowercase()) }, { w -> d.freqOf(if (bangla) w else w.lowercase()) },
             { a, b -> d.bigramCount(if (bangla) a else a.lowercase(), if (bangla) b else b.lowercase()) }) else 0
-        val raw = alts.getOrElse(pick) { alts.firstOrNull().orEmpty() }
+        var raw = BnNorm.nukta(alts.getOrElse(pick) { alts.firstOrNull().orEmpty() }).trim()
+        if (raw.isEmpty()) return
+        vAlts.clear(); vAlts.addAll(alts)
+        if (prefs.voiceClean) raw = VoiceClean.clean(raw, end = false)
+        if (prefs.banglaDigits && bangla) raw = VoiceText.bnDigits(raw)
+        val r = VoiceCmd.apply(vText.toString(), raw, bangla, prefs.voiceCommands, prefs.voiceAutoPunct)
+        vText.setLength(0); vText.append(r.text)
+        if (r.deleteBefore > 0) deleteWordsBefore(r.deleteBefore)
+        if (vLive) showLive("") else voicePanel?.partial(vText.toString())
+    }
+
+    /** «মুছে ফেলো» with nothing dictated yet: deletes words before the cursor (outside the dictation). */
+    private fun deleteWordsBefore(n: Int) {
+        val ic = currentInputConnection ?: return
+        if (vLive) ic.setComposingText("", 1)
+        repeat(n) {
+            val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return
+            var k = before.length
+            while (k > 0 && before[k - 1].isWhitespace()) k--
+            while (k > 0 && !before[k - 1].isWhitespace()) k--
+            if (before.length - k > 0) ic.deleteSurroundingText(before.length - k, 0)
+        }
+        val b1 = ic.getTextBeforeCursor(1, 0)
+        vLead = if (!b1.isNullOrEmpty() && !b1[0].isWhitespace()) " " else ""
+    }
+
+    /** End of the session: AI cleanup of everything said (else the local result), then it is committed. */
+    private fun voiceSessionEnd(heard: Boolean, bangla: Boolean) {
+        PhoneVoice.probeOffline(this, if (bangla) "bn-BD" else "en-US")
+        val said = vText.toString().trim()
+        if (!heard || said.isEmpty()) { dropLive(); toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper(); return }
         val key = prefs.activeKey
         val ai = prefs.voiceAiClean && key.isNotBlank()
-        val local = prefs.voiceClean
         val digits = prefs.banglaDigits
         fun finalize(t: String) = if (digits) VoiceText.bnDigits(t) else t
-        if (!ai) { closeWhisper(); deliverWhisper(finalize(if (local) VoiceClean.clean(raw) else raw.trim())); return }
+        if (!ai) { closeWhisper(); deliverVoice(finalize(said)); return }
         voicePanel?.busy(cleanup = true)
         val id = ++voiceJob
-        val ctx = VoiceText.Ctx(voiceBefore, voiceVocab(bangla), alts)
+        val ctx = VoiceText.Ctx(voiceBefore, voiceVocab(bangla), if (said.length < 400) ArrayList(vAlts) else emptyList())
         Thread {
-            val out = (try { Groq.cleanup(key, raw, ctx) } catch (_: Exception) { null }) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+            val out = (try { Groq.cleanup(key, said, ctx) } catch (_: Exception) { null }) ?: said
             ui.post {
                 if (id != voiceJob) return@post
                 closeWhisper()
-                if (out.isBlank()) toast(L("কিছু শোনা যায়নি", "Nothing was heard")) else deliverWhisper(finalize(out))
+                deliverVoice(finalize(out.ifBlank { said }))
             }
         }.start()
     }
 
-    private fun cancelPhoneVoice() {
+    /** Puts the final dictation in place of the live composing text (or commits it when nothing was shown live). */
+    private fun deliverVoice(t: String) {
+        val ic = currentInputConnection
+        if (vLive && ic != null && !passwordField && fieldKey(currentInputEditorInfo) == voiceField) {
+            val end = if (t.endsWith("\n")) "" else " "
+            ic.setComposingText(vLead + t + end, 1); ic.finishComposingText()
+            vText.setLength(0); afterNonWord(); return
+        }
+        vText.setLength(0)
+        deliverWhisper(t)
+    }
+
+    /** Removes the live composing text (✕ cancel). */
+    private fun dropLive() {
+        if (vLive && fieldKey(currentInputEditorInfo) == voiceField) currentInputConnection?.let { it.setComposingText("", 1); it.finishComposingText() }
+        vText.setLength(0)
+    }
+
+    /** ✕ drops what was said; hiding the keyboard keeps what was already dictated. */
+    private fun cancelPhoneVoice(keep: Boolean = false) {
         voiceJob++
         phoneVoice?.cancel(); phoneVoice = null
+        if (keep && vText.isNotEmpty() && vLive) { currentInputConnection?.finishComposingText(); vText.setLength(0) } else dropLive()
         closeWhisper()
+        PhoneVoice.probeOffline(this, if (vBangla) "bn-BD" else "en-US")
     }
 
     /** The old full-screen RecognizerIntent dialog (v3.7), for phones whose recognizer can't run inside the keyboard. */
@@ -542,11 +740,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val id = ++voiceJob
         val key = prefs.activeKey; val own = prefs.usingOwnKey; val model = VoiceText.sttModel(prefs.voiceFast, durMs)
         val lang = voiceLangCode(); val hint = voiceHint; val ai = prefs.voiceAiClean; val local = prefs.voiceClean
-        val cctx = VoiceText.Ctx(voiceBefore, voiceVocabW); val digits = prefs.banglaDigits
+        val cctx = VoiceText.Ctx(voiceBefore, voiceVocabW); val digits = prefs.banglaDigits; val cmds = prefs.voiceCommands
         Thread {
             var out: String? = null; var err: GroqError? = null
             try {
-                val raw = Groq.transcribeBest(key, f, model, lang, hint)
+                val raw0 = Groq.transcribeBest(key, f, model, lang, hint)
+                // v3.12: spoken commands («comma», «new line», «দাঁড়ি» …) also work with Whisper
+                val raw = if (cmds && raw0.isNotBlank()) VoiceCmd.apply("", raw0, lang == "bn" || Translator.hasBangla(raw0), true, false).text else raw0
                 out = if (raw.isBlank()) "" else (if (ai) Groq.cleanup(key, raw, cctx) else null) ?: if (local) VoiceClean.clean(raw) else raw.trim()
                 if (digits) out = VoiceText.bnDigits(out!!)
             } catch (e: GroqError) { err = e } catch (e: Exception) { err = GroqError(GroqError.Kind.OTHER, 0, e.toString()) }
@@ -745,7 +945,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onFinishInputView(finishingInput: Boolean) {
         // keyboard hidden while recording: drop the recording (a transcription already under way still finishes)
         if (recorder != null) cancelWhisper()
-        if (phoneVoice != null) cancelPhoneVoice()
+        if (phoneVoice != null) cancelPhoneVoice(keep = true)
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; selecting = false
@@ -1092,6 +1292,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     // ---------------------------------------------------------------- gesture typing
     override fun onGesture(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float) {
         val dec = if (mode == Mode.ENGLISH) enGlide else bnGlide
+        if (dec != null && !dec.ready) { Thread { dec.load() }.start(); toast(L("গ্লাইড তৈরি হচ্ছে, আবার টানুন", "Glide is getting ready, swipe again")); return }
         val res = dec?.decode(xs, ys, n, centers, keyW, 6) ?: emptyList()
         if (res.isEmpty()) { toast("শব্দ চেনা যায়নি, আবার চেষ্টা করুন"); return }
         val ic = currentInputConnection ?: return
@@ -1259,6 +1460,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun pickCandidate(i: Int) {
         val w = candWords.getOrNull(i) ?: return
+        if (spellList != null && candWords === spellList) { applySpell(i); return }
         if (pickList != null && candWords === pickList) {
             pickList = null
             val m = pickModes.getOrNull(i)
@@ -1291,6 +1493,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun removeSuggestion(i: Int) {
         val w = candWords.getOrNull(i) ?: return
+        if (spellList != null && candWords === spellList) return
         if (predictions || composing) {
             val d = if (w.any { it in '\u0980'..'\u09FF' }) bn else en
             val key = if (d === en) w.lowercase() else w
@@ -1306,6 +1509,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun finishWord(w: String, suffix: String, originalForUndo: String?, learn: Boolean = true) {
         val ic = currentInputConnection ?: return
+        val prevW = lastWord
         val shown = if (mode == Mode.ENGLISH && prefs.fancy != 0 && !restricted) Fancy.apply(w, prefs.fancy) else w
         lastEdit = System.currentTimeMillis(); ic.setComposingText(shown, 1); ic.finishComposingText()
         if (w.isNotBlank() && !noLearn) prefs.countWord(w.any { it in '\u0980'..'\u09FF' })
@@ -1315,7 +1519,49 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (learn) learn(w, lastWord)
         lastWord = if (learn) w else ""
         updateAutoCap()
-        showPredictions()
+        if (!(learn && offerSpell(w, suffix, prevW))) showPredictions()
+    }
+
+    // ---------------------------------------------------------------- v3.12 Bangla spell check
+    private class SpellOffer(val target: String, val repl: List<String>)
+    private var spellOffer: SpellOffer? = null
+    private var spellList: List<String>? = null
+
+    /** After a Bangla word + space: if it looks misspelled, its corrections replace the predictions in the strip. */
+    private fun offerSpell(w: String, suffix: String, prev: String): Boolean {
+        spellOffer = null; spellList = null
+        if (!prefs.spellCheck || restricted || noSuggestField || passwordField || mode == Mode.ENGLISH || suffix != " " || !BnNorm.isBangla(w)) return false
+        val d = bn ?: return false
+        if (!d.ready) return false
+        val ki = BnSpell.kiKi(prev, w)
+        val labels: List<String>; val offer: SpellOffer
+        if (ki != null) {
+            labels = listOf("কি → কী")
+            offer = SpellOffer("কি $w$suffix", listOf("কী $w$suffix"))
+        } else {
+            val sug = runCatching { BnSpell.suggest(w, { d.contains(it) }, { d.freqOf(it) }, { t -> d.corrections(t, 3, 60000).map { it.word } }) }.getOrDefault(emptyList())
+            if (sug.isEmpty()) return false
+            labels = sug.map { "✓ $it" }
+            offer = SpellOffer(w + suffix, sug.map { it + suffix })
+        }
+        spellOffer = offer; spellList = labels
+        candWords = labels; defaultIdx = -1; predictions = false
+        bar?.showCandidates(labels, -1)
+        return true
+    }
+
+    private fun applySpell(i: Int) {
+        val o = spellOffer ?: return
+        val r = o.repl.getOrNull(i) ?: return
+        spellOffer = null; spellList = null
+        val ic = currentInputConnection ?: return
+        if (ic.getTextBeforeCursor(o.target.length, 0)?.toString() == o.target) {
+            ic.beginBatchEdit(); ic.deleteSurroundingText(o.target.length, 0); ic.commitText(r, 1); ic.endBatchEdit()
+            val nw = r.trim().substringAfterLast(' ')
+            if (!noLearn) bn?.learn(nw)
+            lastWord = nw
+            showPredictions()
+        } else { candWords = emptyList(); bar?.showTools() }
     }
 
     private fun learn(w: String, prev: String = "") {

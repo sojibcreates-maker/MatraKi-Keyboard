@@ -18,7 +18,7 @@ interface KeyListener {
     fun onLongSpecial(k: Key)
     fun feedback(k: Key?)
     fun onGesture(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float)
-    fun onOneHand(action: Int) // 0 exit, 1 swap side
+    fun onOneHand(action: Int) // 0 exit, 1 swap side, 2 floating keyboard
 }
 
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
@@ -273,8 +273,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (oneHand != 0) {
             paint.color = theme.special; c.drawRect(sidePanel, paint)
             text.color = theme.accent; text.textSize = sp(22f)
-            drawLabel(c, "⇆", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.33f)
-            drawLabel(c, "⤢", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.66f)
+            drawLabel(c, "⇆", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.2f)
+            // v3.12: floating keyboard switch (one-handed side panel)
+            drawLabel(c, "⧉", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.5f)
+            drawLabel(c, "⤢", sidePanel.centerX(), sidePanel.top + sidePanel.height() * 0.8f)
         }
         if (gn > 1 && glideTrail) {
             trail.color = theme.accent; trail.strokeWidth = dp(5f); trail.alpha = 200
@@ -359,7 +361,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (oneHand != 0 && sidePanel.contains(e.x, e.y)) {
-                    listener.onOneHand(if (e.y < sidePanel.centerY()) 1 else 0); return true
+                    val f = (e.y - sidePanel.top) / sidePanel.height().coerceAtLeast(1f)
+                    listener.onOneHand(if (f < 0.35f) 1 else if (f < 0.65f) 2 else 0); return true
                 }
                 startPointer(e, 0)
             }

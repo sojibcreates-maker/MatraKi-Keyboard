@@ -54,3 +54,33 @@ object Fancy {
         return sb.toString()
     }
 }
+
+/**
+ * v3.12 crash log: the last uncaught exception is written to an app-private file (crash_last.txt) so the user can
+ * copy it from Settings › About and send it to the developer. Nothing is uploaded; the previous handler still runs.
+ */
+object CrashLog {
+    private const val FILE = "crash_last.txt"
+    @Volatile private var installed = false
+
+    fun install(ctx: android.content.Context) {
+        if (installed) return
+        installed = true
+        val app = ctx.applicationContext
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                val sw = java.io.StringWriter()
+                e.printStackTrace(java.io.PrintWriter(sw))
+                val ver = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
+                val head = "MatraKi $ver · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n" +
+                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(java.util.Date()) + " · thread ${t.name}\n\n"
+                java.io.File(app.filesDir, FILE).writeText(head + sw.toString().take(16000))
+            } catch (_: Throwable) {}
+            if (prev != null) prev.uncaughtException(t, e) else { android.os.Process.killProcess(android.os.Process.myPid()); kotlin.system.exitProcess(10) }
+        }
+    }
+
+    fun read(ctx: android.content.Context): String? = runCatching { java.io.File(ctx.filesDir, FILE).takeIf { it.exists() }?.readText() }.getOrNull()
+    fun clear(ctx: android.content.Context) { runCatching { java.io.File(ctx.filesDir, FILE).delete() } }
+}
