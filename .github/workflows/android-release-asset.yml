@@ -1,0 +1,35 @@
+name: Attach Android APK to release
+
+# Android releases (android-vX.Y) get the APK that is committed in android/release/ attached as a release asset,
+# so the download button and the in-app update feed can link to the GitHub release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Android release tag, e.g. android-v3.11"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'android-v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Upload the APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          VER="${TAG#android-v}"
+          APK="android/release/MatraKi-Keyboard-v${VER}.apk"
+          test -f "$APK" || { echo "missing $APK"; exit 1; }
+          sha256sum "$APK"
+          gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
