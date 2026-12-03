@@ -198,11 +198,16 @@ object Phonetic {
         return sb.toString()
     }
 
-    /** Weighted edit distance between two signatures. */
-    fun distance(a: String, b: String): Float {
-        val n = a.length; val m = b.length
-        val prev = FloatArray(m + 1); val cur = FloatArray(m + 1)
-        for (j in 0..m) prev[j] = if (j == 0) 0f else prev[j - 1] + indel(b[j - 1])
+    private val scratch = ThreadLocal<Array<FloatArray>>()
+
+    /** Weighted edit distance between two signatures ([bLen] = only the first bLen chars of b; no allocation, v3.11). */
+    fun distance(a: String, b: String, bLen: Int = b.length): Float {
+        val n = a.length; val m = minOf(bLen, b.length)
+        var rows = scratch.get()
+        if (rows == null || rows[0].size < m + 1) { rows = Array(2) { FloatArray(maxOf(m + 1, 40)) }; scratch.set(rows) }
+        var prev = rows[0]; var cur = rows[1]
+        prev[0] = 0f
+        for (j in 1..m) prev[j] = prev[j - 1] + indel(b[j - 1])
         for (i in 1..n) {
             cur[0] = prev[0] + indel(a[i - 1])
             for (j in 1..m) {
@@ -211,7 +216,7 @@ object Phonetic {
                 val ins = cur[j - 1] + indel(b[j - 1])
                 cur[j] = minOf(s, d, ins)
             }
-            System.arraycopy(cur, 0, prev, 0, m + 1)
+            val t = prev; prev = cur; cur = t
         }
         return prev[m]
     }

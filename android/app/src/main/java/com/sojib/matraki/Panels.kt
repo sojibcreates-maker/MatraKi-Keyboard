@@ -26,6 +26,39 @@ object EmojiData {
         val n = Character.charCount(base.codePointAt(0))
         return base.substring(0, n) + tones[tone] + base.substring(n)
     }
+    /** One Unicode emoji group (emoji_cats.txt, from Unicode emoji-test 14.0, skin-tone variants removed). */
+    class Cat(val id: String, val bn: String, val en: String, val icon: Int, val items: List<String>)
+    private val catMeta = mapOf(
+        "smileys" to Triple("হাসি ও অনুভূতি", "Smileys & Emotion", R.drawable.lc_smile),
+        "people" to Triple("মানুষ ও শরীর", "People & Body", R.drawable.lc_hand),
+        "nature" to Triple("প্রাণী ও প্রকৃতি", "Animals & Nature", R.drawable.lc_leaf),
+        "food" to Triple("খাবার ও পানীয়", "Food & Drink", R.drawable.lc_coffee),
+        "travel" to Triple("ভ্রমণ ও জায়গা", "Travel & Places", R.drawable.lc_plane),
+        "activities" to Triple("খেলাধুলা ও কাজকর্ম", "Activities", R.drawable.lc_ball),
+        "objects" to Triple("জিনিসপত্র", "Objects", R.drawable.lc_bulb),
+        "symbols" to Triple("প্রতীক", "Symbols", R.drawable.lc_hash),
+        "flags" to Triple("পতাকা", "Flags", R.drawable.lc_flag))
+    @Volatile private var catCache: List<Cat>? = null
+    /**
+     * The categories, parsed once and cached (also warmed on a background thread when the keyboard starts, so the
+     * panel opens instantly). Emoji this phone's font can't draw (newer than its Android version) are left out.
+     */
+    fun categories(ctx: Context): List<Cat> {
+        catCache?.let { return it }
+        val probe = Paint()
+        val out = runCatching {
+            ctx.assets.open("emoji_cats.txt").bufferedReader().readLines().mapNotNull { line ->
+                val t = line.indexOf('\t'); if (t <= 0) return@mapNotNull null
+                val id = line.substring(0, t); val m = catMeta[id] ?: return@mapNotNull null
+                val items = line.substring(t + 1).split(' ').filter { it.isNotEmpty() && probe.hasGlyph(it) }
+                Cat(id, m.first, m.second, m.third, items)
+            }
+        }.getOrDefault(emptyList())
+        if (out.isNotEmpty()) catCache = out
+        return out
+    }
+    fun warm(ctx: Context) { categories(ctx); skin(ctx, "👋", 1) }
+
     private fun s(x: String) = x.split(' ').filter { it.isNotBlank() }
     val cats: List<Pair<String, List<String>>> = listOf(
         "🇧🇩" to s("🇧🇩 💚 ❤️ 🪷 🐅 🐟 🥭 🌾 🛺 🚣 🛶 ⛵ 🏏 🍚 🍛 🫓 🍵 🥥 🍌 🍈 🌶️ 🧅 🕌 🌧️ ☔ 🪁 🌴 🌳 🌺 🌼 🐄 🐐 🦆 🐓 🐘 🦜 🚂 🚌 🏍️ 🥁 🪘 🎋 🏛️ 🌅 🌊 🕊️ ✊ 🫡 🧕 👳 🤲 📿 ☪️ 🌙 ⭐ 🎆 🌹 📚 ✍️"),
@@ -69,33 +102,101 @@ object PhraseData {
     )
 }
 
-/** Simple grid of emoji drawn on a canvas. */
+/**
+ * v3.11 emoji grid: one continuous canvas with section headers (Recent, Smileys & Emotion … Flags).
+ * Only the rows inside the visible clip are drawn, so 1 800+ emoji scroll smoothly; the touched cell is highlighted.
+ */
 class EmojiGrid(ctx: Context, private val onPick: (String) -> Unit) : View(ctx) {
-    var items: List<String> = emptyList(); set(v) { field = v; requestLayout(); invalidate() }
+    class Section(val title: String, val items: List<String>)
+    var sections: List<Section> = emptyList(); set(v) { field = v; requestLayout(); invalidate() }
+    /** v3.10 API kept: a single untitled section. */
+    var items: List<String>
+        get() = sections.flatMap { it.items }
+        set(v) { sections = listOf(Section("", v)) }
     var textColor = 0xFF000000.toInt()
+    var headerColor = 0xFF96988F.toInt()
+    var pressColor = 0x22FFFFFF
+    var headerFace: Typeface? = null
     private val cols = 8
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT }
+    private val bgp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clip = android.graphics.Rect()
+    private val cellRect = RectF()
+    private val headerH = Ui.dp(ctx, 30f).toFloat()
+    private var tops = FloatArray(0)      // y of each section's header
     private val cell get() = width / cols.toFloat()
-    override fun onMeasure(w: Int, h: Int) {
-        val W = MeasureSpec.getSize(w); val rows = (items.size + cols - 1) / cols
-        setMeasuredDimension(W, (rows * (W / cols.toFloat())).toInt().coerceAtLeast(1))
+
+    private fun layoutTops(w: Int): Float {
+        val c = w / cols.toFloat(); var y = 0f
+        tops = FloatArray(sections.size)
+        sections.forEachIndexed { i, s -> tops[i] = y; y += (if (s.title.isEmpty()) 0f else headerH) + ((s.items.size + cols - 1) / cols) * c }
+        return y
     }
+    /** Top of section [i] in this view's coordinates (for the category tabs). */
+    fun sectionTop(i: Int): Int = tops.getOrNull(i)?.toInt() ?: 0
+    /** Section shown at scroll position [y]. */
+    fun sectionAt(y: Int): Int { var r = 0; for (i in tops.indices) if (tops[i] <= y + 2) r = i; return r }
+
+    override fun onMeasure(w: Int, h: Int) {
+        val W = MeasureSpec.getSize(w)
+        setMeasuredDimension(W, layoutTops(W).toInt().coerceAtLeast(1))
+    }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutTops(w) }
+
     override fun onDraw(c: Canvas) {
-        p.textSize = cell * 0.62f; p.color = textColor
-        items.forEachIndexed { i, e ->
-            val x = (i % cols) * cell + cell / 2; val y = (i / cols) * cell + cell / 2 - (p.descent() + p.ascent()) / 2
-            c.drawText(e, x, y, p)
+        if (!c.getClipBounds(clip)) clip.set(0, 0, width, height)
+        val ce = cell
+        p.textSize = ce * 0.62f; p.color = textColor
+        hp.textSize = Ui.dp(context, 13f).toFloat(); hp.color = headerColor; hp.typeface = headerFace
+        val base = -(p.descent() + p.ascent()) / 2
+        for ((si, s) in sections.withIndex()) {
+            var y = tops.getOrElse(si) { 0f }
+            val hh = if (s.title.isEmpty()) 0f else headerH
+            val rows = (s.items.size + cols - 1) / cols
+            if (y > clip.bottom) break
+            if (y + hh + rows * ce < clip.top) continue
+            if (hh > 0) c.drawText(s.title, Ui.dp(context, 12f).toFloat(), y + hh * 0.68f, hp)
+            y += hh
+            val r0 = ((clip.top - y) / ce).toInt().coerceAtLeast(0)
+            val r1 = minOf(rows - 1, ((clip.bottom - y) / ce).toInt())
+            for (r in r0..r1) for (col in 0 until cols) {
+                val i = r * cols + col; if (i >= s.items.size) break
+                val cx = col * ce + ce / 2; val cy = y + r * ce + ce / 2
+                if (si == downSec && i == downIdx) {
+                    bgp.color = pressColor; cellRect.set(cx - ce * 0.46f, cy - ce * 0.46f, cx + ce * 0.46f, cy + ce * 0.46f)
+                    c.drawRoundRect(cellRect, ce * 0.2f, ce * 0.2f, bgp)
+                }
+                c.drawText(s.items[i], cx, cy + base, p)
+            }
         }
     }
+
     private var dx = 0f; private var dy = 0f
+    private var downSec = -1; private var downIdx = -1
+    private fun hit(x: Float, y: Float): Pair<Int, Int>? {
+        val ce = cell
+        for (si in sections.indices.reversed()) {
+            val t = tops.getOrElse(si) { 0f }
+            if (y < t) continue
+            val s = sections[si]; val yy = y - t - (if (s.title.isEmpty()) 0f else headerH)
+            if (yy < 0) return null
+            val i = (yy / ce).toInt() * cols + (x / ce).toInt().coerceIn(0, cols - 1)
+            return if (i < s.items.size) si to i else null
+        }
+        return null
+    }
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        when (e.action) {
-            MotionEvent.ACTION_DOWN -> { dx = e.x; dy = e.y }
-            MotionEvent.ACTION_UP -> if (kotlin.math.abs(e.y - dy) < cell / 3 && kotlin.math.abs(e.x - dx) < cell / 3) {
-                val i = (e.y / cell).toInt() * cols + (e.x / cell).toInt()
-                items.getOrNull(i)?.let(onPick)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { dx = e.x; dy = e.y; hit(e.x, e.y)?.let { downSec = it.first; downIdx = it.second; invalidate() } }
+            MotionEvent.ACTION_MOVE -> if (downSec >= 0 && (kotlin.math.abs(e.y - dy) > cell / 3 || kotlin.math.abs(e.x - dx) > cell / 3)) { downSec = -1; invalidate() }
+            MotionEvent.ACTION_UP -> {
+                if (downSec >= 0 && kotlin.math.abs(e.y - dy) < cell / 3 && kotlin.math.abs(e.x - dx) < cell / 3)
+                    sections.getOrNull(downSec)?.items?.getOrNull(downIdx)?.let(onPick)
+                if (downSec >= 0) { downSec = -1; invalidate() }
             }
+            MotionEvent.ACTION_CANCEL -> if (downSec >= 0) { downSec = -1; invalidate() }
         }
         return true
     }
@@ -187,18 +288,37 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
 
     private fun toggle() { if (toolsShown && lastWords.isNotEmpty()) showCandidates(lastWords, lastDefault) else showTools() }
 
+    // v3.11: chips are reused (no new views per keystroke); the first three share the visible width
+    // (Gboard style) and the rest, up to 8+ candidates, scroll horizontally.
+    private val pool = ArrayList<TextView>()
+    private val defBg by lazy { Ui.bg(th.accent, hBar / 2f) }
+    private fun chipAt(i: Int): TextView {
+        while (pool.size <= i) {
+            val k = pool.size
+            pool.add(Ui.chip(ctx, "", th, 17f).apply {
+                setOnClickListener { onPick(k) }
+                setOnLongClickListener { onRemove(k); true }
+            })
+        }
+        return pool[i]
+    }
+
     fun showCandidates(words: List<String>, default: Int) {
         lastWords = words; lastDefault = default
         if (words.isEmpty()) { showTools(); return }
         toolsShown = false; menuBtn.setImageResource(R.drawable.lc_layout_grid)
         list.removeAllViews()
         val pad = Ui.dp(ctx, 6f)
+        val avail = resources.displayMetrics.widthPixels - Ui.dp(ctx, 46f) - logoW
+        val third = avail / 3 - pad
         words.forEachIndexed { i, w ->
-            val tv = Ui.chip(ctx, w.replace('\n', ' ').let { if (it.length > 28) it.take(26) + "…" else it }, th, 17f, i == default)
-            if (i == default) { tv.setTextColor(th.accentText); tv.background = Ui.bg(th.accent, hBar / 2f) }
-            tv.setOnClickListener { onPick(i) }
-            tv.setOnLongClickListener { onRemove(i); true }
-            tv.minWidth = Ui.dp(ctx, 60f)
+            val tv = chipAt(i)
+            val t = w.replace('\n', ' ').let { if (it.length > 28) it.take(26) + "…" else it }
+            tv.text = t
+            tv.typeface = if (Ui.bangla != null && t.any { it in '\u0980'..'\u09FF' }) Ui.bangla else if (i == default) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            if (i == default) { tv.setTextColor(th.accentText); tv.background = defBg } else { tv.setTextColor(th.text); tv.background = null }
+            tv.minWidth = if (words.size <= 3) avail / words.size - pad else third
+            tv.minimumWidth = tv.minWidth
             list.addView(tv, LayoutParams(LayoutParams.WRAP_CONTENT, hBar - pad * 2).apply { setMargins(pad / 2, pad, pad / 2, pad) })
         }
         scroll.scrollTo(0, 0)
@@ -294,20 +414,48 @@ class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (St
 }
 
 /** Emoji panel: recents, Bangladesh, emoji categories and Bangla phrase packs (সালাম, শুভেচ্ছা, ফানি, রাজনৈতিক, সামাজিক, কুশল). */
+/**
+ * v3.11 emoji panel: Unicode-standard categories in one scrolling grid with Bangla section headers, recents first,
+ * an icon tab bar that jumps to each section (and follows the scroll), skin tone applied, search via the bar (emoji_kw),
+ * plus the Bangla phrase / kaomoji tabs at the end.
+ */
 class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (String) -> Unit,
                  onDelete: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit = {}) : LinearLayout(ctx) {
     init {
         orientation = VERTICAL; setBackgroundColor(th.bg)
+        val en = prefs.uiEnglish
         val tabs = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 4f), 0) }
         val tabScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
-        val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false }
+        val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; isFillViewport = false }
         val grid = EmojiGrid(ctx) { e ->
             onEmoji(e)
             if (!prefs.incognito) prefs.recentEmoji = (listOf(e) + prefs.recentEmoji.filter { it != e }).take(32)
         }
-        grid.textColor = th.text
+        grid.textColor = th.text; grid.headerColor = th.hint; grid.headerFace = Ui.bangla
+        grid.pressColor = (th.accent and 0x00FFFFFF) or 0x33000000
+        val tone = prefs.skinTone
+        val cats = EmojiData.categories(ctx)
+        val secs = ArrayList<EmojiGrid.Section>(); val secIcons = ArrayList<Int>()
+        val recent = prefs.recentEmoji
+        if (recent.isNotEmpty()) { secs.add(EmojiGrid.Section(if (en) "Recent" else "সাম্প্রতিক", recent.map { EmojiData.skin(ctx, it, tone) })); secIcons.add(R.drawable.lc_clock) }
+        for (c in cats) { secs.add(EmojiGrid.Section(if (en) c.en else c.bn, if (tone > 0) c.items.map { EmojiData.skin(ctx, it, tone) } else c.items)); secIcons.add(c.icon) }
+        // the v3.10 Bangladesh picks stay as the last section
+        EmojiData.cats.firstOrNull()?.let { (_, l) -> secs.add(EmojiGrid.Section(if (en) "Bangladesh" else "বাংলাদেশ", l)); secIcons.add(R.drawable.lc_heart) }
+        grid.sections = secs
         val phrases = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(Ui.dp(ctx, 8f), Ui.dp(ctx, 4f), Ui.dp(ctx, 8f), Ui.dp(ctx, 8f)) }
-        fun showGrid(list: List<String>) { sv.removeAllViews(); grid.items = list.map { EmojiData.skin(ctx, it, prefs.skinTone) }; sv.addView(grid); sv.scrollTo(0, 0) }
+        var gridShown = false
+        val tabViews = ArrayList<View>()
+        var selected = -1
+        fun select(i: Int) {
+            if (i == selected) return
+            selected = i
+            tabViews.forEachIndexed { j, v -> v.background = if (i == j) Ui.bg(th.keyPressed, Ui.dp(ctx, 18f).toFloat()) else null; v.alpha = if (i == j) 1f else 0.72f }
+            tabViews.getOrNull(i)?.let { v -> tabScroll.post { tabScroll.smoothScrollTo((v.left - tabScroll.width / 2 + v.width / 2).coerceAtLeast(0), 0) } }
+        }
+        fun showGridAt(sec: Int) {
+            if (!gridShown) { sv.removeAllViews(); sv.addView(grid); gridShown = true }
+            sv.post { sv.scrollTo(0, grid.sectionTop(sec)) }
+        }
         fun showPhrases(list: List<String>) {
             phrases.removeAllViews()
             list.forEach { t ->
@@ -317,23 +465,27 @@ class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (S
                     setOnClickListener { onEmoji(t) }
                 }, LayoutParams(-1, -2).apply { setMargins(0, Ui.dp(ctx, 3f), 0, Ui.dp(ctx, 3f)) })
             }
-            sv.removeAllViews(); sv.addView(phrases); sv.scrollTo(0, 0)
+            sv.removeAllViews(); sv.addView(phrases); gridShown = false; sv.scrollTo(0, 0)
         }
-        val chips = ArrayList<TextView>()
-        fun select(i: Int) { chips.forEachIndexed { j, c -> c.background = if (i == j) Ui.bg(th.keyPressed, Ui.dp(ctx, 18f).toFloat()) else null } }
-        val all = ArrayList<Pair<String, () -> Unit>>()
-        tabs.addView(Ui.icon(ctx, R.drawable.lc_search, th.accent) { onSearch() }, LayoutParams(Ui.dp(ctx, 42f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 2f), Ui.dp(ctx, 3f), Ui.dp(ctx, 2f), Ui.dp(ctx, 3f)) })
-        all.add("🕘" to { showGrid(prefs.recentEmoji.ifEmpty { EmojiData.cats[0].second }) })
-        EmojiData.cats.take(1).forEach { (ic, l) -> all.add(ic to { showGrid(l) }) }
-        PhraseData.cats.forEach { (ic, l) -> all.add(ic to { showPhrases(l) }) }
-        EmojiData.cats.drop(1).forEach { (ic, l) -> all.add(ic to { showGrid(l) }) }
-        all.forEachIndexed { i, (icon, act) ->
-            val chip = Ui.chip(ctx, icon, th, 18f).apply { setOnClickListener { select(i); act() } }
-            chips.add(chip)
-            tabs.addView(chip, LayoutParams(Ui.dp(ctx, 46f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 2f), Ui.dp(ctx, 3f), Ui.dp(ctx, 2f), Ui.dp(ctx, 3f)) })
+        val lp = { LayoutParams(Ui.dp(ctx, 42f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 1f), Ui.dp(ctx, 3f), Ui.dp(ctx, 1f), Ui.dp(ctx, 3f)) } }
+        tabs.addView(Ui.icon(ctx, R.drawable.lc_search, th.accent) { onSearch() }.apply { val pd = Ui.dp(ctx, 8f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER }, lp())
+        secIcons.forEachIndexed { i, res ->
+            val iv = Ui.icon(ctx, res, th.text) { select(i); showGridAt(i) }.apply {
+                val pd = Ui.dp(ctx, 8.5f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = secs[i].title
+            }
+            tabViews.add(iv); tabs.addView(iv, lp())
         }
-        val start = if (prefs.recentEmoji.isEmpty()) 1 else 0
-        select(start); all[start].second()
+        // Bangla phrases and kaomoji (text, not emoji) after the emoji categories
+        val phraseStart = tabViews.size
+        PhraseData.cats.forEachIndexed { k, (icon, l) ->
+            val chip = Ui.chip(ctx, icon, th, 17f).apply { setOnClickListener { select(phraseStart + k); showPhrases(l) } }
+            tabViews.add(chip); tabs.addView(chip, LayoutParams(Ui.dp(ctx, 44f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 1f), Ui.dp(ctx, 3f), Ui.dp(ctx, 1f), Ui.dp(ctx, 3f)) })
+        }
+        // the highlighted tab follows the scroll
+        sv.setOnScrollChangeListener { _, _, y, _, _ -> if (gridShown) select(grid.sectionAt(y)) }
+        sv.addView(grid); gridShown = true
+        select(0)
         addView(tabScroll, LayoutParams(-1, Ui.dp(ctx, 42f)))
         addView(sv, LayoutParams(-1, height - Ui.dp(ctx, 42f) - Ui.dp(ctx, 46f)))
         val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

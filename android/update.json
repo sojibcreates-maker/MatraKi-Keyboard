@@ -1,12 +1,12 @@
 {
-  "versionCode": 23,
-  "versionName": "3.10",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.10.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.10.apk",
+  "versionCode": 24,
+  "versionName": "3.11",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.11/MatraKi-Keyboard-v3.11.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.11.apk",
   "minSdk": 24,
-  "date": "2026-12-02",
-  "notes_bn": "বাংলা ভয়েস এখন ফোনের নিজের Google ভয়েস দিয়ে, কিবোর্ডের ভেতরেই, বলার সাথে সাথে লেখা দেখায়: আগের চেয়ে অনেক নির্ভুল\nAI ক্লিনআপ ঠিক দাঁড়ি (।), প্রশ্নবোধক (?) আর কমা বসায়, উম/আ বাদ দেয়, «কাল, মানে পরশু» → «পরশু»\nইংরেজিতে আগের মতো Whisper AI; নতুন ডিফল্ট «স্মার্ট» সবার জন্য (সেটিংস › ভয়েস: স্মার্ট / শুধু ফোনের ভয়েস / শুধু Whisper)\nকিবোর্ডের ভেতরের ভয়েস না চললে ফোনের ভয়েস ডায়ালগ নিজেই খোলে",
-  "notes_en": "Bangla voice now uses your phone's own Google voice, right inside the keyboard, with live text as you speak: far more accurate than before\nAI cleanup adds proper Bangla punctuation (। ? commas), drops um/uh and applies self-corrections («কাল, মানে পরশু» → «পরশু»)\nEnglish voice keeps Whisper AI; new default engine «Smart» for everyone (Settings › Voice: Smart / Phone voice only / Whisper only)\nIf the in-keyboard voice isn't available, the phone's voice dialog opens instead",
-  "sha256": "0fd9767eb4688ef0ea823b493ac11be6d0e9009049f99cdfcf2a3545d044a163",
-  "size": 4318465
+  "date": "2026-12-03",
+  "notes_bn": "ভয়েস আরও নির্ভুল: Google-এর ৫টা বিকল্প থেকে অভিধান দেখে সেরাটা বাছে, আগের লেখা আর আপনার শেখা শব্দ দেখে AI ভুল শোনা শব্দ ঠিক করে; বাংলায় বাংলা অঙ্ক, ঠিক । ? আর কমা\nইংরেজি অটো-কারেক্ট নতুন: পাশের কী ভুল চাপলে বোঝে, dont → don't, im → I'm, i → I; ⌫ চাপলে আগের শব্দ ফেরে আর শিখে নেয়\nবেশি সাজেশন: ৮টা পর্যন্ত, প্রথম ৩টা বড় করে, বাকিগুলো সরিয়ে দেখুন; আগের শব্দ দেখে পরের শব্দ; আপনার লেখা শব্দজোড়া শেখে; লম্বা চাপে শেখা শব্দ মুছুন\nইমোজি সাজানো: সাম্প্রতিক, হাসি, মানুষ, প্রকৃতি, খাবার, ভ্রমণ, খেলা, জিনিস, প্রতীক, পতাকা; ওপরের আইকনে চাপলেই সেই ভাগে যায়\nপ্রভাত: মানক কী-ম্যাপ মিলিয়ে দেখা, শব্দের শুরুতে কার দিলে স্বরবর্ণ, লম্বা চাপে যুক্তাক্ষর আর বাড়তি অক্ষর, বাংলা সাজেশন ও পরের শব্দ\nআরও দ্রুত: অভিধান দ্রুত লোড হয়, সাজেশন প্রায় সাথে সাথে, কম মেমরি",
+  "notes_en": "More accurate voice: picks the best of Google's 5 alternatives with the dictionary; AI cleanup now sees the text before the cursor and your own words to fix mis-heard words; Bangla digits and proper । ? commas in Bangla\nNew English autocorrect: understands neighbouring-key slips, dont → don't, im → I'm, i → I; backspace right after restores your word and learns it\nMore suggestions: up to 8, the first 3 wide and the rest scrollable; next-word predictions from the previous word; learns your word pairs; long-press to remove a learned word\nEmoji organised: Recent, Smileys, People, Nature, Food, Travel, Activities, Objects, Symbols, Flags with a tab bar that jumps to each section\nProbhat: key map checked against the standard, a kar at the start of a word becomes its vowel, long-press for conjuncts and extra letters, Bangla suggestions and next-word predictions\nFaster: dictionaries load faster, suggestions appear almost instantly, less memory",
+  "sha256": "df314c0a7f43a30747a748d43d8bd1532f1cd504b898e059546297568156014c",
+  "size": 4346345
 }

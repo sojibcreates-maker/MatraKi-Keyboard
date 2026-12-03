@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   update-feed:
+    # android-v* releases have their own feed (android/update.json); they must not rewrite the desktop feed
+    if: ${{ !startsWith(github.event.release.tag_name, 'android-') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

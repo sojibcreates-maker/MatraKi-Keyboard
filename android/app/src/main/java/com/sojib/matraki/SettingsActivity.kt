@@ -466,7 +466,7 @@ class SettingsActivity : Activity() {
                 c.addView(secondary(L("শেখা শব্দ মুছে ফেলুন", "Clear learned words")) {
                     confirm(L("শেখা সব শব্দ মুছে যাবে।", "All learned words will be deleted.")) {
                         MatraKiIME.bn?.clearUser(); MatraKiIME.en?.clearUser(); MatraKiIME.mem?.clear()
-                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt").forEach { java.io.File(filesDir, it).delete() }
+                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt").forEach { java.io.File(filesDir, it).delete() }
                         toast(L("মুছে ফেলা হয়েছে", "Cleared"))
                     }
                 })
@@ -914,7 +914,7 @@ class SettingsActivity : Activity() {
                     }
                     o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)
                     val files = org.json.JSONObject()
-                    listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt").forEach { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) } }
+                    listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt").forEach { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) } }
                     o.put("files", files)
                     contentResolver.openOutputStream(uri)?.use { it.write(o.toString().toByteArray()) }
                     toast(L("ব্যাকআপ সেভ হয়েছে", "Backup saved"))
@@ -939,7 +939,7 @@ class SettingsActivity : Activity() {
                         }
                     }
                     ed.apply()
-                    o.optJSONObject("files")?.let { f -> f.keys().forEach { n -> if (n in listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt")) java.io.File(filesDir, n).writeText(f.getString(n)) } }
+                    o.optJSONObject("files")?.let { f -> f.keys().forEach { n -> if (n in listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt")) java.io.File(filesDir, n).writeText(f.getString(n)) } }
                     prefs.dictStamp = System.currentTimeMillis(); toast(L("রিস্টোর হয়েছে", "Restored")); buildShell()
                 }
             }

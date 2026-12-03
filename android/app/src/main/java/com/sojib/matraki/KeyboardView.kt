@@ -141,10 +141,23 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         "⇥" -> R.drawable.lc_arrow_right; "✓" -> R.drawable.lc_check; else -> R.drawable.lc_corner_down_left
     }
     /** full-background modern key: diagonal gradient + soft top gloss */
+    // v3.11: gradients are cached per key geometry + colours (no LinearGradient/RectF allocation in onDraw)
+    private class Grad(val a: Int, val b: Int, val sh: Shader)
+    private val shaderCache = android.util.LongSparseArray<Grad>()
+    private val glossRect = RectF()
     private fun gradKey(c: Canvas, rr: RectF, r: Float, c1: Int, c2: Int, pressed: Boolean, gloss: Int = 0x22FFFFFF) {
-        paint.shader = LinearGradient(rr.left, rr.top, rr.right, rr.bottom, if (pressed) c2 else c1, if (pressed) c1 else c2, Shader.TileMode.CLAMP)
+        val a = if (pressed) c2 else c1; val b = if (pressed) c1 else c2
+        val k = ((rr.left.toInt().toLong() and 0xFFFF) shl 48) or ((rr.top.toInt().toLong() and 0xFFFF) shl 32) or
+            ((rr.right.toInt().toLong() and 0xFFFF) shl 16) or (rr.bottom.toInt().toLong() and 0xFFFF)
+        var g = shaderCache.get(k)
+        if (g == null || g.a != a || g.b != b) {
+            if (shaderCache.size() > 64) shaderCache.clear()
+            g = Grad(a, b, LinearGradient(rr.left, rr.top, rr.right, rr.bottom, a, b, Shader.TileMode.CLAMP)); shaderCache.put(k, g)
+        }
+        val sh = g.sh
+        paint.shader = sh
         c.drawRoundRect(rr, r, r, paint); paint.shader = null
-        if (gloss != 0) { paint.color = gloss; c.drawRoundRect(RectF(rr.left + dp(2f), rr.top + dp(1.5f), rr.right - dp(2f), rr.centerY()), r * 0.8f, r * 0.8f, paint) }
+        if (gloss != 0) { paint.color = gloss; glossRect.set(rr.left + dp(2f), rr.top + dp(1.5f), rr.right - dp(2f), rr.centerY()); c.drawRoundRect(glossRect, r * 0.8f, r * 0.8f, paint) }
     }
     private fun drawIcon(c: Canvas, id: Int, cx: Float, cy: Float, size: Float, tint: Int) {
         val d = ic(id) ?: return
@@ -169,6 +182,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         } else c.drawText(s, cx, cy - (text.descent() + text.ascent()) / 2f, text)
     }
     private val inkBounds = Rect()
+    private val tmpRect = RectF()
+    private var incogSrc = ""; private var incogOut = ""
+    private fun incogLabel(l: String): String { if (l != incogSrc) { incogSrc = l; incogOut = "🕶 $l" }; return incogOut }
     private fun blend(a: Int, b: Int, t: Float): Int {
         fun ch(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
         return (0xFF shl 24) or (ch(a shr 16 and 255, b shr 16 and 255) shl 16) or (ch(a shr 8 and 255, b shr 8 and 255) shl 8) or ch(a and 255, b and 255)
@@ -178,7 +194,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         c.drawColor(theme.bg)
         val mx = dp(2.8f) * gapScale; val my = dp(4.2f) * gapScale; val r = dp(radiusDp)
         stroke.strokeWidth = dp(1f)
-        for ((ri, row) in rows.withIndex()) for (k in row) {
+        for (ri in rows.indices) for (k in rows[ri]) {
             rect.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
             val isPressed = k === pressed && popupKey == null && !gliding
             val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
@@ -242,7 +258,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 text.isFakeBoldText = false
             } else if (k.type == KType.SPACE) {
                 text.color = theme.hint
-                drawLabel(c, if (incognito) "🕶 $lbl" else lbl, rect.centerX(), rect.centerY())
+                drawLabel(c, if (incognito) incogLabel(lbl) else lbl, rect.centerX(), rect.centerY())
                 // brass underline like the MatraKi pill
                 paint.color = theme.accent; val lw = dp(22f)
                 c.drawRoundRect(rect.centerX() - lw / 2, rect.bottom - dp(7f), rect.centerX() + lw / 2, rect.bottom - dp(5f), dp(1f), dp(1f), paint)
@@ -277,12 +293,12 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             drawLabel(c, (if (swipedUp) swipeChar(p) else null) ?: labelFor(p), rect.centerX(), rect.centerY())
         }
         if (popupKey != null) {
-            paint.color = theme.shadow; val pr = RectF(popupRect); pr.offset(0f, dp(3f)); c.drawRoundRect(pr, r, r, paint)
+            paint.color = theme.shadow; val pr = tmpRect; pr.set(popupRect); pr.offset(0f, dp(3f)); c.drawRoundRect(pr, r, r, paint)
             paint.color = theme.key; c.drawRoundRect(popupRect, r, r, paint)
             stroke.color = theme.border; c.drawRoundRect(popupRect, r, r, stroke)
             val cw = popupRect.width() / popupItems.size
             popupItems.forEachIndexed { i, s ->
-                val cell = RectF(popupRect.left + i * cw, popupRect.top, popupRect.left + (i + 1) * cw, popupRect.bottom)
+                val cell = tmpRect; cell.set(popupRect.left + i * cw, popupRect.top, popupRect.left + (i + 1) * cw, popupRect.bottom)
                 if (i == popupSel) { paint.color = theme.accent; cell.inset(dp(2f), dp(2f)); c.drawRoundRect(cell, r, r, paint) }
                 text.color = if (i == popupSel) theme.accentText else theme.text
                 text.textSize = if (s.length > 2) sp(15f) else sp(22f)

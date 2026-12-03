@@ -1,0 +1,73 @@
+package com.sojib.matraki
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** v3.11 benchmark: v3.10 WordDict (LegacyWordDict) vs the new compact WordDict on the real assets. */
+class DictBenchTest {
+    private val assets = File("src/main/assets")
+    private val tmp = createTempDirFor()
+    private fun createTempDirFor(): File = File(System.getProperty("java.io.tmpdir"), "matraki_bench_" + System.nanoTime()).apply { mkdirs() }
+    private val opener: (String) -> java.io.InputStream = { File(assets, it).inputStream() }
+
+    private fun ms(block: () -> Unit): Double { val t = System.nanoTime(); block(); return (System.nanoTime() - t) / 1e6 }
+    private fun median(xs: List<Double>) = xs.sorted()[xs.size / 2]
+
+    private val enPrefixes = listOf("t", "th", "the", "a", "an", "go", "goo", "hel", "wor", "comp", "inf", "s", "st", "pro", "re", "con", "un", "b", "be", "m",
+        "mo", "mor", "ni", "nig", "tod", "tom", "wh", "whe", "abo", "pl", "ple", "tha", "c", "ca", "w", "y", "yo", "you", "k", "kn")
+    private val enTypos = listOf("teh", "recieve", "wprld", "helo", "becuase", "thsi", "adress", "definately", "tommorow", "occured",
+        "seperate", "untill", "beleive", "wierd", "freind", "goverment", "beutiful", "knowlege", "begining", "realy")
+    private val bnRoman = listOf("ami", "tumi", "bhalo", "achi", "kemon", "bangla", "amar", "desh", "kotha", "bolo", "jabo", "khabo", "shob", "manush",
+        "ki", "ke", "korchi", "korbo", "valobashi", "dhonnobad", "shuprovat", "bondhu", "kaj", "school", "bari", "aj", "kal", "shomoy", "pani", "bhat")
+
+    private val warmTypos = listOf("acheive", "accomodate", "calender", "concious", "embarass", "existance", "foriegn", "gaurd", "happend", "independant",
+        "jist", "libary", "neccessary", "noticable", "persue", "publically", "recomend", "succesful", "truely", "wich")
+    private val warmRoman = listOf("tomar", "apni", "jokhon", "kothay", "boi", "pora", "lekha", "dekha", "shona", "gaan", "chobi", "ghor", "rasta", "gari", "taka")
+
+    @Test fun benchmark() {
+        val sb = StringBuilder()
+        fun line(s: String) { println(s); sb.append(s).append('\n') }
+        // ---- load
+        val lBn = ArrayList<Double>(); val nBn = ArrayList<Double>(); val lEn = ArrayList<Double>(); val nEn = ArrayList<Double>()
+        val nBnReady = ArrayList<Double>(); val nEnReady = ArrayList<Double>()
+        var oldBn: LegacyWordDict? = null; var oldEn: LegacyWordDict? = null; var newBn: WordDict? = null; var newEn: WordDict? = null
+        repeat(4) { r ->
+            val a = LegacyWordDict(opener, tmp, "bn_index.txt", "bn_bigrams.txt", false, true, "u_bn.txt"); val ta = ms { a.load() }
+            val b = WordDict(opener, tmp, "bn_index.txt", "bn_bigrams.txt", false, true, "u_bn.txt"); val tb = ms { b.load() }
+            val c = LegacyWordDict(opener, tmp, "en_words.txt", "en_bigrams.txt", true, false, "u_en.txt"); val tc = ms { c.load() }
+            val d = WordDict(opener, tmp, "en_words.txt", "en_bigrams.txt", true, false, "u_en.txt"); val td = ms { d.load() }
+            if (r > 0) { lBn += ta; nBn += tb; lEn += tc; nEn += td; nBnReady += b.loadMs.toDouble(); nEnReady += d.loadMs.toDouble() }
+            oldBn = a; newBn = b; oldEn = c; newEn = d
+        }
+        line("LOAD (median of 3 after 1 warm-up, JVM 17, words+bigrams)")
+        line("  bn_index+bigrams  v3.10 %.0f ms  ->  v3.11 %.0f ms (words ready after %.0f ms)".format(median(lBn), median(nBn), median(nBnReady)))
+        line("  en_words+bigrams  v3.10 %.0f ms  ->  v3.11 %.0f ms (words ready after %.0f ms)".format(median(lEn), median(nEn), median(nEnReady)))
+        // ---- lookups
+        val oe = oldEn!!; val ne = newEn!!; val ob = oldBn!!; val nb = newBn!!
+        fun per(n: Int, t: Double) = t * 1000.0 / n
+        repeat(2) { enPrefixes.forEach { oe.complete(it, 8); ne.complete(it, 8) } }
+        val tOc = ms { repeat(5) { enPrefixes.forEach { oe.complete(it, 8) } } }
+        val tNcCold = ms { enPrefixes.forEach { ne.complete(it + "", 8) } }
+        val tNc = ms { repeat(5) { enPrefixes.forEach { ne.complete(it, 8) } } }
+        line("EN prefix completion (per call)   v3.10 %.0f µs  ->  v3.11 %.0f µs cached".format(per(5 * enPrefixes.size, tOc), per(5 * enPrefixes.size, tNc)))
+        val tOx = ms { enTypos.forEach { oe.corrections(it, 4) } }
+        val ne2 = WordDict(opener, tmp, "en_words.txt", "en_bigrams.txt", true, false, "u_en.txt").also { it.load() } // empty cache
+        warmTypos.forEach { ne2.corrections(it, 4); oe.corrections(it, 4) }
+        val tNx = ms { enTypos.forEach { ne2.corrections(it, 4) } }
+        line("EN typo corrections (per call, uncached)  v3.10 %.2f ms  ->  v3.11 %.2f ms".format(tOx / enTypos.size, tNx / enTypos.size))
+        val tr = bnRoman.map { Phonetic.convert(it, true) }
+        val wr = warmRoman.map { Phonetic.convert(it, true) }
+        val nb2 = WordDict(opener, tmp, "bn_index.txt", "bn_bigrams.txt", false, true, "u_bn.txt").also { it.load() }
+        repeat(3) { wr.forEach { ob.phonetic(it, 9); nb2.phonetic(it + "", 9) } }
+        val tOp = ms { tr.forEach { ob.phonetic(it, 9) } }
+        val tNpCold = ms { tr.forEach { nb2.phonetic(it, 9) } }
+        val tNp = ms { repeat(3) { tr.forEach { nb2.phonetic(it, 9) } } }
+        line("BN phonetic lookup (per call, same warm-up)   v3.10 %.2f ms  ->  v3.11 %.2f ms uncached, %.3f ms cached".format(tOp / tr.size, tNpCold / tr.size, tNp / (3 * tr.size)))
+        val heap = Runtime.getRuntime()
+        line("words: bn ${nb.freqOf("আমি") > 0}, en ${ne.contains("hello")}")
+        File("build").mkdirs(); File("build/matraki_bench.txt").writeText(sb.toString())
+        assertTrue(nb.ready && ne.ready && nb.bigramsReady)
+        assertTrue(median(nBn) < median(lBn))
+    }
+}

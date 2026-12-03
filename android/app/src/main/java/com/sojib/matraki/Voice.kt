@@ -34,7 +34,7 @@ object VoiceInput {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         .putExtra(RecognizerIntent.EXTRA_PROMPT, if (lang.startsWith("bn")) "বলুন…" else "Speak now…")
 }
 
@@ -57,7 +57,8 @@ class VoiceActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val raw = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+        val alts = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty() else emptyList()
+        val raw = alts.firstOrNull()
         if (raw.isNullOrBlank()) { close(); return }
         val prefs = Prefs(this)
         val offline = if (prefs.voiceClean) VoiceClean.clean(raw) else raw.trim()
@@ -70,7 +71,7 @@ class VoiceActivity : Activity() {
         fun send(t: String) { if (sent) return; sent = true; if (t.isNotEmpty()) VoiceInput.deliver(t); close() }
         h.postDelayed({ send(offline) }, 6000)
         Thread {
-            val out = try { Groq.cleanup(key, raw) } catch (_: Exception) { null }
+            val out = try { Groq.cleanup(key, raw, VoiceText.Ctx(alts = alts)) } catch (_: Exception) { null }
             h.post { send(out ?: offline) }
         }.start()
     }

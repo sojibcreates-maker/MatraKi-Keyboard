@@ -80,7 +80,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             val eg = GlideDecoder(applicationContext, "en_words.txt", true, 40000)
             val bg = GlideDecoder(applicationContext, "bn_rom.txt", false, 30000)
             bn = b; en = e; mem = m; enGlide = eg; bnGlide = bg
-            Thread { m.load(); b.load(); e.load(); bg.load(); eg.load() }.apply { priority = Thread.MIN_PRIORITY + 2 }.start()
+            // v3.11: off the IME's main thread; the dictionary of the layout in use loads first, glide decoders last
+            val enFirst = mode == Mode.ENGLISH
+            Thread {
+                m.load()
+                if (enFirst) { e.load(false); b.load(false) } else { b.load(false); e.load(false) }
+                if (enFirst) { e.loadBigrams(); b.loadBigrams() } else { b.loadBigrams(); e.loadBigrams() }
+                EmojiData.warm(applicationContext)
+                if (enFirst) { eg.load(); bg.load() } else { bg.load(); eg.load() }
+            }.apply { priority = Thread.NORM_PRIORITY - 1; name = "matraki-dict" }.start()
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -400,7 +408,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     /** The phone's own recognizer (Google): inside the keyboard's VoicePanel, else the RecognizerIntent activity. */
     private fun startPhoneVoice() {
-        val lang = if (voiceBangla()) "bn-BD" else "en-US"
+        val bangla = voiceBangla()
+        val lang = if (bangla) "bn-BD" else "en-US"
         if (!micAllowed()) { askMic(); return }
         if (!PhoneVoice.available(this)) { startVoiceActivity(lang); return }
         val silence = prefs.voiceSilenceS.coerceIn(0, 10)
@@ -411,31 +420,49 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             onReady = { panel.listening() },
             onLevel = { l -> panel.level(l) },
             onPartial = { t -> panel.partial(t) },
-            onFinal = { t -> if (phoneVoice === pv) { phoneVoice = null; phoneVoiceDone(t) } },
+            onFinal = { alts, conf -> if (phoneVoice === pv) { phoneVoice = null; phoneVoiceDone(alts, conf, bangla) } },
             onNothing = { if (phoneVoice === pv) { phoneVoice = null; toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper() } },
             onPermission = { if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); askMic() } },
-            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) } })
+            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) } },
+            bias = ArrayList(voiceVocab(bangla).take(50)))
         voiceField = fieldKey(currentInputEditorInfo)
+        voiceBefore = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
         phoneVoice = pv; voicePanel = panel
         panel.onGone = { if (voicePanel === panel) { if (phoneVoice != null) cancelPhoneVoice() else voicePanel = null } }
         openPanel(panel)
         if (!pv.start()) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) }
     }
 
-    /** Final text from the in-keyboard recognizer: AI cleanup (if on), else the offline tidy-up, then commit. */
-    private fun phoneVoiceDone(raw: String) {
+    /** The user's most-typed words for the voice language (recognizer biasing, Whisper prompt, cleanup vocabulary). */
+    private fun voiceVocab(bangla: Boolean): List<String> =
+        if (prefs.incognito) emptyList() else runCatching { (if (bangla) bn else en)?.topUser(60) ?: emptyList() }.getOrDefault(emptyList())
+
+    /**
+     * Final result from the in-keyboard recognizer (v3.11): the best of its N alternatives by dictionary/bigram score,
+     * then the AI cleanup with the text before the cursor, the user's words and the other alternatives
+     * (else the offline tidy-up), Bangla digits in Bangla text, then commit.
+     */
+    private fun phoneVoiceDone(alts: List<String>, conf: FloatArray?, bangla: Boolean) {
+        val d = if (bangla) bn else en
+        val pick = if (d != null && d.ready && alts.size > 1) VoiceRank.pick(alts, conf,
+            { w -> d.contains(if (bangla) w else w.lowercase()) }, { w -> d.freqOf(if (bangla) w else w.lowercase()) },
+            { a, b -> d.bigramCount(if (bangla) a else a.lowercase(), if (bangla) b else b.lowercase()) }) else 0
+        val raw = alts.getOrElse(pick) { alts.firstOrNull().orEmpty() }
         val key = prefs.activeKey
         val ai = prefs.voiceAiClean && key.isNotBlank()
         val local = prefs.voiceClean
-        if (!ai) { closeWhisper(); deliverWhisper(if (local) VoiceClean.clean(raw) else raw.trim()); return }
+        val digits = prefs.banglaDigits
+        fun finalize(t: String) = if (digits) VoiceText.bnDigits(t) else t
+        if (!ai) { closeWhisper(); deliverWhisper(finalize(if (local) VoiceClean.clean(raw) else raw.trim())); return }
         voicePanel?.busy(cleanup = true)
         val id = ++voiceJob
+        val ctx = VoiceText.Ctx(voiceBefore, voiceVocab(bangla), alts)
         Thread {
-            val out = (try { Groq.cleanup(key, raw) } catch (_: Exception) { null }) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+            val out = (try { Groq.cleanup(key, raw, ctx) } catch (_: Exception) { null }) ?: if (local) VoiceClean.clean(raw) else raw.trim()
             ui.post {
                 if (id != voiceJob) return@post
                 closeWhisper()
-                if (out.isBlank()) toast(L("কিছু শোনা যায়নি", "Nothing was heard")) else deliverWhisper(out)
+                if (out.isBlank()) toast(L("কিছু শোনা যায়নি", "Nothing was heard")) else deliverWhisper(finalize(out))
             }
         }.start()
     }
@@ -466,6 +493,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var voiceJob = 0
     private var voiceField: String? = null
     private var voiceHint = ""
+    private var voiceBefore = ""
+    private var voiceVocabW: List<String> = emptyList()
     /** After a 429 or a rejected key, mic taps go straight to the phone's voice until this time (elapsedRealtime). */
     private var whisperPausedUntil = 0L
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
@@ -494,7 +523,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (!rec.start()) { toast("মাইক চালু করা গেল না। অন্য কোনো অ্যাপ মাইক ব্যবহার করছে কি না দেখুন।"); return }
         recorder = rec; voicePanel = panel
         voiceField = fieldKey(currentInputEditorInfo)
-        voiceHint = VoiceText.contextHint(currentInputConnection?.getTextBeforeCursor(200, 0))
+        voiceBefore = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
+        val wBangla = voiceLangCode() == "bn"
+        voiceVocabW = voiceVocab(wBangla)
+        voiceHint = VoiceText.whisperPrompt(voiceBefore, voiceVocabW)
         panel.onGone = { if (voicePanel === panel) { if (recorder != null) cancelWhisper() else voicePanel = null } }
         openPanel(panel)
     }
@@ -510,11 +542,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val id = ++voiceJob
         val key = prefs.activeKey; val own = prefs.usingOwnKey; val model = VoiceText.sttModel(prefs.voiceFast, durMs)
         val lang = voiceLangCode(); val hint = voiceHint; val ai = prefs.voiceAiClean; val local = prefs.voiceClean
+        val cctx = VoiceText.Ctx(voiceBefore, voiceVocabW); val digits = prefs.banglaDigits
         Thread {
             var out: String? = null; var err: GroqError? = null
             try {
-                val raw = Groq.transcribe(key, f, model, lang, hint)
-                out = if (raw.isBlank()) "" else (if (ai) Groq.cleanup(key, raw) else null) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+                val raw = Groq.transcribeBest(key, f, model, lang, hint)
+                out = if (raw.isBlank()) "" else (if (ai) Groq.cleanup(key, raw, cctx) else null) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+                if (digits) out = VoiceText.bnDigits(out!!)
             } catch (e: GroqError) { err = e } catch (e: Exception) { err = GroqError(GroqError.Kind.OTHER, 0, e.toString()) }
             finally { f.delete() }
             ui.post {
@@ -794,7 +828,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 else -> plainText(text)
             }
             Mode.ENGLISH -> if ((isAsciiLetter(text) || (text == "'" && word.isNotEmpty())) && !restricted) { word.append(text); updateEnglish() } else plainText(text)
-            Mode.PROBHAT, Mode.BORNO -> if (isBangla(text)) { word.append(text); updateProbhat() } else plainText(text)
+            Mode.PROBHAT -> if (isBangla(text)) { probhatAppend(text); updateProbhat() } else plainText(text)
+            Mode.BORNO -> if (isBangla(text)) { word.append(text); updateProbhat() } else plainText(text)
             Mode.UNIJOY -> if (isBangla(text)) { unijoyAppend(text); updateProbhat() } else plainText(text)
             Mode.JATIYA, Mode.AVRO_EASY -> if (isBangla(text)) { autoVowelAppend(text); updateProbhat() } else plainText(text)
             Mode.INSCRIPT -> if (isBangla(text)) { inscriptAppend(text); updateProbhat() } else plainText(text)
@@ -802,6 +837,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             Mode.HANDWRITING -> plainText(text)
         }
         if (shift == 1) { shift = 0; kb?.shift = 0 }
+    }
+
+    /** Probhat (v3.11): kar at word start / after হসন্ত / after a vowel → full vowel; ে + া → ো (ProbhatCompose). */
+    private fun probhatAppend(t: String) {
+        val after = word.isEmpty() && ProbhatCompose.karToVowel.containsKey(t.firstOrNull() ?: ' ') && composingAfterLetter()
+        val nw = ProbhatCompose.append(word.toString(), t, after)
+        word.setLength(0); word.append(nw)
     }
 
     /** Unijoy rules: হসন্ত/শব্দের শুরু + কার → স্বরবর্ণ; ে + া → ো, ে + ৗ → ৌ. */
@@ -992,7 +1034,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             undo != null -> {
                 val (orig, committed) = undo!!; undo = null
                 val before = ic.getTextBeforeCursor(committed.length, 0)?.toString()
-                if (before == committed) { ic.deleteSurroundingText(committed.length, 0); ic.commitText(orig, 1) } else sendKey(KeyEvent.KEYCODE_DEL)
+                if (before == committed) {
+                    ic.deleteSurroundingText(committed.length, 0); ic.commitText(orig, 1)
+                    // the user rejected the correction: learn what they typed so it is not corrected again
+                    learn(orig); lastWord = ""
+                } else sendKey(KeyEvent.KEYCODE_DEL)
             }
             else -> {
                 val sel = ic.getSelectedText(0)
@@ -1095,12 +1141,21 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         when {
             special != null -> { def = special; list.add(special) }
             remembered != null -> { def = remembered; list.add(remembered) }
-            dict.isNotEmpty() && dict[0].dist <= 1.0f -> def = dict[0].word
+            dict.isNotEmpty() && dict[0].dist <= 1.0f -> {
+                // v3.11: among the close matches, the previous word's bigrams / learned pairs break the tie
+                val prev = lastWord
+                def = if (prev.isEmpty()) dict[0].word
+                    else dict.filter { it.dist <= 1.0f }.maxByOrNull { it.score + (bn?.context(prev, it.word) ?: 0f) }?.word ?: dict[0].word
+            }
         }
         if (prefs.spellFix) SmartTools.spelling[def]?.let { def = it }
         if (def !in list) list.add(0, def)
+        // next-word predictions that start with what is being typed (v3.11)
+        if (lastWord.isNotEmpty() && raw.isNotEmpty()) bn?.next(lastWord, 24)?.filter { it.length > raw.length && it.startsWith(raw) }?.take(2)?.forEach { if (it !in list) list.add(it) }
         if (raw !in list) list.add(raw)
-        for (c in dict) if (c.word !in list) list.add(c.word)
+        val prevW = lastWord
+        val ranked = if (prevW.isEmpty()) dict else dict.sortedByDescending { it.score + (bn?.context(prevW, it.word) ?: 0f) }
+        for (c in ranked) if (c.word !in list) list.add(c.word)
         val lower = Phonetic.convert(r.lowercase(), prefs.banglaDigits)
         if (lower !in list) list.add(lower)
         if (prefs.mixEnglish && r.length >= 3) en?.complete(r.lowercase(), 3)?.forEach { c ->
@@ -1129,6 +1184,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         else -> w
     }
 
+    /**
+     * v3.11 English: contractions (dont → don't, im → I'm) and i → I, proximity-weighted autocorrect (neighbouring keys
+     * cost less), and up to 8 ranked suggestions: completions + typo matches + next-word predictions for the previous
+     * word, learned words ranked up. ⌫ right after an autocorrect restores the typed word and learns it.
+     */
     private fun updateEnglish() {
         val t = word.toString()
         val d = en
@@ -1137,16 +1197,16 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (d != null && d.ready) {
             val lower = t.lowercase()
             val known = d.contains(lower) || d.contains(t)
-            val comps = d.complete(lower, 8)
-            if (!known && t.length >= 2) {
-                val corr = d.corrections(lower, 4)
-                if (prefs.autoCorrect && corr.isNotEmpty() && t.length >= 4 && corr[0].dist <= (if (t.length >= 8) 2f else 1f) &&
-                    !inLinkContext() &&
-                    !t.drop(1).any { it.isUpperCase() }) def = applyCase(t, corr[0].word)
-                corr.forEach { val w = applyCase(t, it.word); if (w !in list) list.add(w) }
-            }
+            val prev = lastWord.lowercase()
+            val autoOk = prefs.autoCorrect && !inLinkContext()
+            val comps = d.complete(lower, 16)
+            val corr = if (!known && t.length >= 2) d.corrections(lower, 4) else emptyList()
+            val fix = if (autoOk && !d.isLearned(lower)) EnAuto.fix(t) else null
+            if (fix != null) { if (fix.second) def = fix.first; if (fix.first !in list) list.add(fix.first) }
+            else if (autoOk) EnAuto.decide(t, known, corr)?.let { def = EnAuto.applyCase(t, it) }
             if (def !in list) list.add(def)
-            comps.forEach { val w = applyCase(t, it.word); if (w !in list) list.add(w) }
+            val ranked = Suggest.rank(lower, comps, corr, d.next(prev, 24), { d.context(prev, it) }, Suggest.MAX, { d.freqOf(it) })
+            for (w0 in ranked) { val w = EnAuto.applyCase(t, w0); if (w !in list && list.size < 11) list.add(w) }
         }
         withExtras(list, def)
         candWords = list; defaultIdx = list.indexOf(def)
@@ -1155,13 +1215,24 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         bar?.showCandidates(list, defaultIdx)
     }
 
+    /**
+     * Probhat and the other fixed Bangla layouts (v3.11): what was typed stays the default; up to 8 ranked Bangla
+     * completions, typo-tolerant matches (ি/ী, ু/ূ, ন/ণ, স/শ/ষ … cost less) and next-word predictions follow.
+     */
     private fun updateProbhat() {
         val t = word.toString() + (bijoyKar ?: "")
         val list = ArrayList<String>()
         val fix = if (prefs.spellFix) SmartTools.spelling[t] else null
         if (fix != null) list.add(fix)
         list.add(t)
-        bn?.complete(t, 9)?.forEach { if (it.word !in list) list.add(it.word) }
+        val d = bn
+        if (d != null && d.ready && t.isNotEmpty()) {
+            val prev = lastWord
+            val comps = d.complete(t, 16)
+            val typos = if (comps.size < 4 && t.length >= 3) d.corrections(t, 3, Int.MAX_VALUE) else emptyList()
+            val ranked = Suggest.rank(t, comps, typos, d.next(prev, 24), { d.context(prev, it) }, Suggest.MAX, { d.freqOf(it) })
+            for (w in ranked) if (w !in list && list.size < 11) list.add(w)
+        }
         withExtras(list, t)
         candWords = list; defaultIdx = 0
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
@@ -1220,9 +1291,17 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun removeSuggestion(i: Int) {
         val w = candWords.getOrNull(i) ?: return
-        if (w.any { it in '\u0980'..'\u09FF' }) bn?.forget(w) else en?.forget(w.lowercase())
-        mem?.forgetWord(w)
-        toast("“$w” সাজেশন থেকে সরানো হলো")
+        if (predictions || composing) {
+            val d = if (w.any { it in '\u0980'..'\u09FF' }) bn else en
+            val key = if (d === en) w.lowercase() else w
+            val learned = d?.isLearned(key) == true
+            d?.forget(key)
+            mem?.forgetWord(w)
+            toast(if (learned) L("“$w” শেখা শব্দ থেকে মুছে ফেলা হলো", "“$w” removed from learned words") else L("“$w” সাজেশন থেকে সরানো হলো", "“$w” removed from suggestions"))
+            // refresh the strip without the removed word
+            val rest = candWords.filterIndexed { j, _ -> j != i }
+            if (rest.isNotEmpty() && i != defaultIdx) { candWords = rest; if (defaultIdx > i) defaultIdx--; bar?.showCandidates(rest, defaultIdx) }
+        }
     }
 
     private fun finishWord(w: String, suffix: String, originalForUndo: String?, learn: Boolean = true) {
@@ -1233,15 +1312,16 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (suffix.isNotEmpty()) ic.commitText(suffix, 1)
         undo = if (originalForUndo != null) originalForUndo to (w + suffix) else null
         roman.clear(); clearWord(); smart.clear()
-        if (learn) learn(w)
+        if (learn) learn(w, lastWord)
         lastWord = if (learn) w else ""
         updateAutoCap()
         showPredictions()
     }
 
-    private fun learn(w: String) {
+    private fun learn(w: String, prev: String = "") {
         if (noLearn) return
-        if (w.any { it in '\u0980'..'\u09FF' }) bn?.learn(w) else if (w.all { it.isLetter() || it == '\'' }) en?.learn(w.lowercase())
+        if (w.any { it in '\u0980'..'\u09FF' }) bn?.learn(w, if (prev.any { it in '\u0980'..'\u09FF' }) prev else "")
+        else if (w.all { it.isLetter() || it == '\'' }) en?.learn(w.lowercase(), if (prev.all { it.isLetter() || it == '\'' }) prev.lowercase() else "")
     }
 
     private fun showPredictions() {

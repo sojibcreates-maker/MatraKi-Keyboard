@@ -100,20 +100,60 @@ object VoiceText {
 
     val SYSTEM = """
 You clean up dictated speech-to-text output for a keyboard. Follow every rule strictly.
-1. Output ONLY the cleaned text. No quotes, labels, notes, explanations or preface.
-2. Keep the same language and the same script as the input. Bangla stays in Bangla script: never romanize it and never translate it. English stays English. Mixed Bangla-English stays mixed exactly as spoken.
-3. Remove fillers and hesitations: উম, উঁ, আ, এ্যা, হুম, ইয়ে, filler «মানে», um, uh, er, ah, hmm, filler "like" and "you know". Remove accidental stutters and repeated words.
-4. Apply the speaker's self-corrections and keep only the corrected version. Bangla cues: «না না», «না মানে», «মানে», «উঁহু», «সরি». English cues: "no wait", "I mean", "sorry", "actually". When «মানে» (or "I mean") sits between two alternatives of the same kind (two days, times, places, people or numbers), it is a correction: drop the first one and keep only the second. Examples: «কাল ৬টায়, না না ৭টায় আসব» → «কাল ৭টায় আসব।» «ওকে সোমবার উম মানে মঙ্গলবার ফোন দেব» → «ওকে মঙ্গলবার ফোন দেব।» "meet at 5, no wait, 6" → "Meet at 6."
-5. Add proper punctuation and capitalization; the input often has none. Bangla: end each sentence with । (or ? for a question, ! when meant) and put commas (,) where a speaker pauses between clauses. English sentences end with . ? or ! and start with a capital letter.
-6. Fix only obvious spelling mistakes of common words made by the speech recognizer. Never change names, brand or app names, or any word you don't recognize (for example «মাত্রাকি» stays «মাত্রাকি»). Do not rephrase, reorder, change the dialect or the speaker's word choice (keep spoken forms like «আসবা», «যাবো» as they are).
-7. Never add, invent, summarize, answer or explain anything. If the text is a question or an instruction, do not respond to it; only clean it.
-8. Keep names, numbers, digits and the speaker's own words otherwise unchanged. If nothing needs fixing, return the text as it is.
+1. Output ONLY the cleaned TRANSCRIPT. No quotes, labels, notes, explanations or preface. Never output the CONTEXT, the USER WORDS or the ALTERNATIVES themselves.
+2. Keep the meaning and EVERY word the speaker said, except fillers, stutters and the replaced part of a clear self-correction. Never drop, shorten or summarize anything else, even a word at the end that seems redundant: «আজকে সোনার দাম কত টাকা ভরি» → «আজকে সোনার দাম কত টাকা ভরি?», "so I think we should meet" keeps "so I think we should". Keep the same language and script: Bangla stays in Bangla script (never romanize, never translate), English stays English, mixed Bangla-English stays mixed exactly as spoken.
+3. Fix obvious mis-recognitions: a word that sounds like the intended word but makes no sense in the sentence. Use the CONTEXT (text already typed before the cursor), the USER WORDS (the speaker's own vocabulary and names: when a word sounds like a USER WORD, write it exactly as the USER WORD, e.g. USER WORDS «সজীব» turns «সজিব» into «সজীব») and the ALTERNATIVES (other hypotheses from the recognizer; pick or merge the words that fit best). Apart from USER WORDS, never change names, brands or words you don't recognize (for example «মাত্রাকি» stays «মাত্রাকি»), the dialect or spoken forms («আসবা», «যাবো» stay).
+4. Remove fillers and hesitations: উম, উঁ, আ, আ…, এ্যা, হুম, ইয়ে, um, uh, er, ah, hmm, filler "like" and "you know". Remove stutters and accidentally repeated words.
+5. Self-corrections: only when the speaker clearly replaces one value with another of the same kind (day, time, place, person, number), keep only the new one. Cues: «না না», «না মানে», «উঁহু», «সরি», "no wait", "sorry", "I mean". Examples: «কাল ৬টায়, না না ৭টায় আসব» → «কাল ৭টায় আসব।» «ওকে সোমবার উম মানে মঙ্গলবার ফোন দেব» → «ওকে মঙ্গলবার ফোন দেব।» "meet at 5, no wait, 6" → "Meet at 6." "send it by tomorrow I mean by Friday" → "Send it by Friday." When «মানে» explains or rephrases (not two values of the same kind), it is NOT a correction: keep both parts, e.g. «অফিসে যাবো না মানে বাসা থেকে কাজ করবো» → «অফিসে যাবো না, মানে বাসা থেকে কাজ করবো।»
+6. Punctuate: the input usually has none. Bangla: end each sentence with । ; a question (with কি, কী, কেন, কোথায়, কখন, কত, কে, কেমন, নাকি, or a questioning tone) ends with ? ; ! when exclaimed; commas (,) at natural pauses between clauses. English: capital letter at the start (and "I"), . ? or ! at the end.
+7. Digits: in Bangla sentences write numbers with Bangla digits (০-৯), e.g. «৫টা», «২০২৬». In English sentences keep 0-9 and never insert Bangla words or digits.
+8. Never add, invent, answer or explain anything. If the text is a question or an instruction, do not respond to it; only clean it. If nothing needs fixing, return it as it is (with punctuation).
 """.trim()
 
+    /** v3.11: what the speaker already typed, their own vocabulary and the recognizer's other hypotheses. */
+    class Ctx(val before: String = "", val vocab: List<String> = emptyList(), val alts: List<String> = emptyList())
+
+    /** The user message for the cleanup: optional CONTEXT / USER WORDS / ALTERNATIVES blocks, then the TRANSCRIPT. */
+    fun userMessage(text: String, c: Ctx?): String {
+        if (c == null) return text
+        val sb = StringBuilder()
+        val before = contextHint(c.before, 200)
+        if (before.isNotEmpty()) sb.append("CONTEXT (already typed, do not repeat): ").append(before).append('\n')
+        val v = c.vocab.filter { it.length in 2..30 }.take(40)
+        if (v.isNotEmpty()) sb.append("USER WORDS: ").append(v.joinToString(", ")).append('\n')
+        val alts = c.alts.map { it.trim() }.filter { it.isNotEmpty() && it != text.trim() }.distinct().take(4)
+        if (alts.isNotEmpty()) { sb.append("ALTERNATIVES:\n"); alts.forEachIndexed { i, a -> sb.append(i + 1).append(") ").append(a).append('\n') } }
+        if (sb.isEmpty()) return text
+        sb.append("TRANSCRIPT: ").append(text)
+        return sb.toString()
+    }
+
+    /** Whisper's `prompt` (it keeps ~224 tokens): the user's own words first, then the text before the cursor. */
+    fun whisperPrompt(before: CharSequence?, vocab: List<String>): String {
+        val v = vocab.filter { it.length in 2..30 }.take(25).joinToString(", ")
+        val ctx = contextHint(before, 160)
+        return listOf(v, ctx).filter { it.isNotEmpty() }.joinToString(". ").take(400)
+    }
+
+    private val bnDigit = "০১২৩৪৫৬৭৮৯"
+    /** ASCII digits → Bangla digits in Bangla text (not inside Latin words like "MP3" or URLs). */
+    fun bnDigits(s: String): String {
+        if (!hasBangla(s)) return s
+        val out = StringBuilder(s.length)
+        for ((i, ch) in s.withIndex()) {
+            val latinAround = (i > 0 && s[i - 1].let { it in 'a'..'z' || it in 'A'..'Z' || it == '/' || it == ':' }) ||
+                (i + 1 < s.length && s[i + 1].let { it in 'a'..'z' || it in 'A'..'Z' })
+            out.append(if (ch in '0'..'9' && !latinAround) bnDigit[ch - '0'] else ch)
+        }
+        return out.toString()
+    }
+
     /** Accepts the model's cleanup only when it still looks like the same text; otherwise the caller keeps the raw transcript. */
-    fun acceptCleanup(raw: String, out: String?): String? {
+    fun acceptCleanup(raw: String, out: String?, ctx: Ctx? = null): String? {
         if (out == null) return null
         var s = out.trim()
+        // a label the model copied from the request
+        for (lbl in listOf("TRANSCRIPT:", "Transcript:", "Cleaned:", "Output:")) if (s.startsWith(lbl)) s = s.substring(lbl.length).trim()
         // models sometimes wrap the answer in quotes or a code fence
         if (s.startsWith("```")) s = s.trim('`').trim()
         val pairs = listOf("\"" to "\"", "«" to "»", "“" to "”", "'" to "'")
@@ -123,6 +163,9 @@ You clean up dictated speech-to-text output for a keyboard. Follow every rule st
         if (s.length < raw.trim().length / 4) return null               // dropped most of it
         if (hasBangla(raw) && !hasBangla(s)) return null                // translated / romanized
         if (!hasBangla(raw) && hasBangla(s)) return null
+        // the model repeated the text before the cursor
+        val before = ctx?.let { contextHint(it.before, 200) }.orEmpty()
+        if (before.length >= 12 && s.contains(before.takeLast(24)) && !raw.contains(before.takeLast(24))) return null
         return s
     }
 }
@@ -171,6 +214,14 @@ object Groq {
         } finally { c.disconnect() }
     }
 
+    /** v3.11: large-v3 when asked for, falling back to turbo if this key can't use it (400/404 model error). */
+    fun transcribeBest(key: String, wav: File, model: String, language: String?, prompt: String): String =
+        try { transcribe(key, wav, model, language, prompt) }
+        catch (e: GroqError) {
+            if (model != VoiceText.STT_FAST && e.kind == GroqError.Kind.OTHER && (e.code == 400 || e.code == 404)) transcribe(key, wav, VoiceText.STT_FAST, language, prompt)
+            else throw e
+        }
+
     /** POST /audio/transcriptions with the WAV; returns the transcript text. */
     fun transcribe(key: String, wav: File, model: String, language: String?, prompt: String): String = net {
         val mp = Multipart()
@@ -195,11 +246,11 @@ object Groq {
     }
 
     /** Chat-completions tidy-up; returns null on any failure so the caller keeps the raw transcript. */
-    fun cleanup(key: String, text: String): String? {
+    fun cleanup(key: String, text: String, ctx: VoiceText.Ctx? = null): String? {
         for (model in listOf(VoiceText.CLEAN, VoiceText.CLEAN_FALLBACK)) {
             try {
-                val out = chat(key, model, text)
-                return VoiceText.acceptCleanup(text, out)
+                val out = chat(key, model, VoiceText.userMessage(text, ctx), text.length)
+                return VoiceText.acceptCleanup(text, out, ctx)
             } catch (e: GroqError) {
                 // model unavailable for this key → try the fallback; anything else → raw transcript
                 if (e.kind == GroqError.Kind.OTHER && (e.code == 400 || e.code == 404)) continue
@@ -209,11 +260,11 @@ object Groq {
         return null
     }
 
-    private fun chat(key: String, model: String, text: String): String? = net {
+    private fun chat(key: String, model: String, text: String, rawLen: Int = text.length): String? = net {
         val body = org.json.JSONObject()
             .put("model", model)
             .put("temperature", 0)
-            .put("max_completion_tokens", (text.length * 3 + 256).coerceAtMost(4096))
+            .put("max_completion_tokens", (rawLen * 3 + 384).coerceAtMost(4096))
             .put("messages", org.json.JSONArray()
                 .put(org.json.JSONObject().put("role", "system").put("content", VoiceText.SYSTEM))
                 .put(org.json.JSONObject().put("role", "user").put("content", text)))
