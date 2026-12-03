@@ -26,85 +26,27 @@ object EmojiData {
         val n = Character.charCount(base.codePointAt(0))
         return base.substring(0, n) + tones[tone] + base.substring(n)
     }
-    /** One Unicode emoji group (emoji_cats.txt, from Unicode emoji-test 14.0, skin-tone variants removed). */
-    class Cat(val id: String, val bn: String, val en: String, val icon: Int, val items: List<String>)
-    private val catMeta = mapOf(
-        "smileys" to Triple("হাসি ও অনুভূতি", "Smileys & Emotion", R.drawable.lc_smile),
-        "people" to Triple("মানুষ ও শরীর", "People & Body", R.drawable.lc_hand),
-        "nature" to Triple("প্রাণী ও প্রকৃতি", "Animals & Nature", R.drawable.lc_leaf),
-        "food" to Triple("খাবার ও পানীয়", "Food & Drink", R.drawable.lc_coffee),
-        "travel" to Triple("ভ্রমণ ও জায়গা", "Travel & Places", R.drawable.lc_plane),
-        "activities" to Triple("খেলাধুলা ও কাজকর্ম", "Activities", R.drawable.lc_ball),
-        "objects" to Triple("জিনিসপত্র", "Objects", R.drawable.lc_bulb),
-        "symbols" to Triple("প্রতীক", "Symbols", R.drawable.lc_hash),
-        "flags" to Triple("পতাকা", "Flags", R.drawable.lc_flag))
-    @Volatile private var catCache: List<Cat>? = null
     /**
-     * The categories, parsed once and cached (also warmed on a background thread when the keyboard starts, so the
-     * panel opens instantly). Emoji this phone's font can't draw (newer than its Android version) are left out.
+     * v3.14: the emoji panel shows only the most-used emoji, one compact grid (the user's own recent and most-used
+     * first). Ranked from Unicode's emoji frequency list, plus everyday Bangladesh picks (🤲 🌙 🕌 🇧🇩 ☕ 🍛).
+     * Emoji this phone's font can't draw (newer than its Android version) are left out.
      */
-    fun categories(ctx: Context): List<Cat> {
-        catCache?.let { return it }
+    private const val TOP = "😂 ❤️ 🤣 👍 😭 🙏 😘 🥰 😍 😊 🎉 😁 💕 🥺 😅 🔥 ☺️ 🤦 ♥️ 🤷 🙄 😆 🤗 😉 🎂 🤔 👏 🙂 😳 🥳 😎 👌 💜 😔 💪 ✨ 💖 👀 😋 😏 😢 👉 💗 😩 💯 🌹 💞 🎈 💙 😃 😡 💐 😜 🙈 🤞 😄 🤤 🙌 🤪 ❣️ 😀 💋 💀 👇 💔 😌 💓 🤩 🙃 😬 😱 😴 🤭 😐 🌞 😒 😇 🌸 😈 🎶 ✌️ 🎊 🥵 😞 💚 ☀️ 🖤 💰 😚 👑 🎁 💥 🙋 ☹️ 😑 🥴 👈 💩 ✅ 🤲 🌙 🕌 🇧🇩 ☕ 🍛 🤝 🫶 🥹 🥲 😮 😤 🤬 😪 🤐 🤫 😶 🫠 😵 🤯 😓 😰 😨 👋 ✋ ☝️ 👎 ✊ 💛 🧡 🤍 💘 ⭐ 🌟 ⚡ 🌈 🌺 🌻 🍀 🎵 📚 ✍️ 🏏 ⚽ 🍕 🍰 📸 ✈️ 🏠 💤 ❌ ⚠️ ❓ ❗ 💡 ⏰ 🥀 🦋 🐱"
+    @Volatile private var topCache: List<String>? = null
+    fun top(): List<String> {
+        topCache?.let { return it }
         val probe = Paint()
-        val out = runCatching {
-            ctx.assets.open("emoji_cats.txt").bufferedReader().readLines().mapNotNull { line ->
-                val t = line.indexOf('\t'); if (t <= 0) return@mapNotNull null
-                val id = line.substring(0, t); val m = catMeta[id] ?: return@mapNotNull null
-                val items = line.substring(t + 1).split(' ').filter { it.isNotEmpty() && probe.hasGlyph(it) }
-                Cat(id, m.first, m.second, m.third, items)
-            }
-        }.getOrDefault(emptyList())
-        if (out.isNotEmpty()) catCache = out
+        val out = TOP.split(' ').filter { it.isNotEmpty() && probe.hasGlyph(it) }.ifEmpty { TOP.split(' ') }
+        topCache = out
         return out
     }
-    fun warm(ctx: Context) { categories(ctx); skin(ctx, "👋", 1) }
-
-    private fun s(x: String) = x.split(' ').filter { it.isNotBlank() }
-    val cats: List<Pair<String, List<String>>> = listOf(
-        "🇧🇩" to s("🇧🇩 💚 ❤️ 🪷 🐅 🐟 🥭 🌾 🛺 🚣 🛶 ⛵ 🏏 🍚 🍛 🫓 🍵 🥥 🍌 🍈 🌶️ 🧅 🕌 🌧️ ☔ 🪁 🌴 🌳 🌺 🌼 🐄 🐐 🦆 🐓 🐘 🦜 🚂 🚌 🏍️ 🥁 🪘 🎋 🏛️ 🌅 🌊 🕊️ ✊ 🫡 🧕 👳 🤲 📿 ☪️ 🌙 ⭐ 🎆 🌹 📚 ✍️"),
-        "😀" to s("😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🫢 🫣 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 🫤 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊 💋 💌 💘 💝 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️‍🔥 ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💯 💢 💥 💫 💦 💨 🕳️ 💬 💭 💤"),
-        "👋" to s("👋 🤚 🖐️ ✋ 🖖 🫱 🫲 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 🫵 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦵 🦶 👂 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 👶 🧒 👦 👧 🧑 👱 👨 🧔 👩 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 🕵️ 💂 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🤱 👼 🎅 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 👯 🧖 🧗 🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌 👭 👫 👬 💏 💑 👪 🗣️ 👤 👥 🫂"),
-        "🐶" to s("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐻‍❄️ 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🪱 🐛 🦋 🐌 🐞 🐜 🪰 🦟 🦗 🕷️ 🦂 🐢 🐍 🦎 🦖 🦕 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🦧 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🐈 🐓 🦃 🦚 🦜 🦢 🦩 🕊️ 🐇 🦝 🦨 🦡 🦦 🦥 🐁 🐀 🐿️ 🦔 🐾 🐉 🐲 🌵 🎄 🌲 🌳 🌴 🪵 🌱 🌿 ☘️ 🍀 🎍 🎋 🍃 🍂 🍁 🍄 🐚 🪨 🌾 💐 🌷 🌹 🥀 🌺 🌸 🌼 🌻 🌞 🌝 🌛 🌜 🌚 🌕 🌙 🌎 🌍 🌏 🪐 💫 ⭐ 🌟 ✨ ⚡ ☄️ 💥 🔥 🌪️ 🌈 ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 💧 💦 ☔ ☂️ 🌊 🌫️"),
-        "🍎" to s("🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🫑 🌽 🥕 🫒 🧄 🧅 🥔 🍠 🥐 🥯 🍞 🥖 🥨 🧀 🥚 🍳 🧈 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🫓 🥪 🥙 🧆 🌮 🌯 🫔 🥗 🥘 🫕 🥫 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🦪 🍤 🍙 🍚 🍘 🍥 🥠 🥮 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 🫖 ☕ 🍵 🧃 🥤 🧋 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🧉 🍾 🧊 🥄 🍴 🍽️ 🥣 🥡 🥢 🧂"),
-        "⚽" to s("⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 🏆 🥇 🥈 🥉 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎪 🎭 🩰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🎷 🎺 🪗 🎸 🪕 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩 🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🛵 🏍️ 🛺 🚲 🛴 🚨 🚔 🚍 🚘 🚖 ✈️ 🛫 🛬 🚀 🛸 🚁 🛶 ⛵ 🚤 🛥️ 🛳️ ⛴️ 🚢 ⚓ 🚧 ⛽ 🚏 🚦 🚥 🗺️ 🗿 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 🎠 ⛲ ⛱️ 🏖️ 🏝️ 🏜️ 🌋 ⛰️ 🏔️ 🗻 🏕️ ⛺ 🏠 🏡 🏘️ 🏗️ 🏭 🏢 🏬 🏣 🏤 🏥 🏦 🏨 🏪 🏫 🏩 💒 🏛️ ⛪ 🕌 🛕 🕍 🕋 ⛩️ 🌅 🌄 🌠 🎇 🎆 🌇 🌆 🏙️ 🌃 🌌 🌉 🌁"),
-        "💡" to s("⌚ 📱 📲 💻 ⌨️ 🖥️ 🖨️ 🖱️ 🕹️ 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽️ 🎞️ 📞 ☎️ 📟 📠 📺 📻 🎙️ ⏱️ ⏲️ ⏰ 🕰️ ⌛ ⏳ 📡 🔋 🔌 💡 🔦 🕯️ 🧯 💸 💵 💴 💶 💷 🪙 💰 💳 💎 ⚖️ 🧰 🔧 🔨 ⚒️ 🛠️ ⛏️ 🔩 ⚙️ 🧱 ⛓️ 🧲 🔫 💣 🧨 🔪 🗡️ ⚔️ 🛡️ 🚬 ⚰️ 🔮 📿 🧿 💈 ⚗️ 🔭 🔬 🩹 🩺 💊 💉 🩸 🧬 🦠 🧫 🧪 🌡️ 🧹 🧺 🧻 🚽 🚰 🚿 🛁 🧼 🪥 🪒 🧽 🧴 🛎️ 🔑 🗝️ 🚪 🪑 🛋️ 🛏️ 🧸 🖼️ 🛍️ 🛒 🎁 🎈 🎏 🎀 🎊 🎉 🎎 🏮 🎐 🧧 ✉️ 📩 📨 📧 💌 📥 📤 📦 🏷️ 📪 📫 📬 📭 📮 📜 📃 📄 📑 🧾 📊 📈 📉 🗒️ 🗓️ 📆 📅 🗑️ 📇 🗃️ 🗳️ 🗄️ 📋 📁 📂 🗂️ 🗞️ 📰 📓 📔 📒 📕 📗 📘 📙 📚 📖 🔖 🧷 🔗 📎 🖇️ 📐 📏 🧮 📌 📍 ✂️ 🖊️ 🖋️ ✒️ 🖌️ 🖍️ 📝 ✏️ 🔍 🔎 🔏 🔐 🔒 🔓"),
-        "🔣" to s("☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ ☢️ ☣️ 📴 📳 ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ 💹 ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🏧 🚾 ♿ 🅿️ 🛗 🚹 🚺 🚼 🚻 🚮 🎦 📶 🈁 🔣 ℹ️ 🔤 🔡 🔠 🆖 🆗 🆙 🆒 🆕 🆓 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔢 #️⃣ *️⃣ ⏏️ ▶️ ⏸️ ⏯️ ⏹️ ⏺️ ⏭️ ⏮️ ⏩ ⏪ ⏫ ⏬ ◀️ 🔼 🔽 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↙️ ↖️ ↕️ ↔️ ↪️ ↩️ ⤴️ ⤵️ 🔀 🔁 🔂 🔄 🔃 🎵 🎶 ➕ ➖ ➗ ✖️ ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 ✔️ ☑️ 🔘 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔸 🔹 🔶 🔷 🔳 🔲 ▪️ ▫️ ◾ ◽ ◼️ ◻️ 🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🟫 🔈 🔇 🔉 🔊 🔔 🔕 📣 📢"),
-        "🏁" to s("🇧🇩 🇮🇳 🇵🇰 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇧🇭 🇲🇾 🇸🇬 🇮🇩 🇹🇷 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇩🇪 🇫🇷 🇮🇹 🇯🇵 🇨🇳 🇰🇷 🇳🇵 🇱🇰 🇲🇻 🇦🇫 🇮🇷 🇮🇶 🇪🇬 🇵🇸 🇯🇴 🇧🇷 🇦🇷 🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈")
-    )
-}
-
-/** Ready-made Bangla phrases with emoji, tapped to insert. */
-object PhraseData {
-    val cats: List<Pair<String, List<String>>> = listOf(
-        "ツ" to listOf("(◕‿◕)", "(｡♥‿♥｡)", "ʕ•ᴥ•ʔ", "(づ｡◕‿‿◕｡)づ", "( ˘ ³˘)♥", "(╥﹏╥)", "(ಥ﹏ಥ)", "¯\\_(ツ)_/¯", "(ノಠ益ಠ)ノ彡┻━┻", "┬─┬ノ( º _ ºノ)",
-            "(☞ﾟヮﾟ)☞", "☜(ﾟヮﾟ☜)", "(•_•) ( •_•)>⌐■-■ (⌐■_■)", "ᕦ(ò_óˇ)ᕤ", "(ง'̀-'́)ง", "(¬‿¬)", "(✿◠‿◠)", "ヽ(•‿•)ノ", "\\(^o^)/", "(^_^)v",
-            "(>_<)", "(-_-) zzZ", "(°ロ°)", "(⊙_⊙)", "(*^▽^*)", "(〃▽〃)", "(ᵔᴥᵔ)", "♪(´▽｀)", "( ͡° ͜ʖ ͡°)", "(∩^o^)⊃━☆", "<(￣︶￣)>", "(っ˘ڡ˘ς)", "( ˙▿˙ )"),
-        "🤲" to listOf("আসসালামু আলাইকুম 🤲", "ওয়ালাইকুম আসসালাম 🤍", "আসসালামু আলাইকুম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু", "বিসমিল্লাহির রাহমানির রাহিম",
-            "আলহামদুলিল্লাহ 🤲", "সুবহানাল্লাহ ✨", "মাশাআল্লাহ 💚", "ইনশাআল্লাহ 🤲", "আস্তাগফিরুল্লাহ", "আল্লাহু আকবার", "লা ইলাহা ইল্লাল্লাহ ☝️",
-            "জাযাকাল্লাহু খাইরান 🤍", "বারাকাল্লাহু ফিক 🤲", "ইন্না লিল্লাহি ওয়া ইন্না ইলাইহি রাজিউন 🤲", "আল্লাহ হাফেজ 🤲", "দোয়া করবেন 🤲", "আমিন 🤲",
-            "জুম্মা মোবারক 🕌", "রমজান মোবারক 🌙", "ঈদ মোবারক 🌙✨", "ঈদুল আযহা মোবারক 🐄🌙", "শবে বরাত মোবারক 🌙", "☪️ 🕌 🕋 📿 🤲 🌙 ⭐"),
-        "🎉" to listOf("শুভ সকাল ☀️", "শুভ দুপুর 🌤️", "শুভ সন্ধ্যা 🌇", "শুভ রাত্রি 🌙", "শুভ জন্মদিন 🎂🎉", "জন্মদিনের অনেক অনেক শুভেচ্ছা ও ভালোবাসা 💐",
-            "শুভ বিবাহবার্ষিকী 💑", "শুভ নববর্ষ 🎉 পহেলা বৈশাখের শুভেচ্ছা 🌸", "ঈদের শুভেচ্ছা 🌙 ঈদ মোবারক", "মহান বিজয় দিবসের শুভেচ্ছা 🇧🇩",
-            "মহান স্বাধীনতা দিবসের শুভেচ্ছা 🇧🇩", "অমর একুশে, ভাষা শহীদদের প্রতি গভীর শ্রদ্ধা 🌹", "অভিনন্দন 🎊", "শুভকামনা রইলো 🌸", "পরীক্ষার জন্য অনেক শুভকামনা 📚",
-            "নতুন চাকরির জন্য অভিনন্দন 🎉", "দ্রুত সুস্থ হয়ে উঠুন 🤲", "ধন্যবাদ 🙏", "অনেক অনেক ধন্যবাদ ❤️", "ভালো থাকবেন 💚", "শুভ যাত্রা ✈️"),
-        "😂" to listOf("হাহাহা 😂", "কী বলো এসব! 🤣", "আমি তো পুরা অবাক 😳", "মামা, সেই রকম! 😎", "খাইছে আমারে 😵", "দুঃখ নিও না বন্ধু 🥲",
-            "ঘুম পাচ্ছে 😴", "পেটে ইঁদুর দৌড়াচ্ছে 🐭🍛", "চলো চা খাই ☕", "আবার লোডশেডিং! 🕯️", "জ্যামে আটকা পড়ছি 🚗🚗🚗", "বাসায় কেউ নাই 😏",
-            "টাকা নাই, শুধু ভালোবাসা আছে 💸❤️", "মন চায় উড়ে যাই 🕊️", "পরীক্ষা কালকে, পড়া শুরু আজকে রাতে 📚😅",
-            "¯\\_(ツ)_/¯", "( ͡° ͜ʖ ͡°)", "(╯°□°)╯︵ ┻━┻", "ʕ•ᴥ•ʔ", "(っ◔◡◔)っ ♥", "ಠ_ಠ", "(⌐■_■)", "(｡♥‿♥｡)", "(ノ◕ヮ◕)ノ*:･ﾟ✧"),
-        "🗳️" to listOf("আমার ভোট আমি দেব, যাকে খুশি তাকে দেব 🗳️", "ভোট দিন, দায়িত্ব পালন করুন 🗳️", "জয় বাংলা 🇧🇩", "বাংলাদেশ জিন্দাবাদ 🇧🇩",
-            "গণতন্ত্র মুক্তি পাক ✊", "ন্যায়বিচার চাই ⚖️", "দুর্নীতিকে না বলুন 🚫", "শহীদদের প্রতি শ্রদ্ধা 🌹", "বাক্‌স্বাধীনতা সবার অধিকার 📢",
-            "মানবাধিকার রক্ষা করুন 🤝", "দেশ আমাদের সবার 🇧🇩", "✊ 🗳️ ⚖️ 📢 🕊️ 🇧🇩"),
-        "🤝" to listOf("রক্ত দিন, জীবন বাঁচান 🩸", "গাছ লাগান, পরিবেশ বাঁচান 🌳", "পরিষ্কার-পরিচ্ছন্ন থাকুন 🧹", "মাদককে না বলুন 🚭", "নারীর প্রতি সম্মান দেখান 🤝",
-            "শিশুশ্রম বন্ধ করুন 🧒", "বাল্যবিবাহ বন্ধ করুন 🚫", "ট্রাফিক আইন মেনে চলুন 🚦", "অসহায়ের পাশে দাঁড়ান 🤲", "শীতার্তদের পাশে দাঁড়ান 🧥",
-            "পানির অপচয় রোধ করুন 💧", "প্লাস্টিক কম ব্যবহার করুন ♻️", "বই পড়ুন, আলোকিত হোন 📚", "গুজবে কান দেবেন না 🚫📢"),
-        "💬" to listOf("কেমন আছেন?", "ভালো আছি, আলহামদুলিল্লাহ। আপনি?", "কোথায় আছো?", "একটু ব্যস্ত আছি, পরে কথা বলি 📞", "ঠিক আছে 👍", "আসছি 🏃",
-            "পৌঁছে গেছি ✅", "মিস করছি 🥺", "খেয়েছো? 🍛", "ফোন দিও 📞", "দুঃখিত 🙏", "কোনো সমস্যা নেই 😊", "অপেক্ষা করো ⏳", "ভালোবাসি ❤️")
-    )
+    /** Off the main thread when the keyboard starts, so the panel opens instantly. */
+    fun warm(ctx: Context) { top(); skin(ctx, "👋", 1) }
 }
 
 /**
- * v3.11 emoji grid: one continuous canvas with section headers (Recent, Smileys & Emotion … Flags).
- * Only the rows inside the visible clip are drawn, so 1 800+ emoji scroll smoothly; the touched cell is highlighted.
+ * Emoji grid: one canvas (v3.14: a single untitled section of top emoji; titled sections still supported).
+ * Only the rows inside the visible clip are drawn; the touched cell is highlighted.
  */
 class EmojiGrid(ctx: Context, private val onPick: (String) -> Unit) : View(ctx) {
     class Section(val title: String, val items: List<String>)
@@ -233,12 +175,13 @@ class EmojiStrip(ctx: Context, private val th: Theme, private val hRow: Int, pri
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private var pressed = -1
+    private val pr = RectF()
     fun setEmoji(l: List<String>) { if (l != items) { items = l; invalidate() } }
     private val cells get() = items.size + 1
     override fun onDraw(c: Canvas) {
         c.drawColor(th.bg)
         val cw = width / cells.toFloat(); val cy = height / 2f
-        if (pressed >= 0) { dot.color = th.keyPressed; val r = RectF(pressed * cw + 4, 4f, (pressed + 1) * cw - 4, height - 4f); c.drawRoundRect(r, height / 2f, height / 2f, dot) }
+        if (pressed >= 0) { dot.color = th.keyPressed; pr.set(pressed * cw + 4, 4f, (pressed + 1) * cw - 4, height - 4f); c.drawRoundRect(pr, height / 2f, height / 2f, dot) }
         p.textSize = height * 0.55f
         items.forEachIndexed { i, e -> c.drawText(e, i * cw + cw / 2, cy - (p.descent() + p.ascent()) / 2, p) }
         dot.color = th.hint; val mx = items.size * cw + cw / 2; val r = height * 0.045f
@@ -426,9 +369,8 @@ class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (S
                  onDelete: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit = {}) : LinearLayout(ctx) {
     init {
         orientation = VERTICAL; setBackgroundColor(th.bg)
-        val en = prefs.uiEnglish
-        val tabs = LinearLayout(ctx).apply { orientation = HORIZONTAL; setPadding(Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 4f), 0) }
-        val tabScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
+        // v3.14: one compact grid of top emoji, no category tabs: the user's recent / most-used first, then the
+        // popular list (duplicates removed), with the chosen skin tone
         val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; isFillViewport = false }
         val grid = EmojiGrid(ctx) { e ->
             onEmoji(e)
@@ -437,67 +379,25 @@ class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (S
         grid.textColor = th.text; grid.headerColor = th.hint; grid.headerFace = Ui.bangla
         grid.pressColor = (th.accent and 0x00FFFFFF) or 0x33000000
         val tone = prefs.skinTone
-        val cats = EmojiData.categories(ctx)
-        val secs = ArrayList<EmojiGrid.Section>(); val secIcons = ArrayList<Int>()
-        val recent = prefs.recentEmoji
-        if (recent.isNotEmpty()) { secs.add(EmojiGrid.Section(if (en) "Recent" else "সাম্প্রতিক", recent.map { EmojiData.skin(ctx, it, tone) })); secIcons.add(R.drawable.lc_clock) }
-        for (c in cats) { secs.add(EmojiGrid.Section(if (en) c.en else c.bn, if (tone > 0) c.items.map { EmojiData.skin(ctx, it, tone) } else c.items)); secIcons.add(c.icon) }
-        // the v3.10 Bangladesh picks stay as the last section
-        EmojiData.cats.firstOrNull()?.let { (_, l) -> secs.add(EmojiGrid.Section(if (en) "Bangladesh" else "বাংলাদেশ", l)); secIcons.add(R.drawable.lc_heart) }
-        grid.sections = secs
-        val phrases = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(Ui.dp(ctx, 8f), Ui.dp(ctx, 4f), Ui.dp(ctx, 8f), Ui.dp(ctx, 8f)) }
-        var gridShown = false
-        val tabViews = ArrayList<View>()
-        var selected = -1
-        fun select(i: Int) {
-            if (i == selected) return
-            selected = i
-            tabViews.forEachIndexed { j, v -> v.background = if (i == j) Ui.bg(th.keyPressed, Ui.dp(ctx, 18f).toFloat()) else null; v.alpha = if (i == j) 1f else 0.72f }
-            tabViews.getOrNull(i)?.let { v -> tabScroll.post { tabScroll.smoothScrollTo((v.left - tabScroll.width / 2 + v.width / 2).coerceAtLeast(0), 0) } }
-        }
-        fun showGridAt(sec: Int) {
-            if (!gridShown) { sv.removeAllViews(); sv.addView(grid); gridShown = true }
-            sv.post { sv.scrollTo(0, grid.sectionTop(sec)) }
-        }
-        fun showPhrases(list: List<String>) {
-            phrases.removeAllViews()
-            list.forEach { t ->
-                phrases.addView(TextView(ctx).apply {
-                    text = t; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); typeface = Ui.bangla ?: Typeface.DEFAULT
-                    background = Ui.bg(th.key, Ui.dp(ctx, 12f).toFloat()); setPadding(Ui.dp(ctx, 14f), Ui.dp(ctx, 10f), Ui.dp(ctx, 14f), Ui.dp(ctx, 10f))
-                    setOnClickListener { onEmoji(t) }
-                }, LayoutParams(-1, -2).apply { setMargins(0, Ui.dp(ctx, 3f), 0, Ui.dp(ctx, 3f)) })
-            }
-            sv.removeAllViews(); sv.addView(phrases); gridShown = false; sv.scrollTo(0, 0)
-        }
-        val lp = { LayoutParams(Ui.dp(ctx, 42f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 1f), Ui.dp(ctx, 3f), Ui.dp(ctx, 1f), Ui.dp(ctx, 3f)) } }
-        tabs.addView(Ui.icon(ctx, R.drawable.lc_search, th.accent) { onSearch() }.apply { val pd = Ui.dp(ctx, 8f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER }, lp())
-        secIcons.forEachIndexed { i, res ->
-            val iv = Ui.icon(ctx, res, th.text) { select(i); showGridAt(i) }.apply {
-                val pd = Ui.dp(ctx, 8.5f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = secs[i].title
-            }
-            tabViews.add(iv); tabs.addView(iv, lp())
-        }
-        // Bangla phrases and kaomoji (text, not emoji) after the emoji categories
-        val phraseStart = tabViews.size
-        PhraseData.cats.forEachIndexed { k, (icon, l) ->
-            val chip = Ui.chip(ctx, icon, th, 17f).apply { setOnClickListener { select(phraseStart + k); showPhrases(l) } }
-            tabViews.add(chip); tabs.addView(chip, LayoutParams(Ui.dp(ctx, 44f), Ui.dp(ctx, 36f)).apply { setMargins(Ui.dp(ctx, 1f), Ui.dp(ctx, 3f), Ui.dp(ctx, 1f), Ui.dp(ctx, 3f)) })
-        }
-        // the highlighted tab follows the scroll
-        sv.setOnScrollChangeListener { _, _, y, _, _ -> if (gridShown) select(grid.sectionAt(y)) }
-        sv.addView(grid); gridShown = true
-        select(0)
-        addView(tabScroll, LayoutParams(-1, Ui.dp(ctx, 42f)))
-        addView(sv, LayoutParams(-1, height - Ui.dp(ctx, 42f) - Ui.dp(ctx, 46f)))
+        val seen = HashSet<String>()
+        val list = ArrayList<String>(EMOJI_MAX)
+        fun add(e: String) { if (list.size < EMOJI_MAX && seen.add(e)) list.add(if (tone > 0) EmojiData.skin(ctx, e, tone) else e) }
+        prefs.recentEmoji.take(16).forEach(::add)
+        prefs.topEmoji(16).forEach(::add)
+        EmojiData.top().forEach(::add)
+        grid.items = list
+        sv.addView(grid)
+        addView(sv, LayoutParams(-1, height - Ui.dp(ctx, 46f)).apply { topMargin = Ui.dp(ctx, 4f) })
         val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val r = Ui.dp(ctx, 10f).toFloat()
-        bottom.addView(Ui.chip(ctx, "ABC", th, 15f, true).apply { background = Ui.bg(th.special, r); setOnClickListener { onBack() } }, LayoutParams(0, Ui.dp(ctx, 40f), 1.5f).apply { setMargins(6, 3, 6, 3) })
-        bottom.addView(Ui.chip(ctx, "␣", th, 15f).apply { background = Ui.bg(th.key, r); setOnClickListener { onEmoji(" ") } }, LayoutParams(0, Ui.dp(ctx, 40f), 5f).apply { setMargins(6, 3, 6, 3) })
-        bottom.addView(Ui.chip(ctx, "⌫", th, 18f).apply { background = Ui.bg(th.special, r); setOnClickListener { onDelete() } }, LayoutParams(0, Ui.dp(ctx, 40f), 1.5f).apply { setMargins(6, 3, 6, 3) })
+        val m = Ui.dp(ctx, 3f)
+        bottom.addView(Ui.chip(ctx, "ABC", th, 15f, true).apply { background = Ui.bg(th.special, r); setOnClickListener { onBack() } }, LayoutParams(0, Ui.dp(ctx, 40f), 1.5f).apply { setMargins(m, m, m, m) })
+        bottom.addView(Ui.icon(ctx, R.drawable.lc_search, th.accent) { onSearch() }.apply { background = Ui.bg(th.special, r); contentDescription = "Search emoji" }, LayoutParams(0, Ui.dp(ctx, 40f), 1.2f).apply { setMargins(m, m, m, m) })
+        bottom.addView(Ui.chip(ctx, "␣", th, 15f).apply { background = Ui.bg(th.key, r); setOnClickListener { onEmoji(" ") } }, LayoutParams(0, Ui.dp(ctx, 40f), 4f).apply { setMargins(m, m, m, m) })
+        bottom.addView(Ui.chip(ctx, "⌫", th, 18f).apply { background = Ui.bg(th.special, r); setOnClickListener { onDelete() } }, LayoutParams(0, Ui.dp(ctx, 40f), 1.5f).apply { setMargins(m, m, m, m) })
         addView(bottom, LayoutParams(-1, Ui.dp(ctx, 46f)))
     }
+    companion object { const val EMOJI_MAX = 160 }
 }
 
 /** Text editing panel: arrows, select, copy, cut, paste, select all, case changer, digit converter, word count, date/time. */

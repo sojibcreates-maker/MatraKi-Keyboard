@@ -48,6 +48,9 @@ object Themes {
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
 
+const val GAP_H_DEF = 56
+const val GAP_V_DEF = 84
+
 class Prefs(ctx: Context) {
     val sp: SharedPreferences = ctx.getSharedPreferences("matraki", Context.MODE_PRIVATE)
     var theme: String get() = sp.getString("theme", "auto")!!; set(v) = sp.edit().putString("theme", v).apply()
@@ -118,7 +121,16 @@ class Prefs(ctx: Context) {
     var soundVol: Int get() = sp.getInt("sound_vol", 50); set(v) = sp.edit().putInt("sound_vol", v).apply()
     var textScale: Int get() = sp.getInt("text_scale", 100); set(v) = sp.edit().putInt("text_scale", v).apply()
     var keyRadius: Int get() = sp.getInt("key_radius", 9); set(v) = sp.edit().putInt("key_radius", v).apply()
-    var keyGap: Int get() = sp.getInt("key_gap", 100); set(v) = sp.edit().putInt("key_gap", v).apply()
+    /** v3.13 single spacing percentage (40-180), kept only to migrate into the v3.14 dp gaps. */
+    private val keyGapOld: Int get() = sp.getInt("key_gap", 100)
+    /**
+     * v3.14 space between neighbouring keys in tenths of a dp (the visible gap, both sides together): horizontal 0-10 dp
+     * (default 5.6 dp), vertical 0-14 dp (default 8.4 dp); the defaults are exactly the v3.13 look. A v3.13 user's
+     * spacing percentage carries over until they move the new sliders.
+     */
+    var keyGapH: Int get() = sp.getInt("key_gap_h", (GAP_H_DEF * keyGapOld / 100).coerceIn(0, 100)); set(v) = sp.edit().putInt("key_gap_h", v).apply()
+    var keyGapV: Int get() = sp.getInt("key_gap_v", (GAP_V_DEF * keyGapOld / 100).coerceIn(0, 140)); set(v) = sp.edit().putInt("key_gap_v", v).apply()
+    fun resetKeyGaps() { sp.edit().putInt("key_gap_h", GAP_H_DEF).putInt("key_gap_v", GAP_V_DEF).remove("key_gap").apply() }
     var spaceCursor: Boolean get() = sp.getBoolean("space_cursor", true); set(v) = sp.edit().putBoolean("space_cursor", v).apply()
     var swipeDelete: Boolean get() = sp.getBoolean("swipe_delete", true); set(v) = sp.edit().putBoolean("swipe_delete", v).apply()
     var showHints: Boolean get() = sp.getBoolean("show_hints", true); set(v) = sp.edit().putBoolean("show_hints", v).apply()

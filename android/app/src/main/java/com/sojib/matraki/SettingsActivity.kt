@@ -296,7 +296,17 @@ class SettingsActivity : Activity() {
         slider(c2, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 75, 135, prefs.heightPct, "%") { prefs.heightPct = it }
         slider(c2, L("অক্ষরের আকার", "Letter size"), 80, 125, prefs.textScale, "%") { prefs.textScale = it }
         slider(c2, L("কী-এর কোণ গোলাকার", "Key corner roundness"), 0, 22, prefs.keyRadius, " dp") { prefs.keyRadius = it }
-        slider(c2, L("কী-এর মাঝের ফাঁক", "Key spacing"), 40, 180, prefs.keyGap, "%") { prefs.keyGap = it }
+        // v3.14: key spacing in dp, horizontal and vertical separately; the open keyboard updates as the value moves
+        c2.addView(title(L("কী-এর মাঝের ফাঁক", "Key spacing"), 16f).apply { setPadding(0, dp(18), 0, dp(2)) })
+        c2.addView(small(L("ফাঁক বাড়াতে-কমাতে স্লাইডার টানুন বা − / + চাপুন। নিচের ঘরে লিখে সাথে সাথে দেখুন।",
+            "Drag the slider or tap − / + to widen or narrow the gaps. Type in the box below to see it live.")))
+        gapControl(c2, L("পাশাপাশি ফাঁক (↔)", "Horizontal gap (↔)"), 100, prefs.keyGapH) { prefs.keyGapH = it }
+        gapControl(c2, L("উপর-নিচে ফাঁক (↕)", "Vertical gap (↕)"), 140, prefs.keyGapV) { prefs.keyGapV = it }
+        c2.addView(secondary(L("ফাঁক আগের মতো করুন", "Reset spacing")) { prefs.resetKeyGaps(); tab = 1; buildShell() })
+        c2.addView(EditText(this).apply {
+            hint = L("এখানে লিখে দেখুন", "Try it here"); setHintTextColor(mut); setTextColor(ink); typeface = tiro
+            background = Ui.bgStroke(surface, dp(16).toFloat(), line, dp(1)); setPadding(dp(16), dp(12), dp(16), dp(12))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         return sv
     }
 
@@ -1105,6 +1115,37 @@ class SettingsActivity : Activity() {
         r.addView(small(k).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f) }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14) })
         r.addView(TextView(this).apply { text = v; typeface = tiro; gravity = Gravity.END; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f); setTextColor(ink) }, LinearLayout.LayoutParams(0, -2, 1f))
         c.addView(r)
+    }
+
+    /** v3.14 key-gap control: value in tenths of a dp, 0..[max], slider in 0.2 dp steps plus − / + buttons. */
+    private fun gapControl(c: LinearLayout, t: String, max: Int, v0: Int, on: (Int) -> Unit) {
+        fun fmt(v: Int) = "$t: ${"%.1f".format(java.util.Locale.US, v / 10f)} dp" + if (v == 0) L(" (ফাঁক নেই)", " (no gap)") else ""
+        val lbl = TextView(this).apply { text = fmt(v0); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(ink); setPadding(0, dp(12), 0, dp(2)) }
+        c.addView(lbl)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val bar = SeekBar(this).apply {
+            this.max = max / 2; progress = (v0.coerceIn(0, max) + 1) / 2
+            progressTintList = ColorStateList.valueOf(brass); thumbTintList = ColorStateList.valueOf(brass)
+        }
+        var cur = v0.coerceIn(0, max)
+        fun set(v: Int, fromBar: Boolean) {
+            val nv = v.coerceIn(0, max); if (nv == cur && fromBar) return
+            cur = nv; lbl.text = fmt(nv); on(nv)
+            if (!fromBar) bar.progress = (nv + 1) / 2
+        }
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) { if (f) set(p * 2, true) }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        fun step(sym: String, d: Int) = TextView(this).apply {
+            text = sym; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); setTextColor(brass)
+            background = Ui.bgStroke(surface2, dp(12).toFloat(), line, dp(1)); setOnClickListener { set(cur + d, false) }
+        }
+        row.addView(step("−", -5), LinearLayout.LayoutParams(dp(42), dp(38)))
+        row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(step("+", 5), LinearLayout.LayoutParams(dp(42), dp(38)))
+        c.addView(row)
     }
 
     private fun slider(c: LinearLayout, t: String, min: Int, max: Int, v: Int, unit: String, on: (Int) -> Unit) {

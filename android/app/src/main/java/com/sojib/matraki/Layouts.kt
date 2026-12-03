@@ -12,7 +12,21 @@ class Key(
 ) {
     // runtime geometry
     var x = 0f; var y = 0f; var w = 0f; var h = 0f
+    /** v3.14: row index, set by KeyboardView.layoutKeys (no per-frame search for the pressed key's row) */
+    var row = -1
     fun hint(shift: Boolean): String? = (if (shift) shiftPopup else popup).firstOrNull()
+    // v3.14: what a swipe-up types, worked out once per key and shift state (it was a filtered list on every move event)
+    private var swipeDone = 0; private var swipeN: String? = null; private var swipeS: String? = null
+    fun swipeAlt(shift: Boolean): String? {
+        val bit = if (shift) 2 else 1
+        if (swipeDone and bit == 0) {
+            val pop = (if (shift) shiftPopup else popup).filter { it.isNotEmpty() }
+            val r = pop.firstOrNull { p -> p.none { it.isLetter() } } ?: pop.firstOrNull()
+            if (shift) swipeS = r else swipeN = r
+            swipeDone = swipeDone or bit
+        }
+        return if (shift) swipeS else swipeN
+    }
 }
 
 enum class Mode(val short: String, val title: String) {

@@ -78,6 +78,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         super.onCreate()
         CrashLog.install(this)
         prefs = Prefs(this)
+        prefs.sp.registerOnSharedPreferenceChangeListener(lookListener)
         // keep the 12-hour update check scheduled (off the typing path, on its own thread; never checks the network here)
         Thread { Updater.schedule(applicationContext) }.apply { priority = Thread.MIN_PRIORITY }.start()
         vib = if (Build.VERSION.SDK_INT >= 31) (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
@@ -125,6 +126,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     override fun onDestroy() {
+        prefs.sp.unregisterOnSharedPreferenceChangeListener(lookListener)
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
         recorder?.cancel(); recorder = null
         phoneVoice?.cancel(); phoneVoice = null
@@ -156,6 +158,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
             saveLearning()
+            rowsCache.clear()
             bn?.trimMemory(); en?.trimMemory()
             ai?.release()
             // the English list and the glide decoders reload on next use (mapped files: a few ms)
@@ -226,7 +229,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun configureKb(v: KeyboardView) {
         v.showPreview = prefs.popup
-        v.keyHeightPx = Ui.dp(this, 54f) * prefs.heightPct / 100f
+        val kh = Ui.dp(this, 54f) * prefs.heightPct / 100f
+        if (kh != v.keyHeightPx) { v.keyHeightPx = kh; v.requestLayout() }
         v.borders = prefs.keyBorders
         v.glideTrail = prefs.glideTrail
         v.longPressMs = prefs.longPressMs.toLong()
@@ -235,12 +239,22 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.incognito = prefs.incognito
         v.textScale = prefs.textScale / 100f
         v.radiusDp = prefs.keyRadius.toFloat()
-        v.gapScale = prefs.keyGap / 100f
+        v.gapHdp = prefs.keyGapH / 10f
+        v.gapVdp = prefs.keyGapV / 10f
         v.spaceCursor = prefs.spaceCursor
         v.swipeDelete = prefs.swipeDelete
         v.showHints = prefs.showHints
         v.swipeUp = prefs.swipeUp
-        v.invalidateBase()
+        v.commitLook()
+    }
+
+    /**
+     * v3.14: key spacing, corner roundness, letter size, height, borders and hints apply to a keyboard that is already
+     * showing (e.g. Settings › «এখানে লিখে দেখুন» while moving the sliders), without reopening it.
+     */
+    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup")
+    private val lookListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != null && key in lookKeys) kb?.let { v -> v.post { configureKb(v) } }
     }
 
     private var strip: EmojiStrip? = null
@@ -913,6 +927,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun hwLangChanged(lang: String) { commitComposing(false); toast(if (lang == "en") "English handwriting" else "বাংলা হাতের লেখা") }
     override fun hwFeedback() { feedback(null) }
 
+    private val rowsCache = HashMap<String, List<List<Key>>>()
     private fun applyLayout() {
         val v = kb ?: return
         val c = content
@@ -927,7 +942,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }
         if (c != null && hw != null && c.childCount > 0 && c.getChildAt(0) === hw) { hw?.pad?.clear(); c.removeAllViews(); c.addView(kbBox) }
         if (mode == Mode.ENGLISH) ensureEn()
-        val rows = when (layer) {
+        // v3.14: each layout is built once per keyboard session and reused (switching ABC ⇄ 123 or reopening the
+        // keyboard no longer rebuilds every Key, and an unchanged layout keeps its cached key bitmap)
+        val rk = "$layer|$mode|${prefs.numberRow}|${prefs.banglaDigits}|$phoneField"
+        val rows = rowsCache.getOrPut(rk) { when (layer) {
             1 -> Layouts.symbols(mode)
             2 -> Layouts.symbols2(mode)
             3 -> Layouts.numpad(phoneField)
@@ -937,7 +955,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                     Mode.HANDWRITING -> Layouts.english() }
                 if (prefs.numberRow) listOf(Layouts.numberRow(mode != Mode.ENGLISH && prefs.banglaDigits)) + base else base
             }
-        }
+        } }
         v.numberRowIndex = if (layer == 0 && prefs.numberRow) 0 else -1
         refreshStrip()
         v.rows = rows
@@ -1128,9 +1146,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     /** Unijoy rules: হসন্ত/শব্দের শুরু + কার → স্বরবর্ণ; ে + া → ো, ে + ৗ → ৌ. */
+    // v3.14: built once (it was a new map on every Unijoy key press)
+    private val unijoyVowel = mapOf("া" to "আ", "ি" to "ই", "ী" to "ঈ", "ু" to "উ", "ূ" to "ঊ", "ৃ" to "ঋ", "ে" to "এ", "ৈ" to "ঐ", "ৗ" to "ঔ")
     private fun unijoyAppend(t: String) {
-        val vowel = mapOf("া" to "আ", "ি" to "ই", "ী" to "ঈ", "ু" to "উ", "ূ" to "ঊ", "ৃ" to "ঋ", "ে" to "এ", "ৈ" to "ঐ", "ৗ" to "ঔ")
-        val v = vowel[t]
+        val v = unijoyVowel[t]
         when {
             v != null && word.endsWith("্") -> { word.setLength(word.length - 1); word.append(v) }
             v != null && word.isEmpty() && !composingAfterLetter() -> word.append(v)

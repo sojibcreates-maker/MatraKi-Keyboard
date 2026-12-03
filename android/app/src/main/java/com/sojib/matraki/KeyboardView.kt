@@ -23,13 +23,13 @@ interface KeyListener {
 
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
     var theme: Theme = Themes.onyx; set(v) { field = v; invalidateBase() }
-    var rows: List<List<Key>> = emptyList(); set(v) { field = v; requestLayout(); layoutKeys(); invalidateBase() }
+    var rows: List<List<Key>> = emptyList(); set(v) { if (v === field) return; field = v; requestLayout(); layoutKeys(); invalidateBase() }
     var shift = 0; set(v) { if (field != v) { field = v; invalidateBase() } }
     var enterLabel = "⏎"; set(v) { if (field != v) { field = v; invalidateBase() } }
     var spaceLabel = ""; set(v) { if (field != v) { field = v; invalidateBase() } }
     var showPreview = true
     var keyHeightPx = dp(54f)
-    var numberRowIndex = -1
+    var numberRowIndex = -1; set(v) { if (field != v) { field = v; requestLayout() } }
     var glideEnabled = false
     var glideTrail = true
     var borders = true
@@ -53,8 +53,22 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); releaseCache() }
     var textScale = 1f
     var radiusDp = 9f
-    var gapScale = 1f
+    /** v3.14: visible gap between neighbouring keys, in dp (Settings › কী-এর মাঝের ফাঁক); 5.6 × 8.4 is the v3.13 look */
+    var gapHdp = 5.6f
+    var gapVdp = 8.4f
     var spaceCursor = true
+    private var lookSig = 0
+    /**
+     * v3.14: called after the IME copies the settings in (every time the keyboard opens). The cached idle bitmap is
+     * redrawn only when a setting that changes how keys look actually changed, instead of on every open.
+     */
+    fun commitLook() {
+        var h = if (borders) 1 else 0
+        h = h * 31 + (if (showHints) 1 else 0)
+        h = h * 31 + textScale.toBits(); h = h * 31 + radiusDp.toBits()
+        h = h * 31 + gapHdp.toBits(); h = h * 31 + gapVdp.toBits(); h = h * 31 + keyHeightPx.toBits()
+        if (h != lookSig) { lookSig = h; invalidateBase() }
+    }
     var swipeDelete = true
     var showHints = true
     var swipeUp = true
@@ -62,8 +76,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     /** What a swipe-up on a key types: its first digit/symbol alternate, else its first alternate. */
     private fun swipeChar(k: Key): String? {
         if (k.type != KType.CHAR && k.type != KType.PUNCT) return null
-        val pop = (if (shift > 0) k.shiftPopup else k.popup).filter { it.isNotEmpty() }
-        return pop.firstOrNull { p -> p.none { it.isLetter() } } ?: pop.firstOrNull()
+        return k.swipeAlt(shift > 0)
     }
     private var origKey: Key? = null
     private var origX = 0f; private var origY = 0f
@@ -112,6 +125,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys(); baseValid = false }
 
+    // v3.14: glide inputs (letter centres, average letter width) are worked out once per layout, not on every glide
+    private var centersCache: Map<Char, Pair<Float, Float>>? = null
+    private var letterW = 0f
+
     private fun layoutKeys() {
         val full = width.toFloat(); if (full <= 0) return
         val W = if (oneHand != 0) full * 0.84f else full
@@ -126,9 +143,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             val unitW = if (allChar && ri != numberRowIndex) W / maxOf(units, charUnits) else W / units
             var x = x0 + (W - unitW * units) / 2f
             val rh = rowH(ri)
-            for (k in row) { k.x = x; k.y = y; k.w = unitW * k.weight; k.h = rh; x += k.w }
+            for (k in row) { k.x = x; k.y = y; k.w = unitW * k.weight; k.h = rh; k.row = ri; x += k.w }
             y += rh
         }
+        centersCache = null; letterW = 0f
     }
 
     private fun isSpecial(k: Key) = k.type != KType.CHAR && k.type != KType.SPACE && k.type != KType.PUNCT
@@ -205,7 +223,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
 
     /** One key; [isPressed] draws its pressed state. Shared by the cached idle bitmap and the live pressed key. */
     private fun drawKey(c: Canvas, k: Key, ri: Int, isPressed: Boolean) {
-        val mx = dp(2.8f) * gapScale; val my = dp(4.2f) * gapScale; val r = dp(radiusDp)
+        // v3.14: half the user's gap on each side (capped so a key never collapses); the touch area stays the full cell
+        val mx = minOf(dp(gapHdp) / 2f, k.w * 0.3f); val my = minOf(dp(gapVdp) / 2f, k.h * 0.3f)
+        val r = minOf(dp(radiusDp), (k.h - 2 * my) / 2f)
         rect.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
         val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
         val fill = when {
@@ -295,7 +315,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
     }
 
-    private fun rowOf(k: Key): Int { for (ri in rows.indices) { val row = rows[ri]; for (ki in row.indices) if (row[ki] === k) return ri }; return -1 }
+    private fun rowOf(k: Key): Int = k.row
 
     override fun onDraw(c: Canvas) {
         val w = width; val h = height
@@ -370,9 +390,18 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     }
 
     fun letterCenters(): Map<Char, Pair<Float, Float>> {
+        centersCache?.let { return it }
         val m = HashMap<Char, Pair<Float, Float>>()
         for (row in rows) for (k in row) if (k.type == KType.CHAR && k.label.length == 1 && k.label[0] in 'a'..'z') m[k.label[0]] = (k.x + k.w / 2) to (k.y + k.h / 2)
+        centersCache = m
         return m
+    }
+    private fun letterWidth(): Float {
+        if (letterW > 0f) return letterW
+        var sum = 0f; var n = 0
+        for (row in rows) for (k in row) if (isLetterKey(k)) { sum += k.w; n++ }
+        letterW = if (n > 0) sum / n else 0f
+        return letterW
     }
 
     private val longPressRunnable = Runnable { onLongPress() }
@@ -508,7 +537,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 }
             }
             val cs = letterCenters()
-            val kw = rows.flatten().filter { isLetterKey(it) }.map { it.w }.average().toFloat()
+            val kw = letterWidth()
             listener.onGesture(gx.copyOf(gn), gy.copyOf(gn), gn, cs, kw)
             h.postDelayed(fadeRunnable, 220); invalidate(); return
         }
