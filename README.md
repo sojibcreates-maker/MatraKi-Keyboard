@@ -55,7 +55,7 @@ Desktop **v1.2.0** · Android **v3.11** · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
-| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.11.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.11/MatraKi-Keyboard-v3.11.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.11) |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.11.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.11.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.11) |
 | **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
 | **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
 | **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
@@ -92,7 +92,7 @@ Desktop **v1.2.0** · Android **v3.11** · all builds are free.
 
 **MatraKi for Android v3.11** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
 
-**[⬇ Download MatraKi-Keyboard-v3.11.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.11/MatraKi-Keyboard-v3.11.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.11) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+**[⬇ Download MatraKi-Keyboard-v3.11.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.11.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.11) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
 
 **Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Bijoy (classic) · National (Jatiya) · InScript · Avro Easy · Borno · Handwriting (হাতে লেখা) · English (QWERTY). Turn them on in Settings › Layouts; long-press the space bar to switch.
 
@@ -263,7 +263,7 @@ Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input meth
 
 <details>
 <summary><b>Is there an Android version?</b></summary>
-Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.11/MatraKi-Keyboard-v3.11.apk">MatraKi for Android v3.11</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.11.apk">MatraKi for Android v3.11</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
 </details>
 
 <details>

@@ -1,7 +1,7 @@
 {
   "versionCode": 24,
   "versionName": "3.11",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.11/MatraKi-Keyboard-v3.11.apk",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.11.apk",
   "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.11.apk",
   "minSdk": 24,
   "date": "2026-12-03",
