@@ -83,6 +83,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private var swipedUp = false
 
     private val sansFace = Typeface.create("sans-serif", Typeface.NORMAL)
+    private val sansBold = Typeface.create("sans-serif", Typeface.BOLD)
+    /** v3.15: number-row digits are drawn bold */
+    private var boldDigits = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -159,7 +162,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         else -> k.label
     }
 
-    private fun faceFor(s: String): Typeface? = if (banglaFace != null && s.any { it in '\u0980'..'\u09FF' }) banglaFace else sansFace
+    private fun faceFor(s: String): Typeface? = if (banglaFace != null && s.any { it in '\u0980'..'\u09FF' }) banglaFace else if (boldDigits) sansBold else sansFace
 
     /** Vowel signs / hasanta drawn on a no-break space so no dotted circle appears (display only; output is untouched). */
     private val dispCache = HashMap<String, String>()
@@ -252,6 +255,20 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             }
             drawIcon(c, icon, rect.centerX(), rect.centerY(), dp(21f), tint)
             if (k.type == KType.SHIFT && shift == 2) { paint.color = tint; c.drawCircle(rect.centerX(), rect.bottom - dp(6f), dp(1.8f), paint) }
+            return
+        }
+        if (ri == numberRowIndex && k.type == KType.CHAR) {
+            // v3.15 number row: a full, filled key (soft top-to-bottom gradient like the other keys) with bold digits
+            val top = if (isPressed) theme.keyPressed else Themes.lift(theme.key, theme.text, theme.dark)
+            val bot = if (isPressed) theme.keyPressed else theme.key
+            gradKey(c, rect, r, top, bot, false, 0)
+            if (borders && theme.border != 0) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+            val d = labelFor(k)
+            text.color = theme.text
+            text.textSize = sp(19f) * textScale
+            boldDigits = true; text.isFakeBoldText = banglaFace != null && d.any { it in '\u0980'..'\u09FF' }
+            drawLabel(c, d, rect.centerX(), rect.centerY())
+            boldDigits = false; text.isFakeBoldText = false
             return
         }
         paint.color = fill; c.drawRoundRect(rect, r, r, paint)

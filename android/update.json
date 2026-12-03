@@ -1,12 +1,12 @@
 {
-  "versionCode": 27,
-  "versionName": "3.14",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.14.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.14.apk",
+  "versionCode": 28,
+  "versionName": "3.15",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.15.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.15.apk",
   "minSdk": 24,
   "date": "2026-12-03",
-  "notes_bn": "নতুন: কী-এর মাঝের ফাঁক বাড়ানো-কমানো যায়: সেটিংস › থিম › «কিবোর্ডের চেহারা» › «কী-এর মাঝের ফাঁক», পাশাপাশি (০–১০ dp) আর উপর-নিচে (০–১৪ dp) আলাদা, স্লাইডার বা − / + দিয়ে; খোলা কিবোর্ডে সাথে সাথে বদলায়, «ফাঁক আগের মতো করুন» দিয়ে আগের চেহারা\nইমোজি প্যানেল এখন শুধু জনপ্রিয় ১৫৮টি ইমোজির একটা পরিষ্কার গ্রিড, আপনার সাম্প্রতিক আর বেশি ব্যবহৃত ইমোজি সবার আগে; লম্বা ক্যাটাগরি ট্যাব নেই, খোঁজার বোতাম নিচে\nআরও হালকা ও দ্রুত: লেআউট একবার বানিয়ে রেখে দেয়, কিবোর্ড খুললে অকারণে আবার আঁকে না, চাপা ও গ্লাইডের পথে বাড়তি মেমরি বরাদ্দ নেই, অ্যাপ ছোট হয়েছে",
-  "notes_en": "New: adjustable key spacing in Settings › Themes › Keyboard look › «Key spacing», horizontal (0–10 dp) and vertical (0–14 dp) separately, with a slider or − / +; the open keyboard updates live, «Reset spacing» restores the previous look\nThe emoji panel is now one clean grid of the 158 most popular emoji, your recent and most-used first; no long category tabs, search button at the bottom\nLighter and faster: layouts are built once and reused, the keyboard is not redrawn needlessly when it opens, no extra allocations on key moves and glide, smaller APK",
-  "sha256": "60a29f87f4f93d5d585beabbeebc731e4a675a453c4a2ba1459b9d651040491a",
-  "size": 6444898
+  "notes_bn": "নতুন থিম: সেটিংস › থিম এখন ভাগে ভাগে সাজানো, প্রতিটার লাইভ ছোট প্রিভিউ: «মডার্ন» (অরোরা, সূর্যাস্ত, সাগর, নিয়ন, নর্ড, কাচ-নীল, ফুলেল), «বাংলাদেশের দিবস» (একুশে · শহীদ মিনার, স্বাধীনতা দিবস · স্মৃতিসৌধ, বিজয় দিবস · আতশবাজি; পতাকার সবুজ-লাল), «উৎসব» (পহেলা বৈশাখ, বসন্ত · ফাল্গুন, বর্ষা, নবান্ন, সাকরাইন), «ইসলামিক উৎসব» (ঈদুল ফিতর, ঈদুল আযহা, রমজান, শবে বরাত · শবে কদর, ঈদে মিলাদুন্নবী, হিজরি নববর্ষ), আর «নিজের ছবি ও রং»\nনিজের ছবির থিম ঠিক করা হয়েছে: যেকোনো মাপের ছবি দিলেও কিবোর্ডের উচ্চতা আর বদলায় না; ছবি কিবোর্ডের মাপে কেটে বসে, ঘোরানো ছবি সোজা হয়, ছবির উপর/মাঝ/নিচ বেছে নেওয়া আর ঝাপসা করার অপশন\nপ্রথমবার অ্যাপ খুললে ছোট পরিচিতি স্লাইডশো (সেটিংস › «পরিচিতি আবার দেখুন» থেকে আবার দেখা যায়)\nসংখ্যার সারি আরও মোটা ও আধুনিক: পুরো ভরাট কী, বোল্ড সংখ্যা\nইমোজি সারি এখন আঙুলে সরিয়ে আরও ইমোজি দেখা যায়; ইমোজি প্যানেলে নতুন সংগ্রহ: মজার, অনুভূতি, ভালোবাসা, বাংলাদেশ, উৎসব ও ঈদ (উপরের চিপ বা পাশে সোয়াইপ করে)",
+  "notes_en": "New themes: Settings › Themes is now organised in sections, each with a live mini preview: Modern (Aurora, Sunset, Ocean, Neon, Nord, Frost, Blossom), Bangladesh national days (Ekushe · Shaheed Minar, Independence Day · National Memorial, Victory Day · fireworks; flag green and red), Festivals (Pohela Boishakh, Spring · Falgun, Monsoon, Nabanna, Shakrain kites), Islamic festivals (Eid ul-Fitr, Eid ul-Adha, Ramadan, Shab-e-Barat · Qadr, Eid-e-Milad, Hijri New Year) and Your own photo & colours\nPhoto theme fixed: a picture of any size no longer changes the keyboard height; it is cropped to the keyboard, rotated photos are turned upright, with top / middle / bottom position and a soft (blur) option\nA short intro slideshow the first time the app opens (Settings › «Show the intro again»)\nBolder, modern number row: fully filled keys with bold digits\nThe emoji row now scrolls sideways for more emoji; new emoji collections in the panel: Funny, Feelings, Love, Bangladesh, Festivals & Eid (chips on top or swipe sideways)",
+  "sha256": "d11fda9edd36ded3e75774e285c0c537c8f0c715830f79d8ae9d4aefa33367bf",
+  "size": 6470538
 }

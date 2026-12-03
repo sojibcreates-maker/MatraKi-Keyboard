@@ -1,10 +1,10 @@
-# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.14)
+# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.15)
 
 **MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy or Borno, write by hand, or speak with voice typing, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
 
 মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও বর্ণমালা লেআউটে, হাতে লিখে বা মুখে বলে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v3.14-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.14/MatraKi-Keyboard-v3.14.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v3.15-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install--ইনস্টল)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](../LICENSE)
 
@@ -12,7 +12,7 @@
 
 | Version | File | Requirement | Link |
 | :--- | :--- | :--- | :--- |
-| **v3.14** (latest) | `MatraKi-Keyboard-v3.14.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.14/MatraKi-Keyboard-v3.14.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.14) |
+| **v3.15** (latest) | `MatraKi-Keyboard-v3.15.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.15) |
 
 Free · open source (GPL-3.0).
 
@@ -43,6 +43,14 @@ Free · open source (GPL-3.0).
 - **Incognito mode**, **OTP chip**, **number pad** for phone/number fields
 - **Backup & restore**, and a bilingual **Bangla/English settings app**
 - **Offline:** everything except translate, handwriting and voice runs on the phone — অনুবাদ, হাতে লেখা ও ভয়েস ছাড়া সব অফলাইনে
+
+## What's new in v3.15
+- **থিম ভাগে ভাগে / Themes in sections:** Settings › থিম — «মডার্ন», «রঙিন», «বাংলাদেশের দিবস», «উৎসব», «ইসলামিক উৎসব», «নিজের ছবি ও রং», each tile a live mini keyboard.
+- **21 new themes, drawn in code (no images):** Aurora, Sunset, Ocean, Neon, Nord, Frost, Blossom · একুশে (Shaheed Minar), স্বাধীনতা দিবস (National Memorial), বিজয় দিবস (fireworks, flag green #006A4E and red #F42A41) · পহেলা বৈশাখ (alpona), বসন্ত · ফাল্গুন (marigolds), বর্ষা (kadam flowers), নবান্ন (paddy), সাকরাইন (kites) · ঈদুল ফিতর, ঈদুল আযহা, রমজান, শবে বরাত · শবে কদর, ঈদে মিলাদুন্নবী, হিজরি নববর্ষ (crescent, stars, lanterns, geometric patterns, domes). Readable text on every theme (contrast-tested).
+- **নিজের ছবি / Photo theme fixed:** any picture keeps the keyboard's height; it's cropped to fit, EXIF-rotated, with top / middle / bottom position, dim and a soft (blur) option.
+- **পরিচিতি / Intro:** a short swipeable slideshow on first open (Settings › «পরিচিতি আবার দেখুন»).
+- **সংখ্যার সারি / Number row:** fully filled keys with bold digits.
+- **ইমোজি / Emoji:** the emoji row scrolls sideways; new collections in the panel — মজার, অনুভূতি, ভালোবাসা, বাংলাদেশ, উৎসব ও ঈদ.
 
 ## What's new in v3.14
 - **কী-এর মাঝের ফাঁক / Key spacing:** Settings › থিম › «কিবোর্ডের চেহারা» › «কী-এর মাঝের ফাঁক» — horizontal gap 0–10 dp and vertical gap 0–14 dp, set separately with a slider (0.2 dp steps) or − / + (0.5 dp); the default 5.6 × 8.4 dp is exactly the v3.13 look, a v3.13 spacing percentage carries over, «ফাঁক আগের মতো করুন» resets. A keyboard that is already open (e.g. the «এখানে লিখে দেখুন» box right under the sliders) updates live. The touch area of each key stays the full cell, so a wider gap never makes keys harder to hit.
@@ -111,7 +119,7 @@ Free · open source (GPL-3.0).
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install / ইনস্টল
-1. ফোনে `MatraKi-Keyboard-v3.14.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
+1. ফোনে `MatraKi-Keyboard-v3.15.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
 2. প্রয়োজনে “Install unknown apps” অনুমতি দিন। Play Protect সতর্কবার্তা দেখাতে পারে (Play Store-এর বাইরের অ্যাপ বলে) — “Install anyway” চাপুন।
    Allow “Install unknown apps” if asked. Play Protect may warn because the app is sideloaded — tap “Install anyway”.
 3. অ্যাপটি খুলে **MatraKi চালু করুন** → **কিবোর্ড বেছে নিন**। / Open the app, enable MatraKi, then select it as your keyboard.
@@ -123,9 +131,9 @@ The app checks this repository for new versions (since v3.6; since v3.6.1 it onl
 (fallback: `https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/update.json`):
 
 ```json
-{ "versionCode": 27, "versionName": "3.14",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.14/MatraKi-Keyboard-v3.14.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.14.apk",
+{ "versionCode": 28, "versionName": "3.15",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.15.apk",
   "minSdk": 24, "date": "2026-12-03", "notes_bn": "…", "notes_en": "…",
   "sha256": "<sha256 of the APK>", "size": 6444898 }
 ```

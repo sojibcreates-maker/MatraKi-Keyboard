@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import android.graphics.Color
 
 class Theme(val bg: Int, val key: Int, val keyPressed: Int, val special: Int, val text: Int, val hint: Int,
-            val accent: Int, val accentText: Int, val strip: Int, val shadow: Int, val border: Int = 0, val dark: Boolean = true)
+            val accent: Int, val accentText: Int, val strip: Int, val shadow: Int, val border: Int = 0, val dark: Boolean = true,
+            /** v3.15: second background colour (vertical gradient, 0 = solid), procedural art id ([ThemeArt]) and its two ink colours */
+            val bg2: Int = 0, val art: Int = 0, val ink1: Int = 0, val ink2: Int = 0)
 
 object Themes {
     private fun t(bg: Long, key: Long, kp: Long, sp: Long, tx: Long, hint: Long, acc: Long, accT: Long, strip: Long, sh: Long, br: Long, dark: Boolean) =
@@ -25,13 +27,30 @@ object Themes {
         return Theme(bg, key, mix(key, text, 0.16f), mix(key, bg, 0.45f), text, mix(text, bg, 0.42f), accent,
             if (lum(accent) > 0.55) 0xFF15130E.toInt() else Color.WHITE, mix(bg, key, 0.35f), if (dark) 0x66000000 else 0x22000000, mix(key, text, 0.12f), dark)
     }
+    /** v3.15 art / gradient theme: bg→bg2 vertical gradient with [art] drawn by [ThemeArt] in ink1 / ink2. */
+    private fun art(bg: Long, bg2: Long, key: Long, tx: Long, hint: Long, acc: Long, accT: Long, dark: Boolean, art: Int, ink1: Long, ink2: Long): Theme {
+        val b = bg.toInt(); val k = key.toInt(); val t = tx.toInt()
+        return Theme(b, k, mix(k, t, if (dark) 0.18f else 0.10f), mix(k, b, if (dark) 0.40f else 0.30f), t, hint.toInt(), acc.toInt(), accT.toInt(),
+            mix(b, k, 0.5f), if (dark) 0x55000000 else 0x1A000000, mix(k, t, if (dark) 0.14f else 0.10f), dark, bg2.toInt(), art, ink1.toInt(), ink2.toInt())
+    }
+    /** Brighter top of a filled key's gradient (number row). */
+    fun lift(key: Int, text: Int, dark: Boolean): Int = (key and 0xFF000000.toInt()) or (mix(key, text, if (dark) 0.12f else 0.05f) and 0x00FFFFFF)
+    /** Gradient / art themes: see-through keys over the picture (high alpha keeps text readable). */
+    fun overlay(b: Theme): Theme {
+        if (b.bg2 == 0 && b.art == 0) return b
+        fun g(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
+        return Theme(0, g(b.key, KEY_A), g(b.keyPressed, 0xF2), g(b.special, SPECIAL_A), b.text, b.hint, b.accent, b.accentText, g(b.strip, 0x70), 0, g(b.border, 0x90), b.dark,
+            b.bg2, b.art, b.ink1, b.ink2)
+    }
+    const val KEY_A = 0xE2
+    const val SPECIAL_A = 0xDA
     val all = linkedMapOf(
         "auto" to ("সিস্টেম অনুযায়ী" to onyx),
         "onyx" to ("Dark Onyx" to onyx),
         "paper" to ("Light Paper" to paper),
         "amoled" to ("AMOLED কালো" to Theme(Color.BLACK, 0xFF141414.toInt(), 0xFF2A2A2A.toInt(), 0xFF0B0B0B.toInt(), 0xFFEDEDED.toInt(), 0xFF8A8A8A.toInt(), 0xFFC9A961.toInt(), Color.BLACK, Color.BLACK, 0, 0xFF222222.toInt(), true)),
         "green" to ("সবুজ বাংলা" to Theme(0xFF06281F.toInt(), 0xFF0C3B2E.toInt(), 0xFF13533F.toInt(), 0xFF082F25.toInt(), 0xFFF2EEE6.toInt(), 0xFF8FB8A8.toInt(), 0xFFD96A55.toInt(), Color.WHITE, 0xFF052219.toInt(), 0x44000000, 0xFF164A3A.toInt(), true)),
-        "rose" to ("গোলাপি" to t(0xFFF3E9EA, 0xFFFFFFFF, 0xFFF6D3D7, 0xFFF0D5D8, 0xFFC2424F, 0xFFB57A82, 0xFFE85A6A, 0xFFFFFFFF, 0xFFF8F0F1, 0x18000000, 0xFFEBD8DA, false)),
+        "rose" to ("গোলাপি" to t(0xFFF3E9EA, 0xFFFFFFFF, 0xFFF6D3D7, 0xFFF0D5D8, 0xFF9E2A38, 0xFFB57A82, 0xFFE85A6A, 0xFFFFFFFF, 0xFFF8F0F1, 0x18000000, 0xFFEBD8DA, false)),
         "sky" to ("আকাশি" to t(0xFFE6EEF6, 0xFFFFFFFF, 0xFFCFE0F2, 0xFFD3E1EF, 0xFF15304D, 0xFF6C819A, 0xFF1F6FD1, 0xFFFFFFFF, 0xFFF0F5FA, 0x18000000, 0xFFD2DEEA, false)),
         "mint" to ("পুদিনা" to t(0xFFE5F1EC, 0xFFFFFFFF, 0xFFCDE7DC, 0xFFD2E6DD, 0xFF153A2E, 0xFF6A8A7E, 0xFF14876A, 0xFFFFFFFF, 0xFFEFF7F3, 0x18000000, 0xFFD0E2DA, false)),
         "lavender" to ("ল্যাভেন্ডার" to t(0xFFECE8F5, 0xFFFFFFFF, 0xFFDCD3F0, 0xFFDDD6EE, 0xFF2D2148, 0xFF7E7596, 0xFF7651C9, 0xFFFFFFFF, 0xFFF4F1FA, 0x18000000, 0xFFDCD5EC, false)),
@@ -42,8 +61,48 @@ object Themes {
         "teal" to ("নীলাভ সবুজ" to t(0xFF07211F, 0xFF0F3431, 0xFF175049, 0xFF0B2A27, 0xFFE6F5F2, 0xFF86ABA5, 0xFF2EC4A9, 0xFF07211F, 0xFF092522, 0x55000000, 0xFF184541, true)),
         "crimson" to ("লাল-সবুজ" to t(0xFF0D2A1E, 0xFF14382A, 0xFF1F4E3B, 0xFF0F3023, 0xFFF4F1EA, 0xFF95B5A6, 0xFFE63946, 0xFFFFFFFF, 0xFF0B2419, 0x55000000, 0xFF1E4A38, true)),
         "graphite" to ("গ্রাফাইট" to t(0xFF202124, 0xFF3C4043, 0xFF5F6368, 0xFF2D2E31, 0xFFE8EAED, 0xFF9AA0A6, 0xFF8AB4F8, 0xFF202124, 0xFF202124, 0x44000000, 0xFF4A4E52, true)),
-        "snow" to ("সাদা" to t(0xFFF1F3F4, 0xFFFFFFFF, 0xFFDADCE0, 0xFFDDE1E5, 0xFF202124, 0xFF70757A, 0xFF1A73E8, 0xFFFFFFFF, 0xFFF8F9FA, 0x14000000, 0xFFDADCE0, false))
+        "snow" to ("সাদা" to t(0xFFF1F3F4, 0xFFFFFFFF, 0xFFDADCE0, 0xFFDDE1E5, 0xFF202124, 0xFF70757A, 0xFF1A73E8, 0xFFFFFFFF, 0xFFF8F9FA, 0x14000000, 0xFFDADCE0, false)),
+        // ---- v3.15 modern
+        "aurora" to ("অরোরা" to art(0xFF0B1020, 0xFF1A1033, 0xFF1A2036, 0xFFEAF0FF, 0xFF98A2C4, 0xFF6EE7C8, 0xFF0B1020, true, ThemeArt.BLOBS, 0xFF2EC4A9, 0xFF7B5CFF)),
+        "sunset" to ("সূর্যাস্ত" to art(0xFF2A1020, 0xFF4A1E1A, 0xFF3A1A26, 0xFFFFF1E8, 0xFFC9A79B, 0xFFFF8A5B, 0xFF2A1020, true, ThemeArt.BLOBS, 0xFFFF7A59, 0xFFFFB347)),
+        "ocean" to ("সাগর" to art(0xFF04223A, 0xFF021624, 0xFF0B3350, 0xFFE6F4FF, 0xFF8FB3CC, 0xFF4FC3F7, 0xFF04223A, true, ThemeArt.WAVES, 0xFF1E88E5, 0xFF26C6DA)),
+        "neon" to ("নিয়ন" to art(0xFF07070B, 0xFF120A1C, 0xFF14141C, 0xFFF5F5FF, 0xFF9A9AB0, 0xFF00E5FF, 0xFF07070B, true, ThemeArt.NEON_GRID, 0xFFFF2E88, 0xFF00E5FF)),
+        "nord" to ("নর্ড" to t(0xFF2E3440, 0xFF3B4252, 0xFF4C566A, 0xFF343A47, 0xFFECEFF4, 0xFF9AA3B5, 0xFF88C0D0, 0xFF2E3440, 0xFF2B303B, 0x44000000, 0xFF4C566A, true)),
+        "frost" to ("কাচ-নীল" to art(0xFFEAF2F8, 0xFFD6E4F2, 0xFFFFFFFF, 0xFF10243A, 0xFF5E7389, 0xFF2F7BD9, 0xFFFFFFFF, false, ThemeArt.BLOBS, 0xFF9CC7F0, 0xFFC9B8F2)),
+        "blossom" to ("ফুলেল" to art(0xFFFBEFF3, 0xFFF3E6FA, 0xFFFFFFFF, 0xFF3A1F2B, 0xFF8A6A78, 0xFFD6457A, 0xFFFFFFFF, false, ThemeArt.BLOBS, 0xFFF8BBD0, 0xFFD1C4E9)),
+        // ---- v3.15 Bangladesh national days (flag green #006A4E, red #F42A41)
+        "ekushe" to ("একুশে · ভাষা দিবস" to art(0xFF111213, 0xFF1C1A1A, 0xFF1E1F21, 0xFFF7F3EE, 0xFFA09C96, 0xFFF42A41, 0xFFFFFFFF, true, ThemeArt.SHAHEED_MINAR, 0xFFFFFFFF, 0xFFF42A41)),
+        "shadhinota" to ("স্বাধীনতা দিবস" to art(0xFF00543D, 0xFF003325, 0xFF0A4A37, 0xFFF4F1EA, 0xFF9CC4B3, 0xFFF42A41, 0xFFFFFFFF, true, ThemeArt.SMRITI_SOUDHO, 0xFF2FA37B, 0xFFF42A41)),
+        "bijoy" to ("বিজয় দিবস" to art(0xFF006A4E, 0xFF00412F, 0xFF07523D, 0xFFFFFFFF, 0xFFA8D1C1, 0xFFF42A41, 0xFFFFFFFF, true, ThemeArt.VICTORY, 0xFFFFD166, 0xFFF42A41)),
+        // ---- v3.15 festivals
+        "boishakh" to ("পহেলা বৈশাখ" to art(0xFFFFF6EC, 0xFFFBE6D2, 0xFFFFFFFF, 0xFF5A0F0F, 0xFF9A5A4A, 0xFFD62828, 0xFFFFFFFF, false, ThemeArt.ALPONA, 0xFFD62828, 0xFFF2B705)),
+        "falgun" to ("বসন্ত · ফাল্গুন" to art(0xFFFFF3D6, 0xFFFFE0A8, 0xFFFFFDF6, 0xFF4A2A00, 0xFF8C6A3A, 0xFFE65100, 0xFFFFFFFF, false, ThemeArt.MARIGOLD, 0xFFFF8F00, 0xFFD84315)),
+        "barsha" to ("বর্ষা উৎসব" to art(0xFF10202E, 0xFF0B1720, 0xFF18303F, 0xFFEAF4FB, 0xFF8EA9BC, 0xFF5DADE2, 0xFF0B1720, true, ThemeArt.RAIN, 0xFF7FB3D5, 0xFFFFC93C)),
+        "nabanna" to ("নবান্ন" to art(0xFF2B2410, 0xFF1C1708, 0xFF352C14, 0xFFFFF6DD, 0xFFB5A77E, 0xFFE0B84A, 0xFF1C1708, true, ThemeArt.PADDY, 0xFFE0B84A, 0xFF9CB64A)),
+        "shakrain" to ("ঘুড়ি উৎসব · সাকরাইন" to art(0xFFE3F2FD, 0xFFFFF0DC, 0xFFFFFFFF, 0xFF1A2B3C, 0xFF5F7182, 0xFFF4511E, 0xFFFFFFFF, false, ThemeArt.KITES, 0xFFF4511E, 0xFFF42A41)),
+        // ---- v3.15 Islamic festivals (crescent, stars, lanterns, geometric patterns; no figures, no sacred text)
+        "eid_fitr" to ("ঈদুল ফিতর" to art(0xFF0B2A26, 0xFF061816, 0xFF123A34, 0xFFF8F1E1, 0xFFA9BFB4, 0xFFE9C46A, 0xFF0B2A26, true, ThemeArt.CRESCENT, 0xFFE9C46A, 0xFFF4E3B2)),
+        "eid_adha" to ("ঈদুল আযহা" to art(0xFF0E2233, 0xFF081521, 0xFF16324A, 0xFFF5EFE0, 0xFFA3B2C0, 0xFFD4AF37, 0xFF0E2233, true, ThemeArt.GEOMETRIC, 0xFFD4AF37, 0xFFF3E2B3)),
+        "ramadan" to ("রমজান" to art(0xFF1A1236, 0xFF0D0920, 0xFF241A47, 0xFFFBF3E4, 0xFFB0A6C8, 0xFFFFB74D, 0xFF1A1236, true, ThemeArt.LANTERNS, 0xFFFFA726, 0xFFFFE0A3)),
+        "shab" to ("শবে বরাত · শবে কদর" to art(0xFF0A1128, 0xFF050A18, 0xFF131D3B, 0xFFEEF2FF, 0xFF9AA6C8, 0xFFF2D57E, 0xFF0A1128, true, ThemeArt.NIGHT_DOMES, 0xFFFFF3C4, 0xFF16204A)),
+        "milad" to ("ঈদে মিলাদুন্নবী" to art(0xFF0F3D2E, 0xFF082419, 0xFF145040, 0xFFF7F2E3, 0xFFA9C4B6, 0xFFE8D18B, 0xFF0F3D2E, true, ThemeArt.MILAD, 0xFFE8D18B, 0xFF0B2E22)),
+        "hijri" to ("হিজরি নববর্ষ" to art(0xFF101826, 0xFF080D16, 0xFF18233A, 0xFFEEF3FA, 0xFF97A6BD, 0xFF9DB8D9, 0xFF101826, true, ThemeArt.MOON_PHASES, 0xFFDDE6F0, 0xFF0C1424))
     )
+    class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
+    /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
+    val groups = listOf(
+        Group("modern", "মডার্ন", "Modern", listOf("auto", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
+        Group("color", "রঙিন", "Colourful", listOf("rose", "sky", "mint", "lavender", "sand", "plum", "coffee", "teal")),
+        Group("bd", "বাংলাদেশের দিবস", "Bangladesh national days", listOf("ekushe", "shadhinota", "bijoy", "green", "crimson")),
+        Group("fest", "উৎসব", "Festivals", listOf("boishakh", "falgun", "barsha", "nabanna", "shakrain")),
+        Group("islamic", "ইসলামিক উৎসব", "Islamic festivals", listOf("eid_fitr", "eid_adha", "ramadan", "shab", "milad", "hijri")))
+    val en = mapOf("auto" to "System auto", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
+        "rose" to "Rose", "sky" to "Sky", "mint" to "Mint", "lavender" to "Lavender", "sand" to "Sand", "midnight" to "Midnight Blue", "plum" to "Plum Night",
+        "coffee" to "Coffee", "teal" to "Teal", "crimson" to "Red & Green", "graphite" to "Graphite", "snow" to "Snow",
+        "aurora" to "Aurora", "sunset" to "Sunset", "ocean" to "Ocean", "neon" to "Neon", "nord" to "Nord", "frost" to "Frost", "blossom" to "Blossom",
+        "ekushe" to "Ekushe · Language Day", "shadhinota" to "Independence Day", "bijoy" to "Victory Day",
+        "boishakh" to "Pohela Boishakh", "falgun" to "Spring · Falgun", "barsha" to "Monsoon", "nabanna" to "Nabanna harvest", "shakrain" to "Kite festival · Shakrain",
+        "eid_fitr" to "Eid ul-Fitr", "eid_adha" to "Eid ul-Adha", "ramadan" to "Ramadan", "shab" to "Shab-e-Barat · Qadr", "milad" to "Eid-e-Milad", "hijri" to "Hijri New Year")
 }
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
@@ -149,6 +208,12 @@ class Prefs(ctx: Context) {
     var bgImage: Boolean get() = sp.getBoolean("bg_image", false); set(v) = sp.edit().putBoolean("bg_image", v).apply()
     var bgDim: Int get() = sp.getInt("bg_dim", 35); set(v) = sp.edit().putInt("bg_dim", v).apply()
     var bgStamp: Long get() = sp.getLong("bg_stamp", 0); set(v) = sp.edit().putLong("bg_stamp", v).apply()
+    /** v3.15 photo position in the keyboard: 0 middle, 1 top, 2 bottom */
+    var bgFocus: Int get() = sp.getInt("bg_focus", 0); set(v) = sp.edit().putInt("bg_focus", v).apply()
+    /** v3.15 soft (blurred) photo */
+    var bgBlur: Boolean get() = sp.getBoolean("bg_blur", false); set(v) = sp.edit().putBoolean("bg_blur", v).apply()
+    /** v3.15 first-open intro slideshow shown */
+    var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
     // typing statistics (counts only, never the words)
     fun countSugg() = sp.edit().putInt("stat_sugg", sp.getInt("stat_sugg", 0) + 1).apply()
     fun countWord(bangla: Boolean) {
@@ -290,7 +355,7 @@ class Prefs(ctx: Context) {
             fun g(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
             return Theme(0, g(b.key, 0xD0), g(b.keyPressed, 0xF0), g(b.special, 0xC0), b.text, b.hint, b.accent, b.accentText, g(b.strip, 0x60), 0, g(b.border, 0x99), b.dark)
         }
-        if (!bgImage || !java.io.File(ctx.filesDir, "kb_bg.jpg").exists()) return b
+        if (!bgImage || !java.io.File(ctx.filesDir, "kb_bg.jpg").exists()) return Themes.overlay(b)
         fun a(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
         // photo theme: see-through keys over the user's picture
         return Theme(0, a(b.key, 0xB8), a(b.keyPressed, 0xE0), a(b.special, 0xC8), b.text, b.hint, b.accent, b.accentText, a(b.strip, 0x8C), 0, a(b.border, 0x99), b.dark)

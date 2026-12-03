@@ -32,6 +32,7 @@ class SettingsActivity : Activity() {
     private lateinit var nav: LinearLayout
     private var tab = 0
     private var subPage: String? = null
+    private val PHOTO_MAX = 1600
 
     private val surface get() = if (th.dark) 0xFF121416.toInt() else 0xFFFAF8F3.toInt()
     private val surface2 get() = if (th.dark) 0xFF191C1F.toInt() else 0xFFF1EDE4.toInt()
@@ -49,7 +50,8 @@ class SettingsActivity : Activity() {
         prefs = Prefs(this)
         tiro = Ui.bnFont(this, "tiro")
         tab = savedInstanceState?.getInt("tab") ?: 0
-        buildShell()
+        // v3.15: a short intro slideshow the first time the app opens (again from Settings › «পরিচিতি আবার দেখুন»)
+        if (!prefs.introSeen && savedInstanceState == null) showIntro() else buildShell()
         Updater.schedule(this)
         Updater.cleanup(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && prefs.updNotify && !prefs.updAskedNotif) { prefs.updAskedNotif = true; askNotifPermission() }
@@ -63,7 +65,22 @@ class SettingsActivity : Activity() {
     private fun handleUpdateIntent(i: Intent?) {
         if (i?.getBooleanExtra(Updater.EXTRA_OPEN, false) != true) return
         i.removeExtra(Updater.EXTRA_OPEN)
+        if (introOn) { prefs.introSeen = true; introOn = false; buildShell() }
         tab = 2; show(2); openSub(entries.first { it.id == "update" })
+    }
+
+    private var introOn = false
+    private fun showIntro() {
+        introOn = true
+        window.statusBarColor = 0xFF0A0B0C.toInt(); window.navigationBarColor = 0xFF0A0B0C.toInt()
+        if (android.os.Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility = 0
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        setContentView(IntroView(this, tiro, prefs.uiEnglish,
+            onEnable = {
+                val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+                try { if (!enabled) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) else imm.showInputMethodPicker() } catch (_: Exception) {}
+            },
+            onDone = { prefs.introSeen = true; introOn = false; tab = 0; buildShell() }))
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
@@ -116,12 +133,13 @@ class SettingsActivity : Activity() {
     }
 
     override fun onBackPressed() {
+        if (introOn) { prefs.introSeen = true; introOn = false; buildShell(); return }
         if (subPage != null) show(2) else if (tab != 0) show(0) else super.onBackPressed()
     }
 
     override fun onResume() {
         super.onResume()
-        if (tab == 0 && subPage == null && ::body.isInitialized) show(0)
+        if (!introOn && tab == 0 && subPage == null && ::body.isInitialized) show(0)
         if (subPage == "update") renderUpdate()
     }
 
@@ -212,19 +230,25 @@ class SettingsActivity : Activity() {
         width = 0; setMargins(dp(5), dp(5), dp(5), dp(5))
     }
 
-    private val themeEn = mapOf("auto" to "System auto", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
-        "rose" to "Rose", "sky" to "Sky", "mint" to "Mint", "lavender" to "Lavender", "sand" to "Sand", "midnight" to "Midnight Blue", "plum" to "Plum Night",
-        "coffee" to "Coffee", "teal" to "Teal", "crimson" to "Red & Green", "graphite" to "Graphite", "snow" to "Snow")
-
     // =============================================================== Themes tab
     private fun themesTab(): View {
         val (sv, col) = scrollCol()
-        val c = card(col)
-        c.addView(title(L("থিম", "Themes"), 18f))
-        val grid = GridLayout(this).apply { columnCount = 3 }
-        Themes.all.forEach { (id, pair) -> grid.addView(themeTile(id, pair.first, pair.second), gridLp()) }
-        c.addView(grid)
-        // ---- custom color theme builder
+        // v3.15: themes in clear sections, each tile a live mini keyboard drawn with the theme's own art
+        val subs = mapOf("modern" to L("পরিষ্কার, আধুনিক রং ও গ্রেডিয়েন্ট", "Clean modern colours and gradients"),
+            "color" to L("হালকা ও গাঢ় রঙিন থিম", "Soft and deep colour themes"),
+            "bd" to L("শহীদ মিনার, স্মৃতিসৌধ, বিজয়ের আতশবাজি; পতাকার সবুজ ও লাল", "Shaheed Minar, National Memorial, victory fireworks; flag green and red"),
+            "fest" to L("আলপনা, গাঁদা ফুল, কদম ফুল, ধানের শীষ, ঘুড়ি", "Alpona, marigolds, kadam flowers, paddy, kites"),
+            "islamic" to L("চাঁদ-তারা, লণ্ঠন, জ্যামিতিক নকশা, মসজিদের গম্বুজ", "Crescent and stars, lanterns, geometric patterns, domes"))
+        for (g in Themes.groups) {
+            val c = card(col)
+            c.addView(title(L(g.bn, g.en), 18f))
+            subs[g.id]?.let { c.addView(small(it).apply { setPadding(0, dp(2), 0, dp(6)) }) }
+            val grid = GridLayout(this).apply { columnCount = 3 }
+            g.ids.forEach { id -> Themes.all[id]?.let { pair -> grid.addView(themeTile(id, pair.first, pair.second), gridLp()) } }
+            c.addView(grid)
+        }
+        // ---- «নিজের ছবি»: custom color theme builder + photo theme
+        col.addView(title(L("নিজের ছবি ও রং", "Your own photo & colours"), 20f).apply { setPadding(dp(6), dp(8), 0, dp(8)) })
         val cc = card(col)
         cc.addView(title(L("নিজের রঙে থিম", "Make your own theme"), 18f))
         cc.addView(small(L("প্রতিটা সারি থেকে একটা রং বেছে নিন। গ্রেডিয়েন্ট দিলে পটভূমি দুই রঙে মিশে যাবে।", "Pick a color in each row. Add a gradient to blend the background into a second color.")))
@@ -268,6 +292,10 @@ class SettingsActivity : Activity() {
         })
         if (prefs.bgImage) {
             slider(cp, L("ছবি গাঢ় করুন", "Dim photo"), 0, 80, prefs.bgDim, "%") { prefs.bgDim = it }
+            // v3.15: which part of the photo shows (the keyboard keeps its own size; the photo is cropped to it)
+            cp.addView(small(L("ছবির কোন অংশ দেখাবে", "Photo position")).apply { setTextColor(ink); setPadding(0, dp(12), 0, dp(6)) })
+            segmented(cp, listOf(L("উপর", "Top") to 1, L("মাঝখান", "Middle") to 0, L("নিচ", "Bottom") to 2), prefs.bgFocus) { prefs.bgFocus = it; prefs.bgStamp = System.currentTimeMillis(); tab = 1; buildShell() }
+            pill(cp, L("ছবি ঝাপসা (নরম) করুন", "Soften (blur) photo"), prefs.bgBlur) { prefs.bgBlur = it; prefs.bgStamp = System.currentTimeMillis() }
             cp.addView(secondary(L("ছবি সরিয়ে ফেলুন", "Remove photo")) { prefs.bgImage = false; java.io.File(filesDir, "kb_bg.jpg").delete(); prefs.bgStamp = System.currentTimeMillis(); show(1) })
         }
         val c2 = card(col)
@@ -314,17 +342,14 @@ class SettingsActivity : Activity() {
         val sel = prefs.theme == id
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         val tile = FrameLayout(this).apply {
-            background = if (id == "auto") GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Themes.onyx.bg, Themes.onyx.bg, Themes.paper.bg, Themes.paper.bg)).apply { cornerRadius = dp(14).toFloat() }
-            else Ui.bg(t.bg, dp(14).toFloat())
             foreground = if (sel) Ui.bgStroke(0, dp(14).toFloat(), brass, dp(3)) else Ui.bgStroke(0, dp(14).toFloat(), line, dp(1))
         }
-        tile.addView(TextView(this).apply { text = "অ Aa"; typeface = tiro; setTextColor(if (id == "auto") Themes.paper.text else t.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); gravity = Gravity.CENTER
-            if (id == "auto") setShadowLayer(4f, 0f, 0f, 0x88FFFFFF.toInt()) },
-            FrameLayout.LayoutParams(-1, dp(44), Gravity.TOP).apply { topMargin = dp(8) })
-        tile.addView(View(this).apply { background = Ui.bg(t.key, dp(4).toFloat()) }, FrameLayout.LayoutParams(dp(44), dp(10), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(12)) })
-        tile.addView(View(this).apply { background = Ui.bg(t.accent, dp(8).toFloat()) }, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(10), dp(9)) })
+        // v3.15: a live mini keyboard drawn by the same code as the keyboard background (auto = Onyx | Paper)
+        tile.addView(ThemeTileView(this, if (id == "auto") Themes.onyx else t, if (id == "auto") Themes.paper else null, tiro), FrameLayout.LayoutParams(-1, -1))
+        if (sel) tile.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); setColorFilter(brass); background = Ui.bg(surface, dp(11).toFloat()) },
+            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(5), dp(5), 0) })
         wrap.addView(tile, LinearLayout.LayoutParams(-1, dp(84)))
-        wrap.addView(TextView(this).apply { text = if (prefs.uiEnglish) themeEn[id] ?: name else name; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(if (sel) brass else ink); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(4)) })
+        wrap.addView(TextView(this).apply { text = if (prefs.uiEnglish) Themes.en[id] ?: name else name; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(if (sel) brass else ink); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(4)); maxLines = 2 })
         wrap.setOnClickListener { prefs.theme = id; tab = 1; buildShell() }
         return wrap
     }
@@ -347,6 +372,7 @@ class SettingsActivity : Activity() {
         Entry("backup", R.drawable.ic_edit, "ব্যাকআপ ও রিস্টোর", "সেটিংস, শর্টকাট ও শেখা শব্দ সেভ করুন", "backup restore export import ব্যাকআপ", "Backup & restore", "Save settings, shortcuts and learned words"),
         Entry("update", R.drawable.lc_circle_arrow_up, "আপডেট", "নতুন সংস্করণ, অটো আপডেট", "update updates version upgrade new আপডেট সংস্করণ নতুন", "Updates", "New versions, automatic updates"),
         Entry("lang", R.drawable.ic_translate, "অ্যাপের ভাষা", "বাংলা বা English", "language english bangla", "App language", "Bangla or English"),
+        Entry("intro", R.drawable.ic_help_outline, "পরিচিতি আবার দেখুন", "শুরুর ছোট স্লাইডশো: চালু করা, ফনেটিক, থিম, এআই", "intro welcome slideshow onboarding tour পরিচিতি শুরু", "Show the intro again", "The short welcome slideshow: setup, phonetic, themes, AI"),
         Entry("about", R.drawable.ic_info, "সম্পর্কে", "সংস্করণ, ওয়েবসাইট, লাইসেন্স", "about version website support facebook সাপোর্ট ফেসবুক", "About", "Version, website, licenses"))
 
     private fun settingsTab(): View {
@@ -362,7 +388,7 @@ class SettingsActivity : Activity() {
         val rows = entries.map { e ->
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(13), dp(4), dp(13))
-                setOnClickListener { openSub(e) }
+                setOnClickListener { if (e.id == "intro") showIntro() else openSub(e) }
             }
             r.addView(ImageView(this).apply { setImageResource(e.icon); setColorFilter(brass); background = Ui.bg(soft, dp(12).toFloat()); setPadding(dp(8), dp(8), dp(8), dp(8)) }, LinearLayout.LayoutParams(dp(40), dp(40)))
             val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
@@ -966,12 +992,23 @@ class SettingsActivity : Activity() {
         try {
             when (req) {
                 43 -> {
+                    // v3.15: decode small (power-of-two sampling, then exact scale to ≤ 1600 px), turn upright from the
+                    // photo's EXIF orientation, save as JPEG. The keyboard crops it to its own size later.
                     val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
-                    var sample = 1; while (opts.outWidth / (sample * 2) >= 1080) sample *= 2
-                    val bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+                    if (opts.outWidth <= 0 || opts.outHeight <= 0) throw IllegalStateException()
+                    val sample = CropMath.sampleToFit(opts.outWidth, opts.outHeight, PHOTO_MAX)
+                    var bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
                         ?: throw IllegalStateException()
+                    val fit = CropMath.fitSize(bmp.width, bmp.height, PHOTO_MAX)
+                    if (fit[0] != bmp.width || fit[1] != bmp.height) { val sc = android.graphics.Bitmap.createScaledBitmap(bmp, fit[0], fit[1], true); if (sc !== bmp) bmp.recycle(); bmp = sc }
+                    val deg = runCatching { contentResolver.openInputStream(uri)?.use { CropMath.exifDegrees(android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) } ?: 0 }.getOrDefault(0)
+                    if (deg != 0) {
+                        val rot = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(deg.toFloat()) }, true)
+                        if (rot !== bmp) bmp.recycle(); bmp = rot
+                    }
                     java.io.File(filesDir, "kb_bg.jpg").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+                    bmp.recycle()
                     prefs.bgImage = true; prefs.bgStamp = System.currentTimeMillis()
                     toast(L("ছবি থিম চালু হয়েছে", "Photo theme on")); show(1)
                 }
@@ -1016,6 +1053,7 @@ class SettingsActivity : Activity() {
                 }
             }
         } catch (_: Exception) { toast(L("কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন", "Something went wrong, try again")) }
+        catch (_: OutOfMemoryError) { toast(L("ছবিটা খুব বড়, অন্য ছবি দিন", "That picture is too big, try another")) }
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

@@ -1,0 +1,559 @@
+package com.sojib.matraki
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * v3.15 theme artwork. Every motif is drawn procedurally (no images in the APK), through this tiny drawing
+ * interface, so the same code paints the keyboard background (Android Canvas, [AndroidPen]), the Settings preview
+ * tiles and the JVM test renders (Java2D). Colours are ARGB ints.
+ */
+interface Pen {
+    fun fill(color: Int)
+    fun rect(l: Float, t: Float, r: Float, b: Float)
+    fun rrect(l: Float, t: Float, r: Float, b: Float, rad: Float)
+    fun circle(cx: Float, cy: Float, r: Float)
+    fun oval(l: Float, t: Float, r: Float, b: Float)
+    /** Stroked circle / line / current path in the current colour. */
+    fun ring(cx: Float, cy: Float, r: Float, width: Float)
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float)
+    fun moveTo(x: Float, y: Float)
+    fun lineTo(x: Float, y: Float)
+    fun quadTo(cx: Float, cy: Float, x: Float, y: Float)
+    /** Fills the path built with moveTo/lineTo/quadTo, then starts a new one. */
+    fun closeFill()
+    /** Strokes the path built so far (open), then starts a new one. */
+    fun strokePath(width: Float)
+    fun vGrad(l: Float, t: Float, r: Float, b: Float, top: Int, bottom: Int)
+    fun dGrad(l: Float, t: Float, r: Float, b: Float, c0: Int, c1: Int)
+    /** Soft radial light: [color] at the centre fading to transparent at radius [r]. */
+    fun glow(cx: Float, cy: Float, r: Float, color: Int)
+    /** Circle (cx, cy, r) with the circle (cx+dx, cy+dy, rCut) cut out of it. */
+    fun crescent(cx: Float, cy: Float, r: Float, dx: Float, dy: Float, rCut: Float)
+    fun save()
+    fun rotate(deg: Float, px: Float, py: Float)
+    fun translate(dx: Float, dy: Float)
+    fun clip(l: Float, t: Float, r: Float, b: Float)
+    fun restore()
+    fun text(s: String, x: Float, y: Float, size: Float, bold: Boolean, bangla: Boolean)
+}
+
+object ThemeArt {
+    const val NONE = 0
+    const val BLOBS = 1
+    const val WAVES = 2
+    const val NEON_GRID = 3
+    const val SHAHEED_MINAR = 10
+    const val SMRITI_SOUDHO = 11
+    const val VICTORY = 12
+    const val ALPONA = 20
+    const val MARIGOLD = 21
+    const val PADDY = 22
+    const val RAIN = 23
+    const val KITES = 24
+    const val CRESCENT = 30
+    const val GEOMETRIC = 31
+    const val LANTERNS = 32
+    const val NIGHT_DOMES = 33
+    const val MILAD = 34
+    const val MOON_PHASES = 35
+    val all = intArrayOf(BLOBS, WAVES, NEON_GRID, SHAHEED_MINAR, SMRITI_SOUDHO, VICTORY, ALPONA, MARIGOLD, PADDY, RAIN, KITES,
+        CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES)
+    /** Islamic-festival motifs: crescent, stars, lanterns, geometric patterns, dome skylines only (no people, no Kaaba, no script). */
+    val islamic = intArrayOf(CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES)
+
+    fun a(c: Int, alpha: Int) = (c and 0x00FFFFFF) or ((alpha and 255) shl 24)
+    private fun mix(x: Int, y: Int, t: Float): Int {
+        fun ch(s: Int) = ((((x shr s) and 255) * (1 - t) + ((y shr s) and 255) * t).toInt() and 255) shl s
+        return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+    }
+
+    // deterministic pseudo-random (same picture on every draw, no allocation)
+    private var seed = 1L
+    private fun rnd(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFFFF).toFloat() / 0x1000000.toFloat() }
+
+    /** Draws motif [art] over a w×h area whose background is already painted. */
+    fun draw(p: Pen, art: Int, w: Float, h: Float, t: Theme) {
+        if (w <= 0f || h <= 0f) return
+        val m = min(w, h)
+        val i1 = t.ink1; val i2 = t.ink2
+        when (art) {
+            BLOBS -> {
+                p.glow(w * 0.12f, h * 0.18f, m * 0.85f, a(i1, 0x70))
+                p.glow(w * 0.92f, h * 0.88f, m * 0.9f, a(i2, 0x60))
+                p.glow(w * 0.68f, h * 0.05f, m * 0.5f, a(i1, 0x38))
+            }
+            WAVES -> {
+                p.glow(w * 0.8f, h * 0.1f, m * 0.6f, a(i2, 0x40))
+                for (i in 0..3) {
+                    val y0 = h * (0.50f + i * 0.13f); val amp = m * (0.05f - i * 0.006f); val seg = w / 4f
+                    p.moveTo(0f, y0)
+                    for (s in 0..3) p.quadTo(seg * s + seg / 2f, y0 + if ((s + i) % 2 == 0) -amp else amp, seg * (s + 1), y0)
+                    p.lineTo(w, h); p.lineTo(0f, h)
+                    p.fill(a(mix(i1, i2, i / 3f), 0x2C + i * 0x10)); p.closeFill()
+                }
+            }
+            NEON_GRID -> {
+                val hz = h * 0.56f; val cx = w / 2f
+                p.glow(cx, hz, m * 0.5f, a(i2, 0x50))
+                p.fill(a(i2, 0x66)); p.ring(cx, hz - m * 0.02f, m * 0.18f, m * 0.006f)
+                p.fill(a(i1, 0x58))
+                for (k in -9..9) p.line(cx + k * w * 0.02f, hz, cx + k * w * 0.17f, h, m * 0.004f)
+                for (k in 1..8) { val f = k / 8f; val y = hz + (h - hz) * f * f; p.line(0f, y, w, y, m * 0.004f) }
+                p.fill(a(i1, 0x88)); p.line(0f, hz, w, hz, m * 0.006f)
+            }
+            SHAHEED_MINAR -> shaheedMinar(p, w, h, m, i1, i2)
+            SMRITI_SOUDHO -> smritiSoudho(p, w, h, m, i1, i2, t.bg)
+            VICTORY -> victory(p, w, h, m, i1, i2)
+            ALPONA -> alpona(p, w, h, m, i1, i2)
+            MARIGOLD -> marigold(p, w, h, m, i1, i2)
+            PADDY -> paddy(p, w, h, m, i1, i2)
+            RAIN -> rain(p, w, h, m, i1, i2)
+            KITES -> kites(p, w, h, m, i1, i2)
+            CRESCENT -> eidCrescent(p, w, h, m, i1, i2)
+            GEOMETRIC -> { lattice(p, w, h, m, a(i1, 0x34)); moon(p, w * 0.84f, h * 0.24f, m * 0.13f, a(i1, 0xC8), a(i2, 0xD0)) }
+            LANTERNS -> lanterns(p, w, h, m, i1, i2)
+            NIGHT_DOMES -> nightDomes(p, w, h, m, i1, i2)
+            MILAD -> { lattice(p, w, h, m, a(i1, 0x2A)); p.glow(w * 0.5f, h * 0.95f, m * 0.7f, a(i1, 0x40)); skyline(p, w, h, m, a(i2, 0xFF), a(i1, 0xC0)) }
+            MOON_PHASES -> moonPhases(p, w, h, m, i1, i2)
+        }
+    }
+
+    private fun star5(p: Pen, cx: Float, cy: Float, r: Float) {
+        for (k in 0 until 10) {
+            val rr = if (k % 2 == 0) r else r * 0.42f
+            val ang = -PI / 2 + k * PI / 5
+            val x = cx + (rr * cos(ang)).toFloat(); val y = cy + (rr * sin(ang)).toFloat()
+            if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        p.closeFill()
+    }
+
+    /** Eight-pointed star outline (two squares at 45°), the base unit of the geometric patterns. */
+    private fun star8(p: Pen, cx: Float, cy: Float, r: Float, width: Float) {
+        for (k in 0..16) {
+            val rr = if (k % 2 == 0) r else r * 0.76f
+            val ang = k * PI / 8
+            val x = cx + (rr * cos(ang)).toFloat(); val y = cy + (rr * sin(ang)).toFloat()
+            if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        p.strokePath(width)
+    }
+
+    private fun lattice(p: Pen, w: Float, h: Float, m: Float, c: Int) {
+        p.fill(c)
+        val s = m * 0.26f; val lw = max(1f, m * 0.005f)
+        var y = 0f; var row = 0
+        while (y < h + s) {
+            var x = if (row % 2 == 0) 0f else s / 2f
+            while (x < w + s) { star8(p, x, y, s * 0.42f, lw); p.ring(x, y, s * 0.16f, lw); x += s }
+            y += s / 2f; row++
+        }
+    }
+
+    private fun moon(p: Pen, cx: Float, cy: Float, r: Float, moonC: Int, starC: Int) {
+        p.glow(cx, cy, r * 2.6f, a(moonC, 0x40))
+        p.fill(moonC); p.crescent(cx, cy, r, r * 0.42f, -r * 0.16f, r * 0.86f)
+        p.fill(starC); star5(p, cx + r * 0.62f, cy - r * 0.12f, r * 0.26f)
+    }
+
+    private fun shaheedMinar(p: Pen, w: Float, h: Float, m: Float, white: Int, red: Int) {
+        val cx = w * 0.5f; val base = h * 0.88f
+        p.glow(cx, h * 0.40f, m * 0.55f, a(red, 0x40))
+        p.fill(a(red, 0xA0)); p.circle(cx, h * 0.40f, m * 0.24f)
+        val lw = max(1.2f, m * 0.012f)
+        p.fill(a(white, 0x88))
+        fun frame(fcx: Float, fw: Float, top: Float, bars: Int) {
+            val l = fcx - fw / 2; val r = fcx + fw / 2
+            p.moveTo(l, base); p.lineTo(l, top); p.lineTo(r, top); p.lineTo(r, base); p.strokePath(lw)
+            for (b in 1 until bars) { val x = l + fw * b / bars; p.line(x, top, x, base, lw * 0.6f) }
+        }
+        // two pairs of side frames
+        frame(w * 0.20f, w * 0.075f, h * 0.52f, 3); frame(w * 0.80f, w * 0.075f, h * 0.52f, 3)
+        frame(w * 0.33f, w * 0.085f, h * 0.43f, 4); frame(w * 0.67f, w * 0.085f, h * 0.43f, 4)
+        // the tall centre frame, its top bent forward (drawn leaning)
+        val l = w * 0.44f; val r = w * 0.56f; val bend = h * 0.33f; val top = h * 0.17f; val lean = w * 0.025f
+        p.moveTo(l, base); p.lineTo(l, bend); p.lineTo(l + lean, top); p.lineTo(r + lean, top); p.lineTo(r, bend); p.lineTo(r, base); p.strokePath(lw)
+        p.line(l, bend, r, bend, lw * 0.8f)
+        for (b in 1 until 5) { val x = l + (r - l) * b / 5f; p.line(x, bend, x, base, lw * 0.6f); p.line(x, bend, x + lean, top, lw * 0.6f) }
+        // plinth and steps
+        p.fill(a(white, 0x55)); p.rect(w * 0.14f, base, w * 0.86f, base + h * 0.025f)
+        p.fill(a(white, 0x33)); p.rect(w * 0.08f, base + h * 0.025f, w * 0.92f, base + h * 0.05f)
+        // floral tribute: red and white blossoms at the base
+        seed = 21
+        for (k in 0 until 14) {
+            val fx = w * (0.06f + rnd() * 0.88f); val fy = base + h * (0.055f + rnd() * 0.06f); val fr = m * (0.012f + rnd() * 0.012f)
+            p.fill(a(if (k % 3 == 0) white else red, 0xB0))
+            for (q in 0 until 5) { val an = q * 2 * PI / 5; p.circle(fx + (fr * cos(an)).toFloat(), fy + (fr * sin(an)).toFloat(), fr * 0.7f) }
+        }
+    }
+
+    private fun smritiSoudho(p: Pen, w: Float, h: Float, m: Float, light: Int, red: Int, bg: Int) {
+        val cx = w * 0.5f; val base = h * 0.90f
+        p.glow(cx, h * 0.36f, m * 0.5f, a(red, 0x45))
+        p.fill(a(red, 0xB8)); p.circle(cx, h * 0.36f, m * 0.2f)
+        for (i in 0..6) {
+            val hw = w * (0.42f - i * 0.05f); val apex = h * (0.74f - i * 0.075f)
+            val lightFace = mix(bg, light, 0.30f + i * 0.08f); val darkFace = mix(bg, light, 0.14f + i * 0.06f)
+            p.fill(a(lightFace, 0xE0)); p.moveTo(cx, apex); p.lineTo(cx - hw, base); p.lineTo(cx, base); p.closeFill()
+            p.fill(a(darkFace, 0xE0)); p.moveTo(cx, apex); p.lineTo(cx + hw, base); p.lineTo(cx, base); p.closeFill()
+        }
+        p.fill(a(light, 0x40)); p.rect(0f, base, w, base + h * 0.02f)
+    }
+
+    private fun burst(p: Pen, cx: Float, cy: Float, r: Float, c: Int, lw: Float) {
+        p.fill(c)
+        for (k in 0 until 18) {
+            val an = k * 2 * PI / 18; val ca = cos(an).toFloat(); val sa = sin(an).toFloat()
+            p.line(cx + ca * r * 0.3f, cy + sa * r * 0.3f, cx + ca * r * 0.86f, cy + sa * r * 0.86f, lw)
+            p.circle(cx + ca * r, cy + sa * r, lw * 1.1f)
+        }
+    }
+
+    private fun victory(p: Pen, w: Float, h: Float, m: Float, gold: Int, red: Int) {
+        p.glow(w * 0.45f, h * 0.5f, m * 0.7f, a(red, 0x40))
+        p.fill(a(red, 0x88)); p.circle(w * 0.45f, h * 0.5f, m * 0.30f)
+        val lw = max(1f, m * 0.006f)
+        burst(p, w * 0.16f, h * 0.22f, m * 0.16f, a(gold, 0xB0), lw)
+        burst(p, w * 0.82f, h * 0.18f, m * 0.20f, a(0xFFFFFFFF.toInt(), 0x90), lw)
+        burst(p, w * 0.88f, h * 0.70f, m * 0.13f, a(red, 0xD0), lw)
+        burst(p, w * 0.10f, h * 0.78f, m * 0.11f, a(gold, 0x90), lw)
+        seed = 16
+        p.fill(a(gold, 0x90))
+        for (k in 0 until 26) star5(p, w * rnd(), h * rnd() * 0.9f, m * (0.008f + rnd() * 0.012f))
+    }
+
+    private fun petals(p: Pen, cx: Float, cy: Float, n: Int, rIn: Float, rOut: Float, wid: Float, c: Int) {
+        p.fill(c)
+        for (k in 0 until n) {
+            p.save(); p.rotate(k * 360f / n, cx, cy)
+            p.oval(cx - wid, cy - rOut, cx + wid, cy - rIn)
+            p.restore()
+        }
+    }
+
+    private fun alpona(p: Pen, w: Float, h: Float, m: Float, red: Int, yellow: Int) {
+        fun rosette(cx: Float, cy: Float, R: Float) {
+            val lw = max(1f, m * 0.007f)
+            petals(p, cx, cy, 16, R * 0.62f, R, R * 0.07f, a(red, 0x3C))
+            petals(p, cx, cy, 8, R * 0.22f, R * 0.56f, R * 0.12f, a(red, 0x46))
+            p.fill(a(red, 0x50)); p.ring(cx, cy, R * 0.6f, lw); p.ring(cx, cy, R * 1.06f, lw)
+            p.fill(a(yellow, 0x80)); p.circle(cx, cy, R * 0.14f)
+            p.fill(a(red, 0x5A))
+            for (k in 0 until 24) { val an = k * 2 * PI / 24; p.circle(cx + (R * 1.14f * cos(an)).toFloat(), cy + (R * 1.14f * sin(an)).toFloat(), R * 0.025f) }
+        }
+        rosette(w * 0.5f, h * 0.55f, m * 0.40f)
+        rosette(0f, h, m * 0.30f); rosette(w, h, m * 0.30f); rosette(0f, 0f, m * 0.22f); rosette(w, 0f, m * 0.22f)
+        // festive bunting along the top
+        val n = 14; val seg = w / n; val y0 = h * 0.02f
+        for (k in 0 until n) {
+            p.fill(a(if (k % 2 == 0) red else yellow, 0x99))
+            val x = k * seg; p.moveTo(x, y0); p.lineTo(x + seg, y0); p.lineTo(x + seg / 2f, y0 + seg * 0.8f); p.closeFill()
+        }
+    }
+
+    private fun flower(p: Pen, cx: Float, cy: Float, r: Float, petal: Int, heart: Int) {
+        petals(p, cx, cy, 12, r * 0.2f, r, r * 0.22f, petal)
+        petals(p, cx, cy, 8, r * 0.15f, r * 0.62f, r * 0.2f, petal)
+        p.fill(heart); p.circle(cx, cy, r * 0.24f)
+    }
+
+    private fun marigold(p: Pen, w: Float, h: Float, m: Float, orange: Int, red: Int) {
+        p.glow(w * 0.85f, h * 0.15f, m * 0.6f, a(orange, 0x40))
+        val spots = floatArrayOf(0.08f, 0.2f, 0.13f, 0.30f, 0.72f, 0.10f, 0.55f, 0.08f, 0.07f, 0.92f, 0.11f, 0.24f, 0.10f, 0.86f, 0.12f,
+            0.90f, 0.55f, 0.10f, 0.50f, 0.50f, 0.07f, 0.66f, 0.84f, 0.13f, 0.30f, 0.78f, 0.09f, 0.95f, 0.30f, 0.08f)
+        var k = 0
+        while (k < spots.size) {
+            val cx = w * spots[k]; val cy = h * spots[k + 1]; val r = m * spots[k + 2] * 1.25f
+            p.fill(a(0xFF4C8C2B.toInt(), 0x50))
+            p.save(); p.rotate(35f, cx, cy); p.oval(cx + r * 0.6f, cy - r * 0.25f, cx + r * 1.6f, cy + r * 0.25f); p.restore()
+            flower(p, cx, cy, r, a(if (k % 2 == 0) orange else mix(orange, 0xFFFFD54F.toInt(), 0.6f), 0x88), a(red, 0xA0))
+            k += 3
+        }
+    }
+
+    private fun paddy(p: Pen, w: Float, h: Float, m: Float, gold: Int, green: Int) {
+        p.glow(w * 0.82f, h * 0.12f, m * 0.6f, a(gold, 0x48))
+        seed = 9
+        val n = 11
+        for (s in 0 until n) {
+            val x0 = w * (0.04f + s * 0.92f / (n - 1)) + (rnd() - 0.5f) * w * 0.03f
+            val topY = h * (0.30f + rnd() * 0.22f); val bend = w * (0.05f + rnd() * 0.06f) * (if (s % 2 == 0) 1 else -1)
+            val c1x = x0; val c1y = (h + topY) / 2f; val x1 = x0 + bend; val lw = max(1f, m * 0.008f)
+            p.fill(a(green, 0x88)); p.moveTo(x0, h); p.quadTo(c1x, c1y, x1, topY); p.strokePath(lw)
+            // leaves
+            p.fill(a(green, 0x55)); p.moveTo(x0, h); p.quadTo(x0 - bend * 1.2f, h * 0.75f, x0 - bend * 1.6f, h * 0.55f); p.strokePath(lw * 1.6f)
+            // grains along the top third of the stalk, alternating sides
+            val g = m * 0.016f
+            for (q in 0 until 9) {
+                val t = 0.62f + q * 0.042f; val u = 1 - t
+                val gx = u * u * x0 + 2 * u * t * c1x + t * t * x1; val gy = u * u * h + 2 * u * t * c1y + t * t * topY
+                val side = if (q % 2 == 0) 1f else -1f
+                p.fill(a(gold, 0xB8)); p.save(); p.rotate(side * 32f, gx, gy); p.oval(gx - g * 0.55f + side * g, gy - g * 1.25f, gx + g * 0.55f + side * g, gy + g * 1.25f); p.restore()
+            }
+        }
+    }
+
+    private fun rain(p: Pen, w: Float, h: Float, m: Float, blue: Int, kadam: Int) {
+        // clouds
+        p.fill(a(blue, 0x2A))
+        for (k in 0 until 7) p.circle(w * (k / 6f), h * 0.02f, m * (0.12f + (k % 3) * 0.04f))
+        seed = 33
+        p.fill(a(blue, 0x55))
+        val lw = max(1f, m * 0.004f)
+        for (k in 0 until 70) { val x = w * rnd(); val y = h * rnd(); val l = m * (0.03f + rnd() * 0.05f); p.line(x, y, x - l * 0.35f, y + l, lw) }
+        // ripples
+        p.fill(a(blue, 0x40))
+        for (k in 0 until 4) { val x = w * (0.15f + k * 0.24f); val y = h * (0.9f + (k % 2) * 0.05f); p.ring(x, y, m * 0.03f, lw); p.ring(x, y, m * 0.06f, lw * 0.7f) }
+        // kadam blossoms (round golden heads with white filaments) and leaves
+        fun kadamFlower(cx: Float, cy: Float, r: Float) {
+            p.fill(a(0xFF3E7D4B.toInt(), 0x70)); p.save(); p.rotate(-30f, cx, cy); p.oval(cx - r * 2.2f, cy - r * 0.5f, cx - r * 0.6f, cy + r * 0.5f); p.restore()
+            p.fill(a(0xFFFFFFFF.toInt(), 0x90))
+            for (q in 0 until 28) { val an = q * 2 * PI / 28; p.line(cx, cy, cx + (r * 1.3f * cos(an)).toFloat(), cy + (r * 1.3f * sin(an)).toFloat(), lw) }
+            p.fill(a(kadam, 0xD0)); p.circle(cx, cy, r)
+        }
+        kadamFlower(w * 0.86f, h * 0.28f, m * 0.06f); kadamFlower(w * 0.12f, h * 0.62f, m * 0.05f); kadamFlower(w * 0.62f, h * 0.80f, m * 0.04f)
+    }
+
+    private fun kites(p: Pen, w: Float, h: Float, m: Float, c1: Int, c2: Int) {
+        val pal = intArrayOf(c1, c2, 0xFF43A047.toInt(), 0xFF1E88E5.toInt(), 0xFF8E24AA.toInt(), 0xFFFFB300.toInt())
+        val pos = floatArrayOf(0.14f, 0.22f, -18f, 0.38f, 0.12f, 12f, 0.62f, 0.30f, -8f, 0.86f, 0.16f, 20f, 0.78f, 0.58f, -14f, 0.24f, 0.62f, 10f)
+        val lw = max(1f, m * 0.003f)
+        var k = 0; var ci = 0
+        while (k < pos.size) {
+            val cx = w * pos[k]; val cy = h * pos[k + 1]; val s = m * 0.085f
+            p.fill(a(0xFF5D4037.toInt(), 0x50)); p.line(cx, cy + s * 1.1f, w * 0.02f, h, lw)
+            p.save(); p.rotate(pos[k + 2], cx, cy)
+            p.fill(a(pal[ci % pal.size], 0xC0)); p.moveTo(cx, cy - s); p.lineTo(cx - s * 0.75f, cy); p.lineTo(cx, cy + s * 1.1f); p.closeFill()
+            p.fill(a(pal[(ci + 1) % pal.size], 0xC0)); p.moveTo(cx, cy - s); p.lineTo(cx + s * 0.75f, cy); p.lineTo(cx, cy + s * 1.1f); p.closeFill()
+            p.fill(a(0xFF3E2723.toInt(), 0x60)); p.line(cx, cy - s, cx, cy + s * 1.1f, lw); p.line(cx - s * 0.75f, cy, cx + s * 0.75f, cy, lw)
+            // tail with little bows
+            p.moveTo(cx, cy + s * 1.1f); p.quadTo(cx + s * 0.5f, cy + s * 1.8f, cx, cy + s * 2.4f); p.strokePath(lw)
+            p.fill(a(pal[(ci + 2) % pal.size], 0xC0)); p.circle(cx + s * 0.18f, cy + s * 1.7f, s * 0.09f); p.circle(cx + s * 0.05f, cy + s * 2.2f, s * 0.09f)
+            p.restore()
+            k += 3; ci++
+        }
+    }
+
+    private fun eidCrescent(p: Pen, w: Float, h: Float, m: Float, gold: Int, cream: Int) {
+        moon(p, w * 0.78f, h * 0.30f, m * 0.20f, a(gold, 0xD8), a(cream, 0xE0))
+        // hanging stars on threads
+        val xs = floatArrayOf(0.10f, 0.22f, 0.36f, 0.50f, 0.62f)
+        val ls = floatArrayOf(0.20f, 0.34f, 0.16f, 0.28f, 0.12f)
+        val lw = max(1f, m * 0.003f)
+        for (k in xs.indices) {
+            val x = w * xs[k]; val y = h * ls[k]
+            p.fill(a(cream, 0x50)); p.line(x, 0f, x, y, lw)
+            p.fill(a(if (k % 2 == 0) gold else cream, 0xB8)); star5(p, x, y + m * 0.03f, m * 0.035f)
+        }
+        seed = 7
+        p.fill(a(cream, 0x80))
+        for (k in 0 until 30) p.circle(w * rnd(), h * (0.1f + rnd() * 0.7f), m * (0.002f + rnd() * 0.004f))
+        // scalloped arch border along the bottom
+        val n = 9; val seg = w / n; val base = h * 0.97f
+        p.fill(a(gold, 0x40))
+        p.moveTo(0f, h)
+        p.lineTo(0f, base)
+        for (q in 0 until n) p.quadTo(q * seg + seg / 2f, base - seg * 0.55f, (q + 1) * seg, base)
+        p.lineTo(w, h); p.closeFill()
+    }
+
+    private fun lanterns(p: Pen, w: Float, h: Float, m: Float, warm: Int, gold: Int) {
+        moon(p, w * 0.14f, h * 0.22f, m * 0.11f, a(gold, 0xC8), a(gold, 0xC8))
+        val xs = floatArrayOf(0.34f, 0.50f, 0.66f, 0.82f, 0.94f)
+        val ls = floatArrayOf(0.10f, 0.24f, 0.06f, 0.20f, 0.30f)
+        val lw = max(1f, m * 0.004f)
+        for (k in xs.indices) {
+            val cx = w * xs[k]; val top = h * ls[k]; val s = m * (0.055f + (k % 2) * 0.012f)
+            p.fill(a(gold, 0x60)); p.line(cx, 0f, cx, top, lw)
+            p.glow(cx, top + s * 1.25f, s * 2.6f, a(warm, 0x60))
+            p.fill(a(gold, 0xD0)); p.moveTo(cx - s * 0.6f, top + s * 0.42f); p.lineTo(cx, top); p.lineTo(cx + s * 0.6f, top + s * 0.42f); p.closeFill()
+            p.fill(a(warm, 0xC8))
+            p.moveTo(cx - s * 0.55f, top + s * 0.45f); p.lineTo(cx + s * 0.55f, top + s * 0.45f); p.lineTo(cx + s * 0.75f, top + s * 1.25f)
+            p.lineTo(cx + s * 0.45f, top + s * 2.0f); p.lineTo(cx - s * 0.45f, top + s * 2.0f); p.lineTo(cx - s * 0.75f, top + s * 1.25f); p.closeFill()
+            p.fill(a(gold, 0xA0)); p.line(cx, top + s * 0.45f, cx, top + s * 2.0f, lw); p.line(cx - s * 0.75f, top + s * 1.25f, cx + s * 0.75f, top + s * 1.25f, lw)
+            p.circle(cx, top + s * 2.15f, s * 0.12f)
+        }
+        seed = 5
+        p.fill(a(gold, 0x70))
+        for (k in 0 until 22) p.circle(w * rnd(), h * (0.35f + rnd() * 0.6f), m * (0.002f + rnd() * 0.004f))
+    }
+
+    /** Mosque skyline silhouette (domes and minarets) along the bottom edge. */
+    private fun skyline(p: Pen, w: Float, h: Float, m: Float, c: Int, lamp: Int) {
+        val base = h * 0.86f
+        p.fill(c); p.rect(0f, base, w, h)
+        val domes = floatArrayOf(0.12f, 0.07f, 0.30f, 0.10f, 0.50f, 0.15f, 0.70f, 0.10f, 0.88f, 0.07f)
+        var k = 0
+        while (k < domes.size) {
+            val cx = w * domes[k]; val r = m * domes[k + 1] * 1.1f
+            p.fill(c); p.rect(cx - r * 1.05f, base - r * 0.4f, cx + r * 1.05f, base + 1f); p.oval(cx - r, base - r * 1.6f, cx + r, base + r * 0.2f)
+            p.rect(cx - r * 0.06f, base - r * 1.95f, cx + r * 0.06f, base - r * 1.5f); p.circle(cx, base - r * 2.0f, r * 0.1f)
+            k += 2
+        }
+        val mins = floatArrayOf(0.21f, 0.40f, 0.60f, 0.79f)
+        for (x in mins) {
+            val cx = w * x; val mw = m * 0.022f; val top = base - m * 0.36f
+            p.fill(c); p.rect(cx - mw, top, cx + mw, base); p.rect(cx - mw * 1.6f, top + m * 0.08f, cx + mw * 1.6f, top + m * 0.1f)
+            p.moveTo(cx - mw * 1.2f, top); p.lineTo(cx, top - m * 0.07f); p.lineTo(cx + mw * 1.2f, top); p.closeFill()
+            p.fill(lamp); p.circle(cx, top + m * 0.05f, mw * 0.5f)
+        }
+        p.fill(lamp)
+        for (q in 0 until 16) p.circle(w * (q + 0.5f) / 16f, base + h * 0.04f, m * 0.005f)
+    }
+
+    private fun nightDomes(p: Pen, w: Float, h: Float, m: Float, starC: Int, domeC: Int) {
+        seed = 27
+        for (k in 0 until 80) { p.fill(a(starC, 0x50 + (rnd() * 0x90).toInt())); p.circle(w * rnd(), h * rnd() * 0.75f, m * (0.002f + rnd() * 0.005f)) }
+        val tw = floatArrayOf(0.18f, 0.20f, 0.74f, 0.12f, 0.45f, 0.35f, 0.88f, 0.42f)
+        var k = 0
+        while (k < tw.size) {
+            val cx = w * tw[k]; val cy = h * tw[k + 1]; val r = m * 0.03f
+            p.glow(cx, cy, r * 2.5f, a(starC, 0x50)); p.fill(a(starC, 0xD0))
+            p.oval(cx - r * 0.12f, cy - r, cx + r * 0.12f, cy + r); p.oval(cx - r, cy - r * 0.12f, cx + r, cy + r * 0.12f)
+            k += 2
+        }
+        moon(p, w * 0.62f, h * 0.16f, m * 0.08f, a(starC, 0xC0), a(starC, 0xC0))
+        p.glow(w * 0.5f, h, m * 0.8f, a(starC, 0x30))
+        skyline(p, w, h, m, a(domeC, 0xFF), a(starC, 0xB0))
+    }
+
+    private fun moonPhases(p: Pen, w: Float, h: Float, m: Float, silver: Int, blue: Int) {
+        seed = 13
+        p.fill(a(silver, 0x70))
+        for (k in 0 until 50) p.circle(w * rnd(), h * rnd(), m * (0.002f + rnd() * 0.004f))
+        val n = 7; val r = min(w / (n * 3.2f), m * 0.06f); val cy0 = h * 0.30f
+        p.fill(a(silver, 0x30))
+        p.moveTo(w * 0.06f, cy0 + m * 0.08f); p.quadTo(w * 0.5f, cy0 - m * 0.16f, w * 0.94f, cy0 + m * 0.08f); p.strokePath(max(1f, m * 0.003f))
+        for (k in 0 until n) {
+            val t = k / (n - 1f); val cx = w * (0.06f + t * 0.88f)
+            val cy = (1 - t) * (1 - t) * (cy0 + m * 0.08f) + 2 * (1 - t) * t * (cy0 - m * 0.16f) + t * t * (cy0 + m * 0.08f)
+            p.fill(a(blue, 0xC0)); p.circle(cx, cy, r)
+            p.fill(a(silver, 0x2C)); p.circle(cx, cy, r)
+            p.fill(a(silver, 0xD8))
+            if (k == n / 2) { p.glow(cx, cy, r * 2.4f, a(silver, 0x50)); p.circle(cx, cy, r) }
+            else { val f = (k - n / 2).toFloat() / (n / 2); p.crescent(cx, cy, r, f * r * 1.1f, 0f, r) }
+        }
+    }
+}
+
+/** Mini keyboard picture of a theme: Settings tiles (Android) and the JVM preview renders share it. */
+object ThemePreview {
+    private val rowsBig = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    fun draw(p: Pen, base: Theme, w: Float, h: Float, diag: Boolean = false, labels: Boolean = true, bnDigits: Boolean = true) {
+        val t = Themes.overlay(base)
+        if (base.bg2 != 0) { if (diag) p.dGrad(0f, 0f, w, h, base.bg, base.bg2) else p.vGrad(0f, 0f, w, h, base.bg, base.bg2) } else { p.fill(base.bg); p.rect(0f, 0f, w, h) }
+        if (base.art != 0) ThemeArt.draw(p, base.art, w, h, base)
+        val big = w >= 400f
+        if (!big) {
+            // tile: strip + 3 rows of keys + space/enter
+            val pad = w * 0.07f; val gap = w * 0.025f
+            p.fill(t.strip); p.rect(0f, 0f, w, h * 0.16f)
+            val top = h * 0.24f; val rowH = (h - top - pad) / 4f
+            for (r in 0 until 3) {
+                val n = 5; val kw = (w - pad * 2 - gap * (n - 1)) / n
+                for (k in 0 until n) {
+                    val x = pad + k * (kw + gap); val y = top + r * rowH
+                    p.fill(t.key)
+                    p.rrect(x, y, x + kw, y + rowH - gap, rowH * 0.22f)
+                }
+            }
+            val y = top + 3 * rowH; val kw = (w - pad * 2 - gap * 4) / 5
+            p.fill(t.special); p.rrect(pad, y, pad + kw, y + rowH - gap, rowH * 0.22f)
+            p.fill(t.key); p.rrect(pad + kw + gap, y, pad + kw * 4 + gap * 3, y + rowH - gap, rowH * 0.22f)
+            p.fill(t.accent); p.rrect(w - pad - kw, y, w - pad, y + rowH - gap, rowH * 0.22f)
+            if (labels) { p.fill(t.text); p.text("অ", pad + kw * 0.5f, top + rowH * 0.5f, rowH * 0.62f, true, true); p.text("ক", pad + kw * 1.5f + gap, top + rowH * 0.5f, rowH * 0.62f, false, true) }
+            return
+        }
+        // full keyboard mock: candidate bar, number row (bold, filled), three letter rows, bottom row
+        val barH = h * 0.11f
+        p.fill(t.strip); p.rect(0f, 0f, w, barH)
+        p.fill(t.text); p.text("আমি", w * 0.2f, barH / 2f, barH * 0.42f, false, true)
+        p.fill(t.accent); p.rrect(w * 0.36f, barH * 0.16f, w * 0.64f, barH * 0.84f, barH * 0.34f)
+        p.fill(t.accentText); p.text("আমার", w * 0.5f, barH / 2f, barH * 0.42f, true, true)
+        p.fill(t.text); p.text("আমরা", w * 0.8f, barH / 2f, barH * 0.42f, false, true)
+        val gx = w * 0.0052f * 1.0f; val gy = h * 0.012f
+        val keyH = (h - barH - gy * 2) / (0.78f + 4f)
+        var y = barH + gy
+        val digits = if (bnDigits) "১২৩৪৫৬৭৮৯০" else "1234567890"
+        val numH = keyH * 0.78f; val kw = w / 10f
+        for (i in 0 until 10) {
+            val l = i * kw + gx; val r = (i + 1) * kw - gx
+            p.vGrad(l, y + gy, r, y + numH - gy, Themes.lift(t.key, t.text, t.dark), t.key)
+            p.fill(t.text); p.text(digits.substring(i, i + 1), (l + r) / 2f, y + numH / 2f, numH * 0.5f, true, bnDigits)
+        }
+        y += numH
+        val bn = listOf("ঙযডপটচজহগড়", "ৃোেরকতদ", "ংমনবলসশ")
+        rowsBig.forEachIndexed { ri, row ->
+            val n = row.length; val units = if (ri == 2) n + 3f else 10f
+            var x = (w - units * kw) / 2f
+            if (ri == 2) { p.vGrad(x + gx, y + gy, x + kw * 1.5f - gx, y + keyH - gy, t.special, t.special); x += kw * 1.5f }
+            for (k in 0 until n) {
+                p.fill(t.key); p.rrect(x + gx, y + gy, x + kw - gx, y + keyH - gy, keyH * 0.16f)
+                p.fill(t.text); p.text(row.substring(k, k + 1), x + kw / 2f, y + keyH / 2f, keyH * 0.42f, false, false)
+                if (ri < bn.size && k < bn[ri].length) { p.fill(t.hint); p.text(bn[ri].substring(k, k + 1), x + kw * 0.78f, y + keyH * 0.26f, keyH * 0.2f, false, true) }
+                x += kw
+            }
+            if (ri == 2) { p.fill(t.special); p.rrect(x + gx, y + gy, x + kw * 1.5f - gx, y + keyH - gy, keyH * 0.16f); p.fill(t.text); p.text("⌫", x + kw * 0.75f, y + keyH / 2f, keyH * 0.4f, false, false) }
+            y += keyH
+        }
+        // bottom row: lang (accent), symbols, space, punct, enter (accent)
+        val ws = floatArrayOf(1.6f, 1.2f, 4.6f, 1.0f, 1.6f)
+        var x = 0f
+        for (k in ws.indices) {
+            val r = x + ws[k] * kw
+            val c = when (k) { 0, 4 -> t.accent; 2 -> t.key; else -> t.special }
+            p.fill(c); p.rrect(x + gx, y + gy, r - gx, y + keyH - gy, keyH * 0.16f)
+            val lbl = when (k) { 0 -> "ফনেটিক"; 1 -> "?১২"; 2 -> "MatraKi"; 3 -> "।"; else -> "⏎" }
+            p.fill(if (k == 0 || k == 4) t.accentText else if (k == 2) t.hint else t.text)
+            p.text(lbl, (x + r) / 2f, y + keyH / 2f, keyH * if (k == 2) 0.3f else 0.32f, k == 0, k != 2 && k != 4)
+            x = r
+        }
+    }
+}
+
+/**
+ * v3.15 photo theme maths (pure, unit-tested): the keyboard size never depends on the picture. The picture is
+ * decoded small enough for memory, then cropped to exactly the keyboard's shape.
+ */
+object CropMath {
+    /** Largest power-of-two inSampleSize whose decoded picture still covers reqW × reqH (no upscaling needed for center-crop). */
+    fun sampleToCover(w: Int, h: Int, reqW: Int, reqH: Int): Int {
+        if (w <= 0 || h <= 0 || reqW <= 0 || reqH <= 0) return 1
+        var s = 1
+        while (w / (s * 2) >= reqW && h / (s * 2) >= reqH && s < 1024) s *= 2
+        return s
+    }
+    /** Power-of-two inSampleSize so the longest side ends at most 2 × [maxSide] (then scaled exactly). */
+    fun sampleToFit(w: Int, h: Int, maxSide: Int): Int {
+        if (w <= 0 || h <= 0 || maxSide <= 0) return 1
+        var s = 1
+        while (max(w, h) / s > maxSide * 2 && s < 1024) s *= 2
+        return s
+    }
+    /** Size after scaling so the longest side is at most [maxSide] (never enlarged). */
+    fun fitSize(w: Int, h: Int, maxSide: Int): IntArray {
+        val l = max(w, h); if (l <= maxSide || l <= 0) return intArrayOf(w, h)
+        val f = maxSide.toDouble() / l
+        return intArrayOf(max(1, Math.round(w * f).toInt()), max(1, Math.round(h * f).toInt()))
+    }
+    /**
+     * Source rectangle [l, t, r, b] of a w×h picture that fills dw×dh exactly (center-crop): same aspect ratio as the
+     * keyboard, inside the picture. [focus] 0 = middle, 1 = top, 2 = bottom (left/right stays centred).
+     */
+    fun crop(w: Int, h: Int, dw: Int, dh: Int, focus: Int): IntArray {
+        if (w <= 0 || h <= 0 || dw <= 0 || dh <= 0) return intArrayOf(0, 0, max(w, 0), max(h, 0))
+        val scale = max(dw.toDouble() / w, dh.toDouble() / h)
+        val cw = min(w.toDouble(), dw / scale); val ch = min(h.toDouble(), dh / scale)
+        val x = (w - cw) / 2.0
+        val y = when (focus) { 1 -> 0.0; 2 -> h - ch; else -> (h - ch) / 2.0 }
+        val l = Math.round(x).toInt().coerceIn(0, w - 1); val t = Math.round(y).toInt().coerceIn(0, h - 1)
+        return intArrayOf(l, t, min(w, l + max(1, Math.round(cw).toInt())), min(h, t + max(1, Math.round(ch).toInt())))
+    }
+    /** EXIF orientation tag → clockwise rotation in degrees (mirrored variants rotate the same way). */
+    fun exifDegrees(orientation: Int): Int = when (orientation) { 3, 4 -> 180; 5, 6 -> 90; 7, 8 -> 270; else -> 0 }
+    fun rotatedSize(w: Int, h: Int, deg: Int): IntArray = if (deg % 180 != 0) intArrayOf(h, w) else intArrayOf(w, h)
+}

@@ -14,7 +14,7 @@
 ### মাত্রা-কী — বাংলা কিবোর্ড · Type Smarter. Write Better.
 
 [![Desktop Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Desktop&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
-[![Android APK](https://img.shields.io/badge/Android-v3.14%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.14)
+[![Android APK](https://img.shields.io/badge/Android-v3.15%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.15)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-8b5cf6?style=for-the-badge)](#-download-matraki)
 [![Auto-correct entries](https://img.shields.io/badge/Auto--correct-38%2C592%20entries-10b981?style=for-the-badge)](data/autocorrect.json)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](LICENSE)
@@ -51,11 +51,11 @@ Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the 
 
 ## 📥 Download MatraKi
 
-Desktop **v1.2.0** · Android **v3.14** · all builds are free.
+Desktop **v1.2.0** · Android **v3.15** · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
-| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.14.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.14/MatraKi-Keyboard-v3.14.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.14) |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.15.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.15) |
 | **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
 | **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
 | **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
@@ -90,14 +90,15 @@ Desktop **v1.2.0** · Android **v3.14** · all builds are free.
 
 ## 📱 MatraKi for Android — Bangla Keyboard APK
 
-**MatraKi for Android v3.14** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
+**MatraKi for Android v3.15** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
 
-**[⬇ Download MatraKi-Keyboard-v3.14.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.14/MatraKi-Keyboard-v3.14.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.14) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+**[⬇ Download MatraKi-Keyboard-v3.15.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.15) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
 
 **Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Bijoy (classic) · National (Jatiya) · InScript · Avro Easy · Borno · Handwriting (হাতে লেখা) · English (QWERTY). Turn them on in Settings › Layouts; long-press the space bar to switch.
 
 **Features:**
-- **New in v3.14:** adjustable **key spacing** (horizontal 0–10 dp and vertical 0–14 dp, live while you move the slider, Settings › Themes › Keyboard look), a compact **emoji panel** with only the 158 most popular emoji (your recent and most-used first), and a lighter keyboard: layouts built once per session, no needless redraw when it opens, no allocations on key moves and glide, smaller APK.
+- **New in v3.15:** **themes in sections** with live previews and 21 new procedurally drawn themes — modern (Aurora, Sunset, Ocean, Neon, Nord, Frost, Blossom), **Bangladesh national days** (Ekushe · Shaheed Minar, Independence Day · National Memorial, Victory Day), **festivals** (Pohela Boishakh, Falgun, Monsoon, Nabanna, Shakrain) and **Islamic festivals** (Eid ul-Fitr, Eid ul-Adha, Ramadan, Shab-e-Barat · Qadr, Eid-e-Milad, Hijri New Year); the **photo theme** no longer changes the keyboard height (cropped to fit, EXIF-upright, top/middle/bottom, soft blur); a first-open **intro slideshow**; a bold, filled **number row**; a sideways-scrolling **emoji row** and new emoji collections (funny, feelings, love, Bangladesh, festivals & Eid)
+- **v3.14:** adjustable **key spacing** (horizontal 0–10 dp and vertical 0–14 dp, live while you move the slider, Settings › Themes › Keyboard look), a compact **emoji panel** with only the 158 most popular emoji (your recent and most-used first), and a lighter keyboard: layouts built once per session, no needless redraw when it opens, no allocations on key moves and glide, smaller APK.
 - **v3.13:** **MatraKi AI (মাত্রাকি এআই)** — a small language model that runs on the phone, offline and private: next-word prediction, word completion and 2–3 word phrase suggestions, better voice and spell-check picks, and personal learning that never leaves the phone ([how it was built](android/ai/MODEL.md)). Much faster start-up (memory-mapped binary dictionaries), suggestions computed off the UI thread, cached keyboard drawing, typing latency in Typing stats.
 - **v3.12:** live voice typing that writes into the field as you speak and keeps listening through pauses (long dictation), voice commands («দাঁড়ি», «কমা», «প্রশ্নবোধক», «নতুন লাইন», «মুছে ফেলো» / full stop, comma, new line, delete that) and automatic । / ? at the end, offline Bijoy ⇄ Unicode and সাধু ⇄ চলিত converters, Bangla spell check in the suggestion bar, one-tap Bangla date with বঙ্গাব্দ, ১২৩ ⇄ 123, a floating keyboard, a local crash log and a [privacy page](https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html).
 - **v3.11:** more accurate voice (best of 5 Google alternatives, AI cleanup with your context and words, Bangla digits), proximity-aware English autocorrect with contractions and i → I, up to 8 suggestions with next-word predictions that learn your word pairs, emoji organised into Unicode categories with a tab bar, Probhat checked against the standard with long-press conjuncts, faster dictionaries.
@@ -277,7 +278,7 @@ Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input meth
 
 <details>
 <summary><b>Is there an Android version?</b></summary>
-Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.14/MatraKi-Keyboard-v3.14.apk">MatraKi for Android v3.14</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.15/MatraKi-Keyboard-v3.15.apk">MatraKi for Android v3.15</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
 </details>
 
 <details>

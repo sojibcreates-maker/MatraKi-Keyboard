@@ -169,7 +169,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     // ---------------------------------------------------------------- views
-    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}|${prefs.floating}|${prefs.floatW}"
+    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.bgFocus}|${prefs.bgBlur}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}|${prefs.floating}|${prefs.floatW}"
 
     override fun onCreateInputView(): View {
         floatCard = null; floatHost = null
@@ -197,33 +197,28 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         content!!.addView(kbBox)
         r.addView(content, LinearLayout.LayoutParams(-1, -2))
         applyLayout()
+        // v3.15: one background drawable for gradient, art and photo themes. It has no size of its own, so the
+        // keyboard's height comes only from its keys (a photo of any shape no longer changes it).
+        val base = prefs.baseTheme(this)
         val bgFile = java.io.File(filesDir, "kb_bg.jpg")
-        if (!prefs.bgImage || !bgFile.exists()) {
-            val g = prefs.gradient()
-            if (g == 0) return r
-            val base = prefs.baseTheme(this)
-            return FrameLayout(this).apply {
-                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(base.bg, g))
-                addView(r, FrameLayout.LayoutParams(-1, -2))
-            }
-        }
-        // photo theme: picture (center-crop) + dim layer behind the keyboard
-        val frame = FrameLayout(this)
-        val bmp = decodeSampled(bgFile)
-        if (bmp != null) frame.addView(android.widget.ImageView(this).apply { setImageBitmap(bmp); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
-        val dimC = if (theme.dark) 0x000000 else 0xFFFFFF
-        frame.addView(View(this).apply { setBackgroundColor(((prefs.bgDim * 255 / 100) shl 24) or dimC) }, FrameLayout.LayoutParams(-1, -1))
-        frame.addView(r, FrameLayout.LayoutParams(-1, -2))
-        return frame
+        val photo = if (prefs.bgImage && bgFile.exists()) decodeSampled(bgFile, prefs.bgBlur) else null
+        val grad = prefs.gradient()
+        if (photo != null) r.background = Backdrop(base, 0, false, 0, photo, prefs.bgFocus, prefs.bgDim * 255 / 100, if (theme.dark) 0 else 0xFFFFFF)
+        else if (grad != 0) r.background = Backdrop(base, grad, true, 0, null, 0, 0, 0)
+        else if (base.bg2 != 0 || base.art != 0) r.background = Backdrop(base, base.bg2, false, base.art, null, 0, 0, 0)
+        return r
     }
 
-    /** Decodes the photo theme picture scaled down to about screen width (a full-size photo could run out of memory). */
-    private fun decodeSampled(f: java.io.File): android.graphics.Bitmap? = runCatching {
+    /**
+     * Decodes the photo theme picture just big enough to cover the keyboard (power-of-two sampling, so a huge photo
+     * never runs out of memory); «ঝাপসা» decodes it 8× smaller and lets bilinear scaling soften it.
+     */
+    private fun decodeSampled(f: java.io.File, soft: Boolean): android.graphics.Bitmap? = runCatching {
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(f.path, o)
-        val target = resources.displayMetrics.widthPixels.coerceAtLeast(480)
-        var sample = 1
-        while (o.outWidth / (sample * 2) >= target && o.outHeight / (sample * 2) >= target / 3) sample *= 2
+        val reqW = resources.displayMetrics.widthPixels.coerceAtLeast(480)
+        var sample = CropMath.sampleToCover(o.outWidth, o.outHeight, reqW, reqW / 2)
+        if (soft) sample *= 8
         android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
     }.getOrNull()
 
@@ -258,6 +253,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     private var strip: EmojiStrip? = null
+    private val STRIP_MAX = 48
     private var kbBox: LinearLayout? = null
     private fun showKeyboard() { selecting = false; content?.removeAllViews(); content?.addView(kbBox); refreshStrip(); applyLayout() }
     /** Swaps the key area for a panel: commits the word being typed and leaves emoji search first. */
@@ -273,7 +269,14 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun refreshStrip() {
         val s = strip ?: return
         s.visibility = if (prefs.emojiRow && layer == 0) android.view.View.VISIBLE else android.view.View.GONE
-        if (s.visibility == android.view.View.VISIBLE) s.setEmoji(prefs.topEmoji(prefs.emojiCount))
+        if (s.visibility == android.view.View.VISIBLE) {
+            // v3.15: most-used first (as many as «কয়টা ইমোজি» shows), then recent and popular ones a swipe away
+            val n = prefs.emojiCount
+            val seen = HashSet<String>(); val l = ArrayList<String>(STRIP_MAX)
+            fun add(e: String) { if (l.size < STRIP_MAX && seen.add(e)) l.add(e) }
+            prefs.topEmoji(n).forEach(::add); prefs.recentEmoji.forEach(::add); EmojiData.top().forEach(::add)
+            s.setEmoji(l, n)
+        }
     }
     private fun useEmoji(e: String) {
         commitComposing(false)

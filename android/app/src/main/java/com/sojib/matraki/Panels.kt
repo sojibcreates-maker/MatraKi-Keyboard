@@ -40,8 +40,32 @@ object EmojiData {
         topCache = out
         return out
     }
+    /**
+     * v3.15 curated collections (Unicode emoji only: an IME can insert text, not pictures). '+' joins a combo of
+     * several emoji that are typed together («💚❤️»). Each part is checked against the phone's emoji font.
+     */
+    class Collection(val bn: String, val en: String, val items: List<String>)
+    private val COLLECTIONS = listOf(
+        Triple("মজার", "Funny", "🤣 😂 😹 🤪 😜 😝 🤡 🙃 😏 🤭 🫢 🫣 🤫 🤓 😎 🥸 🤠 👻 💀 ☠️ 👽 🤖 🙈 🙉 🙊 🐒 🦥 🐸 🐔 🍌 💩 🫠 🥴 😵‍💫 🤯 🫥 😬 🤐 🤑 🤥 🧐 🗿 🤌 🫵 👀 🍿 🎭 😂+👌 🤣+💀 👀+🍿 🤡+💀 🫵+😂 🙈+🙈 😎+🔥 🤪+🎉"),
+        Triple("অনুভূতি", "Feelings", "🥹 🥺 😢 😭 😔 😞 😟 😕 🙁 ☹️ 😣 😖 😫 😩 😤 😠 😡 🤬 😰 😥 😓 😪 😮‍💨 😶‍🌫️ 🫤 😐 😑 😌 😊 ☺️ 🙂 🤗 🫂 😇 🥲 😮 😲 😳 🤩 🥳 💔 ❤️‍🩹 😔+💔 🥺+👉👈 🥹+🫶 😭+🙏 🤗+💞 😌+✨"),
+        Triple("ভালোবাসা", "Love", "❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 🩷 🩵 🩶 💕 💞 💓 💗 💖 💘 💝 💟 ❣️ ❤️‍🔥 😍 🥰 😘 😻 💑 💏 💌 🌹 💐 🫶 🤟 💍 💚+❤️ ❤️+🔥 🥰+💕 😘+💋 🌹+💌 💑+💞 🫶+✨ 💍+💖 💞+🌸"),
+        Triple("বাংলাদেশ", "Bangladesh", "🇧🇩 💚+❤️ 🟢+🔴 🇧🇩+❤️ ✊+🇧🇩 🏏+🇧🇩 🌺 🪷 🐅 🐟 🛶 ⛵ 🌾 🥭 🍵 ☕ 🍛 🍚 🥥 🌴 🌧️ ☔ 🏏 ✊ 🫡 🎖️ 🕯️ 🥀 ✍️ 📜 🕌 🌙 🎆 🎇 🎉 🏞️ 🐄 🐐 🦅 🌅 🌾+🛶 🐅+💚"),
+        Triple("উৎসব ও ঈদ", "Festivals & Eid", "🌙 ⭐ 🌟 ✨ 🕌 🤲 📿 🪔 🏮 🎁 🎊 🎉 🐄 🐐 🐑 🍬 🍮 🍲 🍖 🥘 🌙+✨ 🤲+🌙 🕌+✨ 🎉+🇧🇩 🪁 🌸 🌼 🥁 🎶"))
+    @Volatile private var colCache: List<Collection>? = null
+    fun collections(): List<Collection> {
+        colCache?.let { return it }
+        val probe = Paint()
+        val out = COLLECTIONS.map { (bn, en, raw) ->
+            Collection(bn, en, raw.split(' ').filter { it.isNotEmpty() }.mapNotNull { e ->
+                val parts = e.split('+')
+                if (parts.all { probe.hasGlyph(it) }) parts.joinToString("") else null
+            }.ifEmpty { raw.split(' ').filter { it.isNotEmpty() && !it.contains('+') } })
+        }
+        colCache = out
+        return out
+    }
     /** Off the main thread when the keyboard starts, so the panel opens instantly. */
-    fun warm(ctx: Context) { top(); skin(ctx, "👋", 1) }
+    fun warm(ctx: Context) { top(); collections(); skin(ctx, "👋", 1) }
 }
 
 /**
@@ -49,6 +73,8 @@ object EmojiData {
  * Only the rows inside the visible clip are drawn; the touched cell is highlighted.
  */
 class EmojiGrid(ctx: Context, private val onPick: (String) -> Unit) : View(ctx) {
+    /** v3.15: a sideways swipe across the grid (+1 = next collection, -1 = previous) */
+    var onSwipe: ((Int) -> Unit)? = null
     class Section(val title: String, val items: List<String>)
     var sections: List<Section> = emptyList(); set(v) { field = v; requestLayout(); invalidate() }
     /** v3.10 API kept: a single untitled section. */
@@ -109,7 +135,14 @@ class EmojiGrid(ctx: Context, private val onPick: (String) -> Unit) : View(ctx) 
                     bgp.color = pressColor; cellRect.set(cx - ce * 0.46f, cy - ce * 0.46f, cx + ce * 0.46f, cy + ce * 0.46f)
                     c.drawRoundRect(cellRect, ce * 0.2f, ce * 0.2f, bgp)
                 }
-                c.drawText(s.items[i], cx, cy + base, p)
+                val e = s.items[i]
+                if (e.length > 4) {
+                    // v3.15 combos (two or three emoji) shrink to fit their cell
+                    val full = ce * 0.62f; val wd = p.measureText(e)
+                    if (wd > ce * 0.92f) p.textSize = full * ce * 0.92f / wd
+                    c.drawText(e, cx, cy - (p.descent() + p.ascent()) / 2, p)
+                    p.textSize = full
+                } else c.drawText(e, cx, cy + base, p)
             }
         }
     }
@@ -136,6 +169,10 @@ class EmojiGrid(ctx: Context, private val onPick: (String) -> Unit) : View(ctx) 
             MotionEvent.ACTION_UP -> {
                 if (downSec >= 0 && kotlin.math.abs(e.y - dy) < cell / 3 && kotlin.math.abs(e.x - dx) < cell / 3)
                     sections.getOrNull(downSec)?.items?.getOrNull(downIdx)?.let(onPick)
+                else {
+                    val mx = e.x - dx; val my = e.y - dy
+                    if (kotlin.math.abs(mx) > cell * 1.4f && kotlin.math.abs(mx) > kotlin.math.abs(my) * 2f) onSwipe?.invoke(if (mx < 0) 1 else -1)
+                }
                 if (downSec >= 0) { downSec = -1; invalidate() }
             }
             MotionEvent.ACTION_CANCEL -> if (downSec >= 0) { downSec = -1; invalidate() }
@@ -168,35 +205,92 @@ object Ui {
     }
 }
 
-/** Row of the user's most-used emoji above the keys; the last cell opens the full emoji panel. */
+/**
+ * Row of emoji above the keys (the user's most-used first). v3.15: the row scrolls sideways with a smooth fling, so
+ * many more emoji are one swipe away; the ⋯ cell stays pinned on the right and opens the full emoji panel. Cells keep
+ * the width set by «কয়টা ইমোজি দেখাবে»; only the visible cells are drawn and onDraw allocates nothing.
+ */
 class EmojiStrip(ctx: Context, private val th: Theme, private val hRow: Int, private val onPick: (String) -> Unit,
                  private val onMore: () -> Unit) : View(ctx) {
     private var items: List<String> = emptyList()
+    private var visible = 9
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private var pressed = -1
     private val pr = RectF()
-    fun setEmoji(l: List<String>) { if (l != items) { items = l; invalidate() } }
-    private val cells get() = items.size + 1
+    private var pos = 0f
+    private val scroller = android.widget.OverScroller(ctx)
+    private var vt: android.view.VelocityTracker? = null
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+    private val minFling = android.view.ViewConfiguration.get(ctx).scaledMinimumFlingVelocity
+    private val maxFling = android.view.ViewConfiguration.get(ctx).scaledMaximumFlingVelocity
+    private var downX = 0f; private var lastX = 0f; private var dragging = false
+    /** [l] = emoji in order; [shown] = how many fit in the width before scrolling. */
+    fun setEmoji(l: List<String>, shown: Int = visible) {
+        val v = shown.coerceIn(4, 16)
+        if (l != items || v != visible) { items = l; visible = v; pos = pos.coerceIn(0f, maxPos()); invalidate() }
+    }
+    private val cw get() = if (width > 0) width / (visible + 1f) else 1f
+    private fun area() = width - cw
+    private fun maxPos() = maxOf(0f, items.size * cw - area())
     override fun onDraw(c: Canvas) {
         c.drawColor(th.bg)
-        val cw = width / cells.toFloat(); val cy = height / 2f
-        if (pressed >= 0) { dot.color = th.keyPressed; pr.set(pressed * cw + 4, 4f, (pressed + 1) * cw - 4, height - 4f); c.drawRoundRect(pr, height / 2f, height / 2f, dot) }
+        val cw = cw; val cy = height / 2f; val area = area()
         p.textSize = height * 0.55f
-        items.forEachIndexed { i, e -> c.drawText(e, i * cw + cw / 2, cy - (p.descent() + p.ascent()) / 2, p) }
-        dot.color = th.hint; val mx = items.size * cw + cw / 2; val r = height * 0.045f
+        val base = -(p.descent() + p.ascent()) / 2
+        c.save(); c.clipRect(0f, 0f, area, height.toFloat())
+        val first = (pos / cw).toInt().coerceAtLeast(0); val last = minOf(items.size - 1, ((pos + area) / cw).toInt())
+        for (i in first..last) {
+            val x = i * cw - pos
+            if (i == pressed) { dot.color = th.keyPressed; pr.set(x + 4, 4f, x + cw - 4, height - 4f); c.drawRoundRect(pr, height / 2f, height / 2f, dot) }
+            val e = items[i]
+            if (e.length > 4) {
+                val full = p.textSize; val wd = p.measureText(e)
+                if (wd > cw * 0.94f) p.textSize = full * cw * 0.94f / wd
+                c.drawText(e, x + cw / 2, cy - (p.descent() + p.ascent()) / 2, p); p.textSize = full
+            } else c.drawText(e, x + cw / 2, cy + base, p)
+        }
+        c.restore()
+        // pinned ⋯ cell (a hairline marks where the scrolling row ends)
+        if (pos < maxPos() - 1f) { dot.color = th.border; c.drawRect(area - 1f, height * 0.25f, area, height * 0.75f, dot) }
+        if (pressed == MORE) { dot.color = th.keyPressed; pr.set(area + 4, 4f, width - 4f, height - 4f); c.drawRoundRect(pr, height / 2f, height / 2f, dot) }
+        dot.color = th.hint; val mx = area + cw / 2; val r = height * 0.045f
         for (k in -1..1) c.drawCircle(mx + k * r * 3.2f, cy, r, dot)
     }
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) { pos = scroller.currX.toFloat().coerceIn(0f, maxPos()); postInvalidateOnAnimation() }
+    }
+    private fun cellAt(x: Float): Int = if (x >= area()) MORE else ((x + pos) / cw).toInt().let { if (it < items.size) it else -1 }
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val i = (e.x / (width / cells.toFloat())).toInt().coerceIn(0, cells - 1)
-        when (e.action) {
-            MotionEvent.ACTION_DOWN -> { pressed = i; invalidate() }
-            MotionEvent.ACTION_UP -> { pressed = -1; invalidate(); if (i < items.size) onPick(items[i]) else onMore() }
-            MotionEvent.ACTION_CANCEL -> { pressed = -1; invalidate() }
+        val v = vt ?: android.view.VelocityTracker.obtain().also { vt = it }
+        v.addMovement(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!scroller.isFinished) { scroller.forceFinished(true); pressed = -1 } else pressed = cellAt(e.x)
+                downX = e.x; lastX = e.x; dragging = false; parent?.requestDisallowInterceptTouchEvent(true); invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && kotlin.math.abs(e.x - downX) > slop && pressed != MORE && maxPos() > 0f) { dragging = true; pressed = -1 }
+                if (dragging) { pos = (pos - (e.x - lastX)).coerceIn(0f, maxPos()); invalidate() }
+                lastX = e.x
+            }
+            MotionEvent.ACTION_UP -> {
+                if (dragging) {
+                    v.computeCurrentVelocity(1000, maxFling.toFloat())
+                    val vx = v.xVelocity
+                    if (kotlin.math.abs(vx) > minFling) { scroller.fling(pos.toInt(), 0, -vx.toInt(), 0, 0, maxPos().toInt(), 0, 0); postInvalidateOnAnimation() }
+                } else {
+                    val i = cellAt(e.x)
+                    if (i == pressed && i == MORE) onMore() else if (i == pressed && i >= 0) onPick(items[i])
+                }
+                pressed = -1; dragging = false; invalidate(); v.recycle(); vt = null
+            }
+            MotionEvent.ACTION_CANCEL -> { pressed = -1; dragging = false; invalidate(); v.recycle(); vt = null }
         }
         return true
     }
+    companion object { private const val MORE = -2 }
 }
 
 /** Candidate strip / toolbar on top of the keyboard (Onyx pill style). */
@@ -369,8 +463,9 @@ class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (S
                  onDelete: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit = {}) : LinearLayout(ctx) {
     init {
         orientation = VERTICAL; setBackgroundColor(th.bg)
-        // v3.14: one compact grid of top emoji, no category tabs: the user's recent / most-used first, then the
-        // popular list (duplicates removed), with the chosen skin tone
+        // v3.14 grid of top emoji (recent / most-used first) stays the first section; v3.15 adds curated collections
+        // (funny, feelings, love, Bangladesh, festivals) as titled sections of the same single canvas, reached from a
+        // light chip row or by swiping sideways across the grid.
         val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; isFillViewport = false }
         val grid = EmojiGrid(ctx) { e ->
             onEmoji(e)
@@ -385,9 +480,38 @@ class EmojiPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onEmoji: (S
         prefs.recentEmoji.take(16).forEach(::add)
         prefs.topEmoji(16).forEach(::add)
         EmojiData.top().forEach(::add)
-        grid.items = list
+        val en = prefs.uiEnglish
+        val cols = EmojiData.collections()
+        grid.sections = listOf(EmojiGrid.Section("", list)) + cols.map { c -> EmojiGrid.Section(if (en) c.en else c.bn, if (tone > 0) c.items.map { EmojiData.skin(ctx, it, tone) } else c.items) }
         sv.addView(grid)
-        addView(sv, LayoutParams(-1, height - Ui.dp(ctx, 46f)).apply { topMargin = Ui.dp(ctx, 4f) })
+        // chip row: ★ (recent & popular) then one chip per collection
+        val chipH = Ui.dp(ctx, 34f)
+        val chips = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 4f), 0) }
+        val labels = listOf(if (en) "★ Recent" else "★ সাম্প্রতিক") + cols.map { if (en) it.en else it.bn }
+        val chipViews = ArrayList<TextView>()
+        val selBg = Ui.bg((th.accent and 0x00FFFFFF) or 0x40000000, chipH / 2f)
+        var cur = -1
+        fun select(i: Int) {
+            if (i == cur) return; cur = i
+            chipViews.forEachIndexed { k, v -> v.background = if (k == i) selBg else null; v.setTextColor(if (k == i) th.text else th.hint) }
+        }
+        val chipScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+        fun jump(i: Int) {
+            val t = i.coerceIn(0, labels.size - 1)
+            select(t); sv.smoothScrollTo(0, grid.sectionTop(t))
+            chipViews.getOrNull(t)?.let { chipScroll.smoothScrollTo(maxOf(0, it.left - Ui.dp(ctx, 40f)), 0) }
+        }
+        labels.forEachIndexed { i, l ->
+            val tv = Ui.chip(ctx, l, th, 13.5f).apply { setPadding(Ui.dp(ctx, 12f), 0, Ui.dp(ctx, 12f), 0); setOnClickListener { jump(i) } }
+            chipViews.add(tv)
+            chips.addView(tv, LayoutParams(LayoutParams.WRAP_CONTENT, chipH - Ui.dp(ctx, 6f)).apply { setMargins(Ui.dp(ctx, 2f), Ui.dp(ctx, 3f), Ui.dp(ctx, 2f), Ui.dp(ctx, 3f)) })
+        }
+        select(0)
+        chipScroll.addView(chips)
+        addView(chipScroll, LayoutParams(-1, chipH))
+        sv.setOnScrollChangeListener { _, _, y, _, _ -> select(grid.sectionAt(y + Ui.dp(ctx, 8f))) }
+        grid.onSwipe = { d -> jump(cur + d) }
+        addView(sv, LayoutParams(-1, height - Ui.dp(ctx, 46f) - chipH))
         val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val r = Ui.dp(ctx, 10f).toFloat()
         val m = Ui.dp(ctx, 3f)
