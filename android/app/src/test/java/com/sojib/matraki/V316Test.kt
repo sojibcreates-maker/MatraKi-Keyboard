@@ -54,13 +54,15 @@ class V316Test {
         assertEquals(KeyAnim.NONE, KeyAnim.effective(true, 99, 1f))
         for (s in KeyAnim.ids) assertEquals(s, KeyAnim.effective(true, s, 1f))
         assertEquals(KeyAnim.ids.size, KeyAnim.labels.size)
-        for (sc in floatArrayOf(0.5f, 1f, 1.5f, 10f)) { val d = KeyAnim.duration(sc); assertTrue("≤150 ms: $d", d in KeyAnim.MIN_MS..KeyAnim.MAX_MS) }
+        // v3.17: 180–250 ms (was ≤ 150 ms, too short to see under the finger)
+        for (sc in floatArrayOf(0.5f, 1f, 1.5f, 10f)) { val d = KeyAnim.duration(sc); assertTrue("180–250 ms: $d", d in KeyAnim.MIN_MS..KeyAnim.MAX_MS) }
         assertEquals(0L, KeyAnim.duration(0f))
         assertEquals(1f, KeyAnim.progress(100, 0, 0), 0f)
         var last = -1f
         for (ms in 0L..200L step 10) { val t = KeyAnim.progress(1000 + ms, 1000, 150); assertTrue(t >= last && t in 0f..1f); last = t }
         assertEquals(1f, last, 0f)
-        for (i in 0..20) { val s = KeyAnim.popScale(i / 20f); assertTrue("pop $s", s in 0.919f..1f) }
+        // v3.17: «পপ» grows the key (up to +12 %) instead of an 8 % dip hidden under the finger
+        for (i in 0..20) { val s = KeyAnim.popScale(i / 20f); assertTrue("pop $s", s in 1f..1.1201f) }
         assertEquals(1f, KeyAnim.popScale(1f), 1e-4f); assertEquals(1f, KeyAnim.popScale(0f), 1e-4f)
         assertEquals(0, KeyAnim.fade(1f, 0xFF)); assertEquals(0x80, KeyAnim.fade(0f, 0x80))
         assertEquals(0f, KeyAnim.easeOut(0f), 0f); assertEquals(1f, KeyAnim.easeOut(1f), 0f)
@@ -108,7 +110,7 @@ class V316Test {
     }
 
     @Test fun introIsAllBangla() {
-        for (s in IntroArt.slides) for (txt in listOf(s.bn, s.bodyBn)) {
+        for (s in LuxIntro.slides) for (txt in listOf(s.line1, s.line2, s.body, s.button, LuxIntro.SKIP)) {
             assertFalse("Latin letters in «$txt»", txt.any { it in 'a'..'z' || it in 'A'..'Z' })
             assertFalse("arrow glyph (missing in Tiro) in «$txt»", txt.any { it in '\u2190'..'\u21FF' || it in '\u27F0'..'\u27FF' || it in '\u2794'..'\u27BF' })
         }

@@ -33,9 +33,25 @@ enum class Mode(val short: String, val title: String) {
     ENGLISH("EN", "English"), PHONETIC("ফনেটিক", "ফনেটিক"), PROBHAT("প্রভাত", "প্রভাত"),
     UNIJOY("ইউনিজয়", "ইউনিজয়"), BORNO("বর্ণমালা", "বর্ণমালা"),
     JATIYA("জাতীয়", "জাতীয়"), BIJOY("বিজয়", "বিজয়"), INSCRIPT("ইনস্ক্রিপ্ট", "ইনস্ক্রিপ্ট"), AVRO_EASY("অভ্র", "অভ্র ইজি"),
-    HANDWRITING("হাতে", "হাতে লেখা");
+    HANDWRITING("হাতে", "হাতে লেখা"),
+    /** v3.17 Arabic (standard Arabic 101 positions); in the language cycle only when turned on (default off). */
+    ARABIC("عربي", "العربية");
     /** Fixed Bangla layouts whose keys type Bangla letters directly (word buffer + dictionary completions). */
     val fixedBangla get() = this == PROBHAT || this == UNIJOY || this == BORNO || this == JATIYA || this == BIJOY || this == INSCRIPT || this == AVRO_EASY
+}
+
+/**
+ * v3.17: which layouts the language (🌐) key cycles through. Pure (unit-tested): the enabled set in [Mode] order;
+ * when nothing valid is saved, every layout except the opt-in Arabic one, so an existing user's cycle never changes.
+ */
+object LangCycle {
+    val optIn = setOf(Mode.ARABIC)
+    fun enabled(saved: Set<String>): List<Mode> =
+        Mode.values().filter { it.name in saved }.ifEmpty { Mode.values().filter { it !in optIn } }
+    fun next(saved: Set<String>, current: Mode): Mode {
+        val l = enabled(saved)
+        return l[(l.indexOf(current) + 1).mod(l.size)]
+    }
 }
 
 object Layouts {
@@ -183,8 +199,41 @@ object Layouts {
         val k = pc(l, s, pop, spop); return Key(k.label, k.type, k.shiftLabel, k.popup, 1.2f, k.shiftPopup)
     }
 
+    // ---------------------------------------------------------------- v3.17 Arabic
+    /** Arabic-Indic digits ١٢٣ (with the digit setting on) or ASCII digits, the other kind on long-press. */
+    private const val arDigits = "١٢٣٤٥٦٧٨٩٠"
+    fun arabicNumberRow(arabicDigits: Boolean): List<Key> = (0 until 10).map {
+        val d = (if (arabicDigits) arDigits else enDigits)[it].toString()
+        val alt = (if (arabicDigits) enDigits else arDigits)[it].toString()
+        Key(d, KType.CHAR, d, listOf(alt))
+    }
+    /** Harakat (fatha, damma, kasra, shadda, sukun, tanween ×3): typed as the bare mark, shown on a tatweel. */
+    val harakat = listOf("\u064E", "\u064F", "\u0650", "\u0651", "\u0652", "\u064B", "\u064C", "\u064D")
+    private fun ar(l: String, s: String, pop: String = "") =
+        Key(l, KType.CHAR, s, (listOf(s) + pop.split(' ')).filter { it.isNotEmpty() }.distinct(), 1f,
+            (listOf(l) + pop.split(' ')).filter { it.isNotEmpty() }.distinct())
+    /**
+     * Standard Arabic (101) letter positions: ض ص ث ق ف غ ع ه خ ح ج / ش س ي ب ل ا ت ن م ك ط / ئ ء ؤ ر لا ى ة و ز ظ د.
+     * ⇧ gives the harakat and hamza forms (ض→َ ص→ً ث→ُ ق→ٌ … ش→ِ س→ٍ ء→ْ ا→أ ى→آ غ→إ), long-press gives the same plus
+     * all eight harakat on ا/و/ي and the alef forms أ إ آ ٱ.
+     */
+    fun arabic(): List<List<Key>> {
+        val h = harakat.joinToString(" ")
+        return listOf(
+            listOf(ar("ض", "\u064E", h), ar("ص", "\u064B"), ar("ث", "\u064F"), ar("ق", "\u064C"), ar("ف", "لإ", "ڤ"), ar("غ", "إ"),
+                ar("ع", "\u0651", h), ar("ه", "÷", "ة"), ar("خ", "×"), ar("ح", "؛"), ar("ج", "ـ", "چ")),
+            listOf(ar("ش", "\u0650", h), ar("س", "\u064D"), ar("ي", "ئ", "ى $h"), ar("ب", "پ"), ar("ل", "لأ", "لإ لآ"), ar("ا", "أ", "إ آ ٱ ء $h"),
+                ar("ت", "ـ"), ar("ن", "،"), ar("م", "/"), ar("ك", ":", "گ"), ar("ط", "\"")),
+            listOf(Key("⇧", KType.SHIFT, weight = 1.2f), ar("ئ", "~"), ar("ء", "\u0652", h), ar("ؤ", "}"), ar("ر", "{"), ar("لا", "لآ", "لأ لإ"),
+                ar("ى", "آ"), ar("ة", "'"), ar("و", ",", "ؤ $h"), ar("ز", "."), ar("ظ", "؟"), ar("د", "ذ"), Key("⌫", KType.DELETE, weight = 1.2f)),
+            listOf(Key("?123", KType.SYMBOLS, weight = 1.5f), Key("،", KType.CHAR, "،", listOf("؛", "؟", "!", ":", "😊"), 1f),
+                Key(Mode.ARABIC.short, KType.LANG, weight = 1.1f), Key("العربية", KType.SPACE, weight = 4.4f),
+                Key(".", KType.PUNCT, ".", listOf("؟", "!", "،", "؛", ":", "«", "»"), 1f), Key("⏎", KType.ENTER, weight = 1.5f))
+        )
+    }
+
     fun symbols(mode: Mode): List<List<Key>> {
-        val bn = mode != Mode.ENGLISH
+        val bn = mode != Mode.ENGLISH && mode != Mode.ARABIC
         return listOf(
             numberRow(bn),
             "@ # ৳ & - + ( ) / _".split(' ').map { Key(it, KType.CHAR, it, if (it == "৳") listOf("$", "€", "£", "₹", "¥") else emptyList()) },

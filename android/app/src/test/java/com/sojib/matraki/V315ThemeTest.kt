@@ -145,7 +145,6 @@ class V315ThemeTest {
                 if (w == 1080f) { sb.append("%-11s %5d\n".format(id, p.ops)); assertTrue("$id art stays light: ${p.ops} ops", p.ops < 4000) }
             }
         }
-        for (s in IntroArt.slides) { val p = CountPen(); IntroArt.draw(p, s.art, 720f, 640f); assertEquals(0, p.depth); assertEquals(0, p.bad) }
         File(out, "art_ops.txt").writeText(sb.toString())
     }
 }

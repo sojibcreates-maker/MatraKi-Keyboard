@@ -250,16 +250,23 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }.getOrDefault(1f)
 
-    /** v3.16 optional slide-up of the keys when the keyboard opens (≤ 150 ms, off by default). */
+    /**
+     * Optional slide-up of the keys when the keyboard opens (off by default). v3.17: it was a 36 dp, ≤ 150 ms nudge
+     * that finished while Android's own keyboard-window animation was still running, so it was never seen; now the
+     * keys rise about a third of their height from transparent over 200–320 ms, after the window is on screen.
+     */
     override fun onWindowShown() {
         super.onWindowShown()
         val v = content ?: return
         val sc = animScale()
-        if (!prefs.animOn || !prefs.animOpen || sc <= 0f) return
+        val ms = KeyAnim.openDuration(sc)
+        if (!prefs.animOn || !prefs.animOpen || ms <= 0L) return
         runCatching {
             v.animate().cancel()
-            v.translationY = Ui.dp(this, 36f).toFloat(); v.alpha = 0.55f
-            v.animate().translationY(0f).alpha(1f).setDuration(KeyAnim.duration(sc)).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+            val dist = maxOf(Ui.dp(this, 56f).toFloat(), (if (v.height > 0) v.height else Ui.dp(this, 240f)) * 0.35f)
+            v.translationY = dist; v.alpha = 0f
+            v.animate().translationY(0f).alpha(1f).setStartDelay(60).setDuration(ms)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f)).withLayer().start()
         }
     }
     override fun onWindowHidden() {
@@ -595,7 +602,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun voiceBangla(): Boolean = when (prefs.voiceLang) {
         "bn" -> true
         "en" -> false
-        else -> if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH
+        else -> if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH && mode != Mode.ARABIC
     }
 
     /**
@@ -823,7 +830,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         "auto" -> null
         "bn" -> "bn"
         "en" -> "en"
-        else -> if (if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH) "bn" else "en"
+        else -> if (mode == Mode.ARABIC) null else if (if (mode == Mode.HANDWRITING) prefs.hwLang != "en" else mode != Mode.ENGLISH) "bn" else "en"
     }
 
     private fun startWhisper() {
@@ -991,8 +998,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             else -> {
                 val base = when (mode) { Mode.ENGLISH -> Layouts.english(); Mode.PHONETIC -> Layouts.phonetic(); Mode.PROBHAT -> Layouts.probhat(); Mode.UNIJOY -> Layouts.unijoy(); Mode.BORNO -> Layouts.borno()
                     Mode.JATIYA -> Layouts.jatiya(); Mode.BIJOY -> Layouts.bijoy(); Mode.INSCRIPT -> Layouts.inscript(); Mode.AVRO_EASY -> Layouts.avroEasy()
-                    Mode.HANDWRITING -> Layouts.english() }
-                if (prefs.numberRow) listOf(Layouts.numberRow(mode != Mode.ENGLISH && prefs.banglaDigits)) + base else base
+                    Mode.HANDWRITING -> Layouts.english(); Mode.ARABIC -> Layouts.arabic() }
+                if (!prefs.numberRow) base
+                else if (mode == Mode.ARABIC) listOf(Layouts.arabicNumberRow(prefs.banglaDigits)) + base
+                else listOf(Layouts.numberRow(mode != Mode.ENGLISH && prefs.banglaDigits)) + base
             }
         } }
         v.numberRowIndex = if (layer == 0 && prefs.numberRow) 0 else -1
@@ -1000,7 +1009,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.rows = rows
         v.shift = shift
         v.glideEnabled = prefs.glide && layer == 0 && !restricted && (mode == Mode.ENGLISH || mode == Mode.PHONETIC)
-        v.spaceLabel = if (!prefs.spaceLabel) "" else if (mode == Mode.ENGLISH) "MatraKi · English" else "মাত্রা-কী · ${mode.title}"
+        v.spaceLabel = if (!prefs.spaceLabel) "" else if (mode == Mode.ENGLISH) "MatraKi · English" else if (mode == Mode.ARABIC) "MatraKi · العربية" else "মাত্রা-কী · ${mode.title}"
     }
 
     // ---------------------------------------------------------------- lifecycle
@@ -1173,6 +1182,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             Mode.INSCRIPT -> if (isBangla(text)) { inscriptAppend(text); updateProbhat() } else plainText(text)
             Mode.BIJOY -> if (isBangla(text)) { bijoyAppend(text); updateProbhat() } else plainText(text)
             Mode.HANDWRITING -> plainText(text)
+            // v3.17 Arabic: letters, harakat and punctuation are committed as typed (RTL is the editor's job);
+            // no Bangla/English word buffer, so no suggestions, AI or autocorrect run on Arabic text
+            Mode.ARABIC -> { commitComposing(false); ic.commitText(text, 1); afterNonWord() }
         }
         if (shift == 1) { shift = 0; kb?.shift = 0 }
     }
@@ -1335,15 +1347,14 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun showLayoutPicker() {
         commitComposing(false)
         if (emojiQuery != null) endEmojiSearch()
-        pickModes = Mode.values().filter { it.name in prefs.enabledModes }.ifEmpty { Mode.values().toList() }
+        pickModes = LangCycle.enabled(prefs.enabledModes)
         val l = pickModes.map { (if (it == mode) "✓ " else "") + it.title } + "⌨ অন্য কিবোর্ড"
         candWords = l; pickList = l; defaultIdx = pickModes.indexOf(mode); predictions = false
         bar?.showCandidates(l, defaultIdx)
     }
 
     private fun cycleMode() {
-        val enabled = Mode.values().filter { it.name in prefs.enabledModes }.ifEmpty { Mode.values().toList() }
-        mode = enabled[(enabled.indexOf(mode) + 1) % enabled.size]
+        mode = LangCycle.next(prefs.enabledModes, mode)
         if (!restricted) prefs.mode = mode.name
         layer = 0; shift = 0; updateAutoCap(); applyLayout()
         // v3.16: no popup on a language switch (the LANG key itself shows the new layout's name)
@@ -1420,7 +1431,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             if (prefs.doubleSpace && now - lastSpaceAt < 450 && layer == 0) {
                 val b = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
                 if (b.length == 2 && b[1] == ' ' && !b[0].isWhitespace() && b[0] != '.' && b[0] != '।') {
-                    ic.deleteSurroundingText(1, 0); ic.commitText(if (mode == Mode.ENGLISH) ". " else "। ", 1)
+                    ic.deleteSurroundingText(1, 0); ic.commitText(if (mode == Mode.ENGLISH || mode == Mode.ARABIC) ". " else "। ", 1)
                     lastSpaceAt = 0; afterNonWord(); return
                 }
             }

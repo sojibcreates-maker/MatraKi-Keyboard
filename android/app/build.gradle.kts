@@ -12,8 +12,8 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 29
-        versionName = "3.16"
+        versionCode = 30
+        versionName = "3.17"
     }
     // Release signing: values come from a gitignored keystore.properties file
     // (storeFile, storePassword, keyAlias, keyPassword) or environment variables

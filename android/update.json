@@ -1,12 +1,12 @@
 {
-  "versionCode": 29,
-  "versionName": "3.16",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.16.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.16.apk",
+  "versionCode": 30,
+  "versionName": "3.17",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.17.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.17.apk",
   "minSdk": 24,
-  "date": "2026-12-03",
-  "notes_bn": "ইমোজি সারির «⋯» চাপলে কিবোর্ড বন্ধ হয়ে যাওয়ার সমস্যা ঠিক করা হয়েছে; কোনো প্যানেল খুলতে সমস্যা হলেও এখন কিবোর্ড চলতে থাকবে (ত্রুটি ক্র্যাশ লগে জমা থাকে)\nনতুন থিম: «মুক্তিযুদ্ধ» (মুক্তিযুদ্ধ ১৯৭১ · লাল সূর্য ও ধানক্ষেত, শিখা চিরন্তন, শহীদ বুদ্ধিজীবী স্মৃতিসৌধ, ১৬ ডিসেম্বর · বিজয়ের মানচিত্র), «মিনিমাল» (কাগজ, মনো, মনো কালো, স্লেট, পাথর, সেজ সবুজ, কুয়াশা, খাঁটি কালো, খাঁটি সাদা) আর «ভালোবাসা» (হৃদয়, গোলাপ, গোলাপি আভা, ভালোবাসার রেখা)\nকী চাপার হালকা অ্যানিমেশন: সেটিংস › থিম › «অ্যানিমেশন» থেকে চালু/বন্ধ আর ধরন বেছে নিন: কিছু না, রিপল, পপ, গ্লো, স্পার্কল; চাইলে কিবোর্ড খোলার সময় নিচ থেকে উঠে আসবে\nভাষা বদলালে আর কোনো পপআপ আসে না\nপ্রথমবার খোলার পরিচিতি এখন পুরোপুরি বাংলায়, তীর চিহ্নের জায়গায় আর বাক্স দেখায় না",
-  "notes_en": "Fixed: tapping «⋯» on the emoji row closed the keyboard; a panel that fails to open now leaves the keyboard running (the error goes to the crash log)\nNew themes: Liberation War (Liberation War 1971 · red sun over paddy, Eternal Flame, Martyred Intellectuals Memorial, 16 December · victory map), Minimal (Paper, Mono, Mono Dark, Slate, Stone, Sage, Mist, Pure Black, Pure White) and Love (Hearts, Roses, Pink Glow, Love Line)\nLight key-press animations: Settings › Themes › «Animation» — on/off and a style: None, Ripple, Pop, Glow, Sparkle; optional slide-up when the keyboard opens\nNo more popup when you switch language\nThe first-open intro is now fully in Bangla, and the arrow no longer shows as a box",
-  "sha256": "81e94b582acb492e35e974ddff8eb872a3cae209be5f5bc28c33814b20ac215d",
-  "size": 6478778
+  "date": "2026-12-04",
+  "notes_bn": "পুরো অ্যাপের নতুন প্রিমিয়াম, হালকা ডিজাইন: হাতির দাঁত রঙের পাতা, সাদা কার্ড, সোনালি বোতাম, সুইচ, স্লাইডার আর বাছাই, বড় শিরোনাম, গোছানো সেটিংস আর নতুন আইকন\nপ্রথমবার খোলার পরিচিতি নতুন করে: কাচের কার্ড, সোনালি শিরোনাম আর হালকা ঝলক; «চালু করুন» চাপলেই কিবোর্ড সেটিংস খুলবে\nনতুন অপশন: সেটিংস › থিম › «অ্যাপের রং কিবোর্ডের থিমে» চালু করলে অ্যাপ কিবোর্ডের থিমের রং নেবে (শুরুতে বন্ধ)\nকী চাপার অ্যানিমেশন এখন সত্যিই দেখা যায়: আঙুল তোলার পরেও ইফেক্টটা শেষ হয়, সাথে থিম পাতায় লাইভ প্রিভিউ\nনতুন «কাতার» থিম (৫টি): কাতারের পতাকা, দোহার রাত, মরুভূমির সূর্যাস্ত, ১৮ ডিসেম্বর · কাতার জাতীয় দিবস, মুক্তা ও সাগর; এখন মোট ৬০টি থিম\nনতুন আরবি লেআউট (العربية): লেআউট পাতা থেকে চালু করুন, হরকত ও হামযা আছে",
+  "notes_en": "A new premium, light design for the whole app: ivory pages, white cards, gold buttons, toggles, sliders and pickers, big headers, grouped settings and new icons\nA redesigned first-open intro: a glass card, gold headlines and a soft shine; «Turn on» opens the keyboard settings\nNew option: Settings › Themes › «App colours follow the keyboard theme» (off by default)\nKey-press animations are now actually visible: the effect finishes after you lift your finger, with a live preview on the Themes page\nNew Qatar themes (5): Qatar flag, Doha night, Desert sunset, 18 December · Qatar National Day, Pearls and sea; 60 themes in total\nNew Arabic layout (العربية): turn it on from the Layouts page, with harakat and hamza",
+  "sha256": "0ab975c88da8e6e25b3c0d19a31f60966190ed72362569dae2fe8285e51ccc21",
+  "size": 6497030
 }

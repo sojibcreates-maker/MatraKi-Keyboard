@@ -69,8 +69,17 @@ object ThemeArt {
     const val HEARTS = 40
     const val ROSES = 41
     const val LOVE_LINE = 42
+    // v3.17 Qatar (flag's serrated edge, an abstract Doha skyline, dunes, National Day fireworks, pearls and a dhow; no people, no logos)
+    const val QATAR_FLAG = 50
+    const val DOHA_SKYLINE = 51
+    const val DUNES = 52
+    const val QATAR_DAY = 53
+    const val PEARL_SEA = 54
     val all = intArrayOf(BLOBS, WAVES, NEON_GRID, SHAHEED_MINAR, SMRITI_SOUDHO, VICTORY, ALPONA, MARIGOLD, PADDY, RAIN, KITES,
-        CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES, MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP, HEARTS, ROSES, LOVE_LINE)
+        CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES, MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP, HEARTS, ROSES, LOVE_LINE,
+        QATAR_FLAG, DOHA_SKYLINE, DUNES, QATAR_DAY, PEARL_SEA)
+    /** v3.17 Qatar motifs. */
+    val qatar = intArrayOf(QATAR_FLAG, DOHA_SKYLINE, DUNES, QATAR_DAY, PEARL_SEA)
     /** v3.16 Liberation War motifs (no figures). */
     val mukti = intArrayOf(MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP)
     val love = intArrayOf(HEARTS, ROSES, LOVE_LINE, BLOBS)
@@ -138,6 +147,126 @@ object ThemeArt {
             HEARTS -> hearts(p, w, h, m, i1, i2)
             ROSES -> roses(p, w, h, m, i1, i2)
             LOVE_LINE -> loveLine(p, w, h, m, i1, i2)
+            QATAR_FLAG -> qatarFlag(p, w, h, m, i1, i2)
+            DOHA_SKYLINE -> dohaSkyline(p, w, h, m, i1, i2)
+            DUNES -> dunes(p, w, h, m, i1, i2)
+            QATAR_DAY -> qatarDay(p, w, h, m, i1, i2)
+            PEARL_SEA -> pearlSea(p, w, h, m, i1, i2)
+        }
+    }
+
+    // ------------------------------------------------------------------ v3.17 Qatar
+    /** The flag's white hoist band with its nine-point serrated edge (Qatar maroon #8A1538 is the theme's background). */
+    fun serratedBand(p: Pen, x0: Float, bw: Float, tw: Float, h: Float, c: Int) {
+        p.fill(c)
+        p.moveTo(x0, 0f); p.lineTo(x0 + bw, 0f)
+        val sh = h / 9f
+        for (i in 0 until 9) { p.lineTo(x0 + bw + tw, i * sh + sh / 2f); p.lineTo(x0 + bw, (i + 1) * sh) }
+        p.lineTo(x0, h); p.closeFill()
+    }
+
+    private fun qatarFlag(p: Pen, w: Float, h: Float, m: Float, white: Int, maroon: Int) {
+        p.glow(w * 0.85f, h * 0.2f, m * 0.9f, a(maroon, 0x70))
+        p.glow(w * 0.6f, h * 1.0f, m * 0.7f, a(0xFF000000.toInt(), 0x40))
+        // fine diagonal weave in the maroon field (quiet texture)
+        p.fill(a(white, 0x10))
+        val lw = max(1f, m * 0.003f); var x = w * 0.2f
+        while (x < w + h) { p.line(x, 0f, x - h, h, lw); x += m * 0.09f }
+        serratedBand(p, 0f, w * 0.13f, w * 0.045f, h, a(white, 0xF2))
+    }
+
+    /** Doha at night, abstract: generic towers of different shapes over the bay, lit windows, their reflections. */
+    private fun dohaSkyline(p: Pen, w: Float, h: Float, m: Float, tower: Int, light: Int) {
+        seed = 51
+        for (k in 0 until 50) { p.fill(a(0xFFFFFFFF.toInt(), 0x30 + (rnd() * 0x70).toInt())); p.circle(w * rnd(), h * rnd() * 0.5f, m * (0.002f + rnd() * 0.004f)) }
+        p.glow(w * 0.84f, h * 0.16f, m * 0.22f, a(light, 0x50)); p.fill(a(light, 0xD0)); p.crescent(w * 0.84f, h * 0.16f, m * 0.06f, m * 0.025f, -m * 0.012f, m * 0.055f)
+        val base = h * 0.80f
+        p.glow(w * 0.5f, base, m * 0.9f, a(light, 0x30))
+        // towers: x, width, height (fractions); shape 0 block, 1 tapered spire, 2 rounded top, 3 twisted (two offset blocks)
+        val tw = floatArrayOf(0.04f, 0.07f, 0.30f, 0f,  0.12f, 0.05f, 0.42f, 1f,  0.19f, 0.08f, 0.34f, 2f,  0.30f, 0.06f, 0.55f, 1f,
+            0.38f, 0.09f, 0.40f, 0f,  0.49f, 0.07f, 0.62f, 2f,  0.58f, 0.06f, 0.46f, 3f,  0.66f, 0.08f, 0.36f, 0f,  0.76f, 0.06f, 0.52f, 1f,
+            0.84f, 0.08f, 0.30f, 2f,  0.93f, 0.06f, 0.40f, 0f)
+        var k = 0
+        while (k < tw.size) {
+            val l = w * tw[k]; val r = l + w * tw[k + 1]; val top = base - h * tw[k + 2]; val cx = (l + r) / 2f; val shape = tw[k + 3].toInt()
+            p.fill(a(tower, 0xF0))
+            when (shape) {
+                1 -> { p.moveTo(l, base); p.lineTo(l + (r - l) * 0.18f, top + h * 0.08f); p.lineTo(cx, top - h * 0.06f); p.lineTo(r - (r - l) * 0.18f, top + h * 0.08f); p.lineTo(r, base); p.closeFill() }
+                2 -> { p.rect(l, top + (r - l) * 0.5f, r, base); p.oval(l, top, r, top + (r - l)) }
+                3 -> { p.rect(l, top + h * 0.2f, r, base); p.rect(l + (r - l) * 0.15f, top, r + (r - l) * 0.15f, top + h * 0.22f) }
+                else -> p.rect(l, top, r, base)
+            }
+            // lit windows (a few dots per tower, deterministic)
+            p.fill(a(light, 0xB0))
+            var y = top + h * 0.08f
+            while (y < base - h * 0.03f) { if (rnd() > 0.35f) p.circle(cx + (rnd() - 0.5f) * (r - l) * 0.6f, y, m * 0.004f); y += h * 0.045f }
+            k += 4
+        }
+        // the bay: dark water with broken reflections
+        p.fill(a(tower, 0xC0)); p.rect(0f, base, w, h)
+        p.fill(a(light, 0x58))
+        for (q in 0 until 22) { val x = w * (q + 0.5f) / 22f; val y = base + (h - base) * (0.2f + 0.6f * rnd()); p.line(x - m * 0.02f, y, x + m * 0.02f, y, max(1f, m * 0.004f)) }
+    }
+
+    /** Desert dunes at sunset: a low sun, three layers of dunes with soft ridge light. */
+    private fun dunes(p: Pen, w: Float, h: Float, m: Float, sun: Int, sand: Int) {
+        p.glow(w * 0.68f, h * 0.46f, m * 0.8f, a(sun, 0x70))
+        p.fill(a(sun, 0xE8)); p.circle(w * 0.68f, h * 0.46f, m * 0.12f)
+        p.fill(a(sun, 0x40)); for (q in 0 until 4) { val y = h * (0.12f + q * 0.07f); p.line(w * (0.1f + q * 0.05f), y, w * (0.38f + q * 0.04f), y, max(1f, m * 0.005f)) }
+        val layers = 3
+        for (i in 0 until layers) {
+            val y0 = h * (0.56f + i * 0.13f); val amp = h * (0.10f - i * 0.02f)
+            p.moveTo(0f, y0 + amp * 0.3f)
+            p.quadTo(w * (0.22f + i * 0.08f), y0 - amp, w * (0.5f + i * 0.03f), y0 + amp * 0.1f)
+            p.quadTo(w * (0.78f - i * 0.05f), y0 + amp * 0.9f, w, y0 - amp * 0.4f)
+            p.lineTo(w, h); p.lineTo(0f, h)
+            p.fill(a(mix(sand, 0xFF000000.toInt(), i * 0.22f), 0xC0 + i * 0x18)); p.closeFill()
+        }
+        seed = 52
+        p.fill(a(sun, 0x60))
+        for (k in 0 until 14) p.circle(w * rnd(), h * (0.62f + rnd() * 0.35f), m * (0.002f + rnd() * 0.003f))
+    }
+
+    /** Qatar National Day (18 December): maroon and white fireworks over a faint serrated band. */
+    private fun qatarDay(p: Pen, w: Float, h: Float, m: Float, white: Int, maroon: Int) {
+        serratedBand(p, 0f, w * 0.06f, w * 0.03f, h, a(white, 0x48))
+        p.glow(w * 0.55f, h * 0.45f, m * 0.8f, a(maroon, 0x60))
+        val lw = max(1f, m * 0.006f)
+        burst(p, w * 0.30f, h * 0.28f, m * 0.20f, a(white, 0xC8), lw)
+        burst(p, w * 0.72f, h * 0.22f, m * 0.24f, a(maroon, 0xE0), lw)
+        burst(p, w * 0.86f, h * 0.70f, m * 0.14f, a(white, 0x98), lw)
+        burst(p, w * 0.44f, h * 0.74f, m * 0.12f, a(maroon, 0xC0), lw)
+        seed = 18
+        p.fill(a(white, 0x90))
+        for (k in 0 until 26) star5(p, w * (0.1f + rnd() * 0.9f), h * rnd() * 0.95f, m * (0.006f + rnd() * 0.010f))
+    }
+
+    /** The Gulf: waves, a dhow's lateen sail on the horizon, a string of pearls. */
+    private fun pearlSea(p: Pen, w: Float, h: Float, m: Float, sea: Int, pearl: Int) {
+        p.glow(w * 0.82f, h * 0.12f, m * 0.5f, a(pearl, 0x90))
+        // dhow (hull, mast, curved triangular sail)
+        val bx = w * 0.24f; val by = h * 0.56f; val s = m * 0.28f
+        p.fill(a(sea, 0xB0))
+        p.moveTo(bx - s * 0.55f, by); p.quadTo(bx, by + s * 0.22f, bx + s * 0.6f, by - s * 0.05f); p.lineTo(bx + s * 0.45f, by + s * 0.12f); p.lineTo(bx - s * 0.4f, by + s * 0.12f); p.closeFill()
+        p.line(bx, by, bx, by - s * 0.95f, max(1f, m * 0.005f))
+        p.fill(a(pearl, 0xE0))
+        p.moveTo(bx - s * 0.05f, by - s * 1.0f); p.quadTo(bx + s * 0.55f, by - s * 0.55f, bx + s * 0.55f, by - s * 0.08f); p.lineTo(bx + s * 0.02f, by - s * 0.08f); p.closeFill()
+        // waves
+        for (i in 0..3) {
+            val y0 = h * (0.62f + i * 0.10f); val amp = m * (0.035f - i * 0.004f); val seg = w / 5f
+            p.moveTo(0f, y0)
+            for (q in 0 until 5) p.quadTo(seg * q + seg / 2f, y0 + if ((q + i) % 2 == 0) -amp else amp, seg * (q + 1), y0)
+            p.lineTo(w, h); p.lineTo(0f, h)
+            p.fill(a(sea, 0x38 + i * 0x16)); p.closeFill()
+        }
+        // a string of pearls (white with a soft shadow and highlight)
+        val n = 9
+        for (q in 0 until n) {
+            val f = q / (n - 1f); val cx = w * (0.58f + 0.36f * f); val cy = h * (0.30f + 0.22f * (f - 0.5f) * (f - 0.5f) * 4f)
+            val r = m * 0.032f
+            p.fill(a(sea, 0x50)); p.circle(cx + r * 0.15f, cy + r * 0.2f, r)
+            p.fill(a(pearl, 0xF0)); p.circle(cx, cy, r)
+            p.fill(a(0xFFFFFFFF.toInt(), 0xE0)); p.circle(cx - r * 0.3f, cy - r * 0.32f, r * 0.28f)
         }
     }
 

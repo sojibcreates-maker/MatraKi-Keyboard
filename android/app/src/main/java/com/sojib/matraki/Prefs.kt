@@ -106,7 +106,13 @@ object Themes {
         "mukti71" to ("মুক্তিযুদ্ধ ১৯৭১" to art(0xFF006A4E, 0xFF003A2B, 0xFF0A4D3A, 0xFFFFFFFF, 0xFFA8D1C1, 0xFFC8102E, 0xFFFFFFFF, true, ThemeArt.MUKTI_SUN, 0xFFF42A41, 0xFF2FA37B)),
         "shikha" to ("শিখা চিরন্তন" to art(0xFF14110F, 0xFF0A0807, 0xFF221D1A, 0xFFF8F1E7, 0xFFB3A69A, 0xFFE8A33D, 0xFF14110F, true, ThemeArt.SHIKHA, 0xFFFF7A2F, 0xFFF42A41)),
         "rayer" to ("শহীদ বুদ্ধিজীবী স্মৃতিসৌধ" to art(0xFF1B1F2A, 0xFF2A1B1E, 0xFF262A35, 0xFFF3EEE8, 0xFFA8A2A0, 0xFFD9826A, 0xFF140F0E, true, ThemeArt.RAYER_BAZAR, 0xFFB5523B, 0xFF6F8FAF)),
-        "bijoy16" to ("১৬ ডিসেম্বর · বিজয়" to art(0xFF0A1A14, 0xFF04100B, 0xFF13291F, 0xFFFFFFFF, 0xFF9CC4B3, 0xFFC8102E, 0xFFFFFFFF, true, ThemeArt.BD_MAP, 0xFF006A4E, 0xFFF42A41))
+        "bijoy16" to ("১৬ ডিসেম্বর · বিজয়" to art(0xFF0A1A14, 0xFF04100B, 0xFF13291F, 0xFFFFFFFF, 0xFF9CC4B3, 0xFFC8102E, 0xFFFFFFFF, true, ThemeArt.BD_MAP, 0xFF006A4E, 0xFFF42A41)),
+        // ---- v3.17 Qatar (flag maroon #8A1538 and white; skyline, dunes, National Day, pearls; no people, no logos)
+        "q_flag" to ("কাতারের পতাকা" to art(0xFF8A1538, 0xFF5E0D26, 0xFF6A1030, 0xFFFFFFFF, 0xFFEBC3CF, 0xFFFFFFFF, 0xFF8A1538, true, ThemeArt.QATAR_FLAG, 0xFFFFFFFF, 0xFFB52A55)),
+        "q_doha" to ("দোহার রাত" to art(0xFF0B1430, 0xFF1C0F2E, 0xFF1A2444, 0xFFF3F1FA, 0xFFA7ADC8, 0xFFE0B25A, 0xFF0B1430, true, ThemeArt.DOHA_SKYLINE, 0xFF222C52, 0xFFFFC870)),
+        "q_dunes" to ("মরুভূমির সূর্যাস্ত" to art(0xFF3B1A2A, 0xFF8A3E22, 0xFF3A1E1A, 0xFFFFF3E6, 0xFFD9B8A4, 0xFFFFA64D, 0xFF2A140E, true, ThemeArt.DUNES, 0xFFFFB45C, 0xFFB8612E)),
+        "q_national" to ("১৮ ডিসেম্বর · কাতার জাতীয় দিবস" to art(0xFF5A0E26, 0xFF2C0613, 0xFF6A1532, 0xFFFFFFFF, 0xFFE3B3C3, 0xFFFFFFFF, 0xFF8A1538, true, ThemeArt.QATAR_DAY, 0xFFFFFFFF, 0xFFD0436E)),
+        "q_pearl" to ("মুক্তা ও সাগর" to art(0xFFEAF4F6, 0xFFCFE5EC, 0xFFFFFFFF, 0xFF0E2A36, 0xFF4A6874, 0xFF8A1538, 0xFFFFFFFF, false, ThemeArt.PEARL_SEA, 0xFF3F8FA3, 0xFFFFFFFF))
     )
     class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
     /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
@@ -117,6 +123,7 @@ object Themes {
         Group("love", "ভালোবাসা", "Love", listOf("l_hearts", "l_rose", "l_glow", "l_line")),
         Group("bd", "বাংলাদেশের দিবস", "Bangladesh national days", listOf("ekushe", "shadhinota", "bijoy", "green", "crimson")),
         Group("mukti", "মুক্তিযুদ্ধ", "Liberation War 1971", listOf("mukti71", "shikha", "rayer", "bijoy16")),
+        Group("qatar", "কাতার", "Qatar", listOf("q_flag", "q_doha", "q_dunes", "q_national", "q_pearl")),
         Group("fest", "উৎসব", "Festivals", listOf("boishakh", "falgun", "barsha", "nabanna", "shakrain")),
         Group("islamic", "ইসলামিক উৎসব", "Islamic festivals", listOf("eid_fitr", "eid_adha", "ramadan", "shab", "milad", "hijri")))
     val en = mapOf("auto" to "System auto", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
@@ -129,7 +136,8 @@ object Themes {
         "kagoj" to "Paper", "mono" to "Mono", "mono_dark" to "Mono Dark", "slate" to "Slate", "stone" to "Stone", "sage" to "Sage", "mist" to "Mist",
         "pure_black" to "Pure Black", "pure_white" to "Pure White",
         "l_hearts" to "Hearts", "l_rose" to "Roses", "l_glow" to "Pink Glow", "l_line" to "Love Line",
-        "mukti71" to "Liberation War 1971", "shikha" to "Eternal Flame", "rayer" to "Martyred Intellectuals Memorial", "bijoy16" to "16 December · Victory")
+        "mukti71" to "Liberation War 1971", "shikha" to "Eternal Flame", "rayer" to "Martyred Intellectuals Memorial", "bijoy16" to "16 December · Victory",
+        "q_flag" to "Qatar Flag", "q_doha" to "Doha Nights", "q_dunes" to "Desert Sunset", "q_national" to "18 December · Qatar National Day", "q_pearl" to "Pearls & Sea")
 }
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
@@ -249,6 +257,8 @@ class Prefs(ctx: Context) {
     var animOpen: Boolean get() = sp.getBoolean("anim_open", false); set(v) = sp.edit().putBoolean("anim_open", v).apply()
     /** v3.15 first-open intro slideshow shown */
     var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
+    /** v3.17: the app (Settings) takes the keyboard theme's colours; off = the premium light look. */
+    var appFollowTheme: Boolean get() = sp.getBoolean("app_follow_theme", false); set(v) = sp.edit().putBoolean("app_follow_theme", v).apply()
     // typing statistics (counts only, never the words)
     fun countSugg() = sp.edit().putInt("stat_sugg", sp.getInt("stat_sugg", 0) + 1).apply()
     fun countWord(bangla: Boolean) {

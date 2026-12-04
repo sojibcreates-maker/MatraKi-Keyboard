@@ -141,3 +141,84 @@ class ThemeTileView(ctx: Context, private val base: Theme, private val split: Th
         c.restore()
     }
 }
+
+/**
+ * v3.17 Settings › থিম › «অ্যানিমেশন» live preview: a row of mini keys in the current keyboard theme. Tapping one
+ * plays the chosen press effect exactly as the keyboard does ([KeyAnim] timing, [KeyAnimPainter] drawing).
+ */
+class AnimPreviewView(ctx: Context, private val t: Theme, private val face: Typeface?, private val style: Int, private val durMs: Long) : View(ctx) {
+    private val density = ctx.resources.displayMetrics.density
+    private val painter = KeyAnimPainter(density)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val labels = arrayOf("ক", "খ", "গ", "ঘ", "ঙ")
+    private val keys = Array(labels.size) { RectF() }
+    private val bgRect = RectF()
+    private val scaled = RectF()
+    private var bgShader: Shader? = null
+    private var active = -1
+    private var down = 0L; private var up = 0L
+    private var tx = 0f; private var ty = 0f
+    private fun dp(v: Float) = v * density
+    init { isClickable = true; contentDescription = "animation preview" }
+
+    override fun onMeasure(wSpec: Int, hSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(wSpec), dp(76f).toInt())
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        bgRect.set(0f, 0f, w.toFloat(), h.toFloat())
+        bgShader = if (t.bg2 != 0) LinearGradient(0f, 0f, 0f, h.toFloat(), t.bg, t.bg2, Shader.TileMode.CLAMP) else null
+        val pad = dp(14f); val gap = dp(8f); val n = labels.size
+        val kw = minOf(dp(52f), (w - pad * 2 - gap * (n - 1)) / n); val kh = dp(46f)
+        var x = (w - (kw * n + gap * (n - 1))) / 2f; val y = (h - kh) / 2f
+        for (k in keys) { k.set(x, y, x + kw, y + kh); x += kw + gap }
+    }
+
+    /** Plays the effect once on the middle key (after a style change), as a short tap. */
+    fun demo() {
+        if (style == KeyAnim.NONE || durMs <= 0L) return
+        active = labels.size / 2; val now = android.os.SystemClock.uptimeMillis()
+        down = now; up = now + 90; tx = keys[active].centerX(); ty = keys[active].centerY(); postInvalidateOnAnimation()
+    }
+
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                val i = keys.indexOfFirst { it.contains(e.x, e.y) }
+                if (i < 0) return true
+                active = i; down = android.os.SystemClock.uptimeMillis(); up = 0L; tx = e.x; ty = e.y
+                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); invalidate()
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                if (active >= 0 && up == 0L) { up = android.os.SystemClock.uptimeMillis(); invalidate() }
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP) performClick()
+            }
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
+
+    override fun onDraw(c: Canvas) {
+        val r = dp(14f)
+        fill.shader = bgShader; fill.color = if (bgShader == null) (t.bg or (0xFF shl 24)) else 0xFFFFFFFF.toInt()
+        c.drawRoundRect(bgRect, r, r, fill); fill.shader = null
+        val now = android.os.SystemClock.uptimeMillis()
+        val tt = if (active >= 0) KeyAnim.frame(now, down, up, durMs) else 1f
+        val released = up != 0L && now >= up
+        val kr = dp(9f)
+        for (i in keys.indices) {
+            val k = keys[i]
+            val pressedNow = i == active && !released
+            val s = if (i == active && style == KeyAnim.POP) KeyAnim.popScale(tt) else 1f
+            scaled.set(k.centerX() - k.width() * s / 2f, k.centerY() - k.height() * s / 2f, k.centerX() + k.width() * s / 2f, k.centerY() + k.height() * s / 2f)
+            fill.color = if (pressedNow) t.keyPressed or (0xFF shl 24) else t.key or (0xFF shl 24)
+            c.drawRoundRect(scaled, kr * s, kr * s, fill)
+            txt.color = t.text; txt.textSize = dp(21f) * s; txt.typeface = face
+            c.drawText(labels[i], scaled.centerX(), scaled.centerY() - (txt.descent() + txt.ascent()) / 2f, txt)
+        }
+        if (active >= 0) {
+            if (style != KeyAnim.POP) painter.draw(c, style, keys[active], kr, tx, ty, tt, t.accent)
+            if (released && tt >= 1f) active = -1
+            else if (KeyAnim.needsFrame(tt, released) || !released) postInvalidateOnAnimation()
+        }
+    }
+}
