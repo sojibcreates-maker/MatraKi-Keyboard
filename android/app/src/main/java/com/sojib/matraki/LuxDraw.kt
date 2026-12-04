@@ -398,7 +398,7 @@ object LuxIntro {
                 Lux.shadow(p, mx - X(26f), cy - X(26f), mx + X(26f), cy + X(26f), X(26f), 0x338A6420, X(8f), X(4f))
                 p.gradCircle(mx, cy, X(26f), Grad(mx - X(26f), cy - X(26f), mx + X(26f), cy + X(26f), Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
                 Lux.icon(p, "mic", mx, cy, X(30f), Lux.INK, 1.8f)
-                p.text("ফোনের ভেতরেই, অফলাইনে", l + X(24f), b - X(20f), X(11f), false, Lux.MUTED, 0)
+                p.text("এআই ফোনেই চলে, ভয়েসে ইন্টারনেট লাগে", l + X(24f), b - X(20f), X(11f), false, Lux.MUTED, 0)
             }
         }
         p.restore()

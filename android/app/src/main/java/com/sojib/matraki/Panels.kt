@@ -405,69 +405,165 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     }
 }
 
-/** Clipboard history panel. */
-class ClipPanel(ctx: Context, th: Theme, height: Int, prefs: Prefs, onPaste: (String) -> Unit, onBack: () -> Unit) : LinearLayout(ctx) {
-    init {
-        orientation = VERTICAL; setBackgroundColor(th.bg)
-        val d = { v: Float -> Ui.dp(ctx, v) }
-        val headH = d(46f)
-        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(4f), 0, d(4f), 0) }
-        head.addView(Ui.icon(ctx, R.drawable.lc_chevron_left, th.text) { onBack() }.apply { val pd = d(11f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER }, LayoutParams(d(42f), headH))
-        val title = TextView(ctx).apply { setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); typeface = Ui.bangla; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(title, LayoutParams(0, headH, 1f))
-        val body = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(d(8f), d(2f), d(8f), d(10f)) }
-        fun fill() {
-            body.removeAllViews()
-            prefs.pruneClips()
-            val pins = prefs.pins
-            val items = pins.map { it to true } + prefs.clips.filter { it !in pins }.map { it to false }
-            title.text = if (items.isEmpty()) "  ক্লিপবোর্ড" else "  ক্লিপবোর্ড  ·  ${items.size}"
-            if (items.isEmpty()) {
-                val empty = LinearLayout(ctx).apply { orientation = VERTICAL; gravity = Gravity.CENTER; setPadding(0, d(28f), 0, 0) }
-                empty.addView(ImageView(ctx).apply { setImageResource(R.drawable.lc_clipboard_paste); setColorFilter(th.hint); alpha = 0.7f }, LayoutParams(d(36f), d(36f)))
-                empty.addView(TextView(ctx).apply { text = "কিছু কপি করলে এখানে দেখাবে"; setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); typeface = Ui.bangla; gravity = Gravity.CENTER; setPadding(0, d(10f), 0, d(2f)) })
-                empty.addView(TextView(ctx).apply { text = "ট্যাপ করলে পেস্ট · পিন দিয়ে স্থায়ী রাখুন"; setTextColor(th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = Ui.bangla; gravity = Gravity.CENTER })
-                body.addView(empty, LayoutParams(-1, -2)); return
-            }
-            var row: LinearLayout? = null
-            items.forEachIndexed { idx, (c, pinned) ->
-                if (idx % 2 == 0) { row = LinearLayout(ctx).apply { orientation = HORIZONTAL }; body.addView(row, LayoutParams(-1, -2).apply { topMargin = d(8f) }) }
-                val card = LinearLayout(ctx).apply {
-                    orientation = VERTICAL
-                    background = Ui.bgStroke(th.key, d(14f).toFloat(), if (pinned) th.accent else th.border, d(1f))
-                    setPadding(d(12f), d(10f), d(6f), d(7f))
-                    isClickable = true; setOnClickListener { onPaste(c) }
-                }
-                card.addView(TextView(ctx).apply {
-                    text = c.trim(); setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); typeface = Ui.bangla
-                    maxLines = 4; ellipsize = TextUtils.TruncateAt.END; minLines = 2
-                }, LayoutParams(-1, -2).apply { rightMargin = d(6f) })
-                val foot = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                foot.addView(TextView(ctx).apply { text = if (pinned) "পিন করা" else "${c.length} অক্ষর"; setTextColor(if (pinned) th.accent else th.hint); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); typeface = Ui.bangla }, LayoutParams(0, -2, 1f))
-                // small modern icon buttons: soft circular chip, thin Lucide glyph
-                fun mini(res: Int, tint: Int, bg: Int, act: () -> Unit) = Ui.icon(ctx, res, tint) { act() }.apply {
-                    val pd = d(6.5f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER
-                    background = Ui.bg(bg, d(13f).toFloat())
-                }
-                foot.addView(mini(if (pinned) R.drawable.lc_pin_off else R.drawable.lc_pin, if (pinned) th.accentText else th.hint,
-                    if (pinned) th.accent else (th.special and 0x00FFFFFF) or 0x99000000.toInt()) {
-                    prefs.pins = if (pinned) prefs.pins - c else listOf(c) + prefs.pins; fill()
-                }, LayoutParams(d(26f), d(26f)).apply { rightMargin = d(5f) })
-                foot.addView(mini(R.drawable.lc_x, th.hint, (th.special and 0x00FFFFFF) or 0x99000000.toInt()) {
-                    prefs.pins = prefs.pins - c; prefs.removeClip(c); fill()
-                }, LayoutParams(d(26f), d(26f)).apply { rightMargin = d(2f) })
-                card.addView(foot, LayoutParams(-1, -2))
-                row!!.addView(card, LayoutParams(0, -1, 1f).apply { if (idx % 2 == 0) rightMargin = d(4f) else leftMargin = d(4f) })
-            }
-            if (items.size % 2 == 1) row?.addView(View(ctx), LayoutParams(0, 1, 1f).apply { leftMargin = d(4f) })
+/**
+ * v3.20 clipboard panel: one drawn view ([ClipDraw]) with its own scrolling, so a sideways swipe on a card deletes it
+ * while an up-down drag scrolls. Tap pastes (a code card pastes just the code), long-press opens pin / delete.
+ */
+@SuppressLint("ViewConstructor")
+class ClipPanel(ctx: Context, th: Theme, private val panelH: Int, private val prefs: Prefs, private val onPaste: (String) -> Unit,
+                private val onBack: () -> Unit, private val onSearch: () -> Unit = {}) : View(ctx) {
+    private val pen = AndroidLuxPen(ctx, Ui.bangla ?: tiroFace(ctx))
+    private val u = resources.displayMetrics.density
+    private val dp = DpPen(pen, u)
+    private val pal = ClipPal.of(th)
+    companion object {
+        @Volatile private var tiro: Typeface? = null
+        /** Tiro Bangla from the app's assets (the panel's font when the keyboard's own Bangla font is off). */
+        fun tiroFace(ctx: Context): Typeface? = tiro ?: runCatching { Typeface.createFromAsset(ctx.assets, "fonts/TiroBangla.ttf") }.getOrNull().also { tiro = it }
+    }
+    private val st = ClipState()
+    private val hits = ArrayList<TourHit>()
+    private val cache = HashMap<String, List<String>>()
+    private var items: List<ClipItem> = emptyList()
+    private val en = prefs.uiEnglish
+    private var contentH = 0f
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop / u
+    private val scroller = android.widget.OverScroller(ctx)
+    private var vt: android.view.VelocityTracker? = null
+    private var downX = 0f; private var downY = 0f; private var lastY = 0f
+    /** 0 undecided, 1 scrolling, 2 swiping a card, 3 a long-press fired. */
+    private var drag = 0
+    private var downAct: String? = null
+    private val longPress = Runnable {
+        val a = downAct ?: return@Runnable
+        if (drag == 0 && a.startsWith("card:")) { drag = 3; st.press = -1; st.menu = a.substringAfter(':').toInt(); performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); invalidate() }
+    }
+    private val dropUndo = Runnable { st.undo = null; invalidate() }
+
+    private val a11y = TourA11y(this, u, { hits }, { label(it) }) { act(it) }
+
+    init { isClickable = true; isFocusable = true; reload(); contentDescription = if (en) "Clipboard" else "ক্লিপবোর্ড" }
+
+    override fun getAccessibilityNodeProvider(): android.view.accessibility.AccessibilityNodeProvider = a11y
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean = a11y.hover(e) || super.dispatchHoverEvent(e)
+
+    /** Spoken name of a tappable part (TalkBack). */
+    private fun label(a: String): String {
+        val n = a.substringAfter(':', "").toIntOrNull() ?: -1
+        fun L(b: String, e: String) = if (en) e else b
+        return when {
+            a == "back" -> L("কিবোর্ডে ফিরুন", "Back to keys")
+            a == "search" -> L("ক্লিপবোর্ডে খুঁজুন", "Search clipboard")
+            a == "clear" -> L("সব মুছুন", "Delete all")
+            a == "clearyes" -> L("মুছুন", "Delete")
+            a == "clearno" -> L("থাক", "Keep")
+            a == "expire" -> L("নিজে মুছে যাওয়ার সময়: ", "Auto-delete: ") + ClipDraw.expireLabel(st.expireH, en)
+            a.startsWith("filter:") -> ClipDraw.filterLabel(n, en)
+            a == "menuclose" -> L("বন্ধ", "Close")
+            a == "undo" -> L("ফেরান", "Undo")
+            a.startsWith("pin:") -> L("পিন", "Pin")
+            a.startsWith("del:") -> L("মুছুন", "Delete")
+            a.startsWith("card:") -> shown().getOrNull(n)?.let { ClipDraw.kindLabel(it.kind, en) + ": " + it.text.take(120) } ?: ""
+            else -> a
         }
-        head.addView(Ui.icon(ctx, R.drawable.lc_trash_2, th.hint) {
-            prefs.clearClips(keepPinned = true); fill()
-        }.apply { val pd = d(11f); setPadding(pd, pd, pd, pd); scaleType = ImageView.ScaleType.FIT_CENTER }, LayoutParams(d(42f), headH))
-        addView(head, LayoutParams(-1, headH))
-        val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(body) }
-        addView(sv, LayoutParams(-1, height - headH))
-        fill()
+    }
+
+    private fun reload() {
+        prefs.pruneClips()
+        val pins = prefs.pins; val clips = prefs.clips; val times = prefs.clipTimesList(); val now = System.currentTimeMillis()
+        val at = HashMap<String, Long>(); clips.forEachIndexed { i, c -> at[c] = times.getOrNull(i) ?: now }
+        items = pins.map { ClipItem(it, true, at[it] ?: now) } + clips.filter { it !in pins }.map { ClipItem(it, false, at[it] ?: now) }
+        st.expireH = prefs.clipExpireH
+        if (st.filter != 0 && st.filter !in ClipDraw.filters(items)) st.filter = 0
+        st.menu = -1; st.swipe = -1; st.swipeDx = 0f
+    }
+    private fun shown() = ClipDraw.shown(items, st.filter)
+
+    override fun onMeasure(wSpec: Int, hSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(wSpec), panelH)
+
+    override fun onDraw(c: Canvas) {
+        pen.c = c
+        contentH = ClipDraw.draw(dp, pal, width / u, height / u, st, items, System.currentTimeMillis(), en, hits, cache)
+        pen.c = null
+    }
+    private fun maxScroll() = (contentH - (height / u - ClipDraw.HEAD - ClipDraw.CHIPS)).coerceAtLeast(0f)
+
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) { st.scroll = (scroller.currY / u).coerceIn(0f, maxScroll()); postInvalidateOnAnimation() }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val x = e.x / u; val y = e.y / u
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                scroller.forceFinished(true)
+                vt?.recycle(); vt = android.view.VelocityTracker.obtain(); vt?.addMovement(e)
+                downX = x; downY = y; lastY = y; drag = 0
+                downAct = TourTap.pick(hits, x, y)?.action
+                st.press = downAct?.takeIf { it.startsWith("card:") && st.menu < 0 && !st.confirmClear }?.substringAfter(':')?.toIntOrNull() ?: -1
+                if (st.press >= 0) postDelayed(longPress, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                vt?.addMovement(e)
+                val dx = x - downX; val dy = y - downY
+                if (drag == 0 && st.menu < 0 && !st.confirmClear) {
+                    if (kotlin.math.abs(dy) > slop && kotlin.math.abs(dy) > kotlin.math.abs(dx)) drag = 1
+                    else if (dx < -slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) && st.press >= 0) { drag = 2; st.swipe = st.press }
+                    if (drag != 0) { removeCallbacks(longPress); st.press = -1; parent?.requestDisallowInterceptTouchEvent(true) }
+                }
+                when (drag) {
+                    1 -> { st.scroll = (st.scroll - (y - lastY)).coerceIn(0f, maxScroll()); invalidate() }
+                    2 -> { st.swipeDx = dx.coerceAtMost(0f); invalidate() }
+                }
+                lastY = y
+            }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                vt?.addMovement(e)
+                when (drag) {
+                    1 -> { vt?.computeCurrentVelocity(1000); val v = -(vt?.yVelocity ?: 0f)
+                        scroller.fling(0, (st.scroll * u).toInt(), 0, v.toInt(), 0, 0, 0, (maxScroll() * u).toInt()); postInvalidateOnAnimation() }
+                    2 -> { val i = st.swipe; val cw = (width / u - 28f) / 2f
+                        if (st.swipeDx < -cw * 0.35f) delete(i) else { st.swipe = -1; st.swipeDx = 0f } }
+                    0 -> { val a = downAct; if (a != null && kotlin.math.abs(x - downX) <= slop && kotlin.math.abs(y - downY) <= slop) { performClick(); act(a) } }
+                }
+                st.press = -1; drag = 0; downAct = null; vt?.recycle(); vt = null
+                invalidate()
+            }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); st.press = -1; st.swipe = -1; st.swipeDx = 0f; drag = 0; downAct = null; vt?.recycle(); vt = null; invalidate() }
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
+
+    private fun delete(i: Int) {
+        val it = shown().getOrNull(i) ?: return
+        prefs.pins = prefs.pins - it.text; prefs.removeClip(it.text)
+        st.undo = it; removeCallbacks(dropUndo); postDelayed(dropUndo, 4000)
+        reload()
+    }
+
+    /** One action from a tap or an accessibility click. */
+    fun act(a: String) {
+        val n = a.substringAfter(':', "").toIntOrNull() ?: -1
+        when {
+            a == "back" -> onBack()
+            a == "search" -> onSearch()
+            a == "clear" -> st.confirmClear = true
+            a == "clearno" -> st.confirmClear = false
+            a == "clearyes" -> { st.confirmClear = false; prefs.clearClips(keepPinned = true); st.undo = null; reload() }
+            a == "expire" -> { prefs.clipExpireH = ClipDraw.nextExpire(st.expireH); reload()
+                android.widget.Toast.makeText(context, (if (en) "Unpinned items auto-delete: " else "পিন ছাড়া লেখা নিজে মুছবে: ") + ClipDraw.expireLabel(st.expireH, en).let { if (st.expireH == 0) (if (en) "never" else "কখনো না") else it }, android.widget.Toast.LENGTH_SHORT).show() }
+            a.startsWith("filter:") -> { st.filter = n; st.scroll = 0f; st.menu = -1 }
+            a == "menuclose" -> st.menu = -1
+            a == "undo" -> { st.undo?.let { u -> prefs.addClip(u.text); if (u.pinned) prefs.pins = listOf(u.text) + prefs.pins }; st.undo = null; reload() }
+            a.startsWith("pin:") -> { shown().getOrNull(n)?.let { prefs.pins = if (it.pinned) prefs.pins - it.text else listOf(it.text) + prefs.pins }; reload() }
+            a.startsWith("del:") -> delete(n)
+            a.startsWith("card:") -> shown().getOrNull(n)?.let { onPaste(if (it.kind == ClipKind.CODE) ClipKind.code(it.text) ?: it.text else it.text) }
+        }
+        invalidate()
     }
 }
 

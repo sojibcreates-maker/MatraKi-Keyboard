@@ -293,13 +293,35 @@ class Prefs(ctx: Context) {
     var hwLang: String get() = sp.getString("hw_lang", "bn") ?: "bn"; set(v) = sp.edit().putString("hw_lang", v).apply()
     var translateOn: Boolean get() = sp.getBoolean("translate_on", true); set(v) = sp.edit().putBoolean("translate_on", v).apply()
     var swipeUp: Boolean get() = sp.getBoolean("swipe_up", true); set(v) = sp.edit().putBoolean("swipe_up", v).apply()
-    /** Clipboard items older than this many hours are removed (pins stay). 0 = keep. */
-    var clipExpireH: Int get() = sp.getInt("clip_expire_h", 0); set(v) = sp.edit().putInt("clip_expire_h", v).apply()
+    /**
+     * Clipboard items older than this many hours are removed (pins stay). 0 = keep. v3.20: a phone that never chose
+     * gets 1 hour when its clipboard history is still empty (new installs); one that already keeps items keeps «never».
+     */
+    var clipExpireH: Int
+        get() {
+            if (!sp.contains("clip_expire_h")) { val d = if (sp.getString("clips", "").isNullOrEmpty()) 1 else 0; sp.edit().putInt("clip_expire_h", d).apply(); return d }
+            return sp.getInt("clip_expire_h", 0)
+        }
+        set(v) = sp.edit().putInt("clip_expire_h", v).apply()
+    /** v3.20 the time each clipboard item was copied (same order as [clips]). */
+    fun clipTimesList(): List<Long> = clipTimes
+
+    // v3.20 voice: how tech / AI names are spelled («en» ChatGPT, «bn» চ্যাটজিপিটি, «off») and the user's own words
+    var voiceBrandStyle: String get() = sp.getString("voice_brand_style", "en") ?: "en"; set(v) = sp.edit().putString("voice_brand_style", v).apply()
+    var voiceCustomVocab: String get() = sp.getString("voice_custom_vocab", "") ?: ""; set(v) = sp.edit().putString("voice_custom_vocab", v).apply()
+    // v3.20 «আমার তথ্য»: quick insert with @name, @phone, @email, @addr (and offered in email / phone fields)
+    var meName: String get() = sp.getString("me_name", "") ?: ""; set(v) = sp.edit().putString("me_name", v).apply()
+    var mePhone: String get() = sp.getString("me_phone", "") ?: ""; set(v) = sp.edit().putString("me_phone", v).apply()
+    var meEmail: String get() = sp.getString("me_email", "") ?: ""; set(v) = sp.edit().putString("me_email", v).apply()
+    var meAddr: String get() = sp.getString("me_addr", "") ?: ""; set(v) = sp.edit().putString("me_addr", v).apply()
+    /** v3.20: a typed word that is one of the user's shortcuts (without «!») offers its text in the bar. */
+    var snipSuggest: Boolean get() = sp.getBoolean("snip_suggest", true); set(v) = sp.edit().putBoolean("snip_suggest", v).apply()
     private var clipTimes: List<Long>
         get() = (sp.getString("clip_ts", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
         set(v) = sp.edit().putString("clip_ts", v.joinToString(",")).apply()
     /** Adds a copied text at the top of the history, with its time. */
     fun addClip(t: String) {
+        clipExpireH // settles the v3.20 default before the first item is stored
         val old = clips; val times = clipTimes
         val now = System.currentTimeMillis()
         val pairs = (listOf(t to now) + old.mapIndexed { i, c -> c to (times.getOrNull(i) ?: now) }.filter { it.first != t }).take(30)

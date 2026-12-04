@@ -1,12 +1,12 @@
 {
-  "versionCode": 32,
-  "versionName": "3.19",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.19.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.19.apk",
+  "versionCode": 33,
+  "versionName": "3.20",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.20.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.20.apk",
   "minSdk": 24,
   "date": "2026-12-04",
-  "notes_bn": "«কীভাবে ব্যবহার করবেন» পাতা এখন কিবোর্ড ট্যুর: বড় কিবোর্ডে সোনালি নম্বর, চাপলে দেখাবে কোন বোতামে কী হয়\nআলো ফেলা ধাপে ধাপে ট্যুর: টুলবারের ৬টি বোতাম এক এক করে, «পরের» আর «আগের» দিয়ে\n«ইশারা» ভাগে আঙুলের টান কিবোর্ডেই চলতে দেখুন: কার্সর সরানো, লেআউট বাছাই, শব্দ মোছা, সংখ্যা ও চিহ্ন, ভাষা বদল, গ্লাইড\n«স্মার্ট লেখা» ভাগে হিসাব, টাকা কথায়, আজকের তারিখ (আজকের দিন দিয়েই), শর্টকাট, OTP আর সংখ্যার ঘর\nখোঁজার ঘর আর «সব ফিচার» তালিকা, «দেখান» চাপলেই সেই ফিচারে নিয়ে যায়\nসব টিপস এখনকার কিবোর্ডের সাথে মিলিয়ে নতুন করে লেখা; কিবোর্ড নিজে আগের মতোই",
-  "notes_en": "«How to use» is now a keyboard tour: gold numbers on a big keyboard show what each button does\nA spotlight tour of the 6 toolbar buttons, one at a time, with Next and Back\nThe Gestures tab plays each gesture on the keyboard: move the cursor, pick a layout, delete a word, numbers and symbols, switch language, glide\nThe Smart tab shows the calculator, amount in words, today's date (worked out live), shortcuts, OTP codes and number fields\nA search box and an «All features» list; «Show» jumps straight to that feature\nEvery tip rewritten to match the current keyboard; the keyboard itself is unchanged",
-  "sha256": "7b0f018d6c6ac0d14aad2f00521df4f36237b083c3b412345020ca49ba0cb933",
-  "size": 9198586
+  "notes_bn": "«কীভাবে ব্যবহার করবেন» ট্যুরে চাপলে এখন কাজ করে: সোনালি নম্বর, ভাগ, «ট্যুর শুরু করুন», «তালিকা দেখুন», কার্ড আর আলো ফেলা ট্যুরের বোতাম\nভয়েসে ChatGPT, Gemini, Claude, Copilot, Grok, DeepSeek, Perplexity, Meta AI, Midjourney, YouTube, WhatsApp-এর মতো নাম ঠিক বানানে; সেটিংস › ভয়েস-এ ইংরেজি বানান না বাংলা হরফ, আর নিজের শব্দের তালিকা\nনতুন ক্লিপবোর্ড: পরিষ্কার কার্ড, পিন করা উপরে, লিংক/নম্বর/কোড/ইমেইল চিহ্ন, খোঁজা, বামে টেনে মুছুন (ফেরানো যায়), চেপে ধরলে পিন বা মুছুন, সব মোছার আগে জিজ্ঞাসা, কতক্ষণ পর নিজে মুছবে তা বাছাই\nকী চাপা আরও তাড়াতাড়ি দেখায়, প্রথম সাজেশন দ্রুত আসে\nআমার তথ্য: @name, @phone, @email, @addr; ইমেইল ও ফোনের খালি ঘরে নিজে থেকেই\n! ছাড়াও নিজের শর্টকাট, ভুলে মোছা শব্দ এক চাপে ফেরত, ফ্যান্সি অক্ষর সেটিংস থেকে বন্ধ করা যায়",
+  "notes_en": "Taps on the «How to use» tour work now: gold numbers, tabs, «Start the tour», «See the list», cards and the spotlight buttons\nVoice writes ChatGPT, Gemini, Claude, Copilot, Grok, DeepSeek, Perplexity, Meta AI, Midjourney, YouTube, WhatsApp and more correctly; Settings › Voice: English spelling or Bangla script, plus your own word list\nNew clipboard: clean cards, pinned on top, link/number/code/email tags, search, swipe left to delete (with undo), hold to pin or delete, confirm before clearing, choose when old items delete themselves\nKey presses show sooner and the first suggestion comes faster\nMy details: @name, @phone, @email, @addr; empty email and phone fields offer them\nYour shortcuts work without !, a word deleted by mistake comes back in one tap, fancy letters can be switched off in Settings",
+  "sha256": "142305a340aba149ee713d2da1029fad6bb2eee81be56c1792ffb0b0845ce9fa",
+  "size": 9221886
 }

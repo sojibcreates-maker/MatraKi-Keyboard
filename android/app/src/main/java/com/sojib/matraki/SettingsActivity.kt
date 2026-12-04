@@ -542,6 +542,11 @@ class SettingsActivity : Activity() {
                 pill(c, L("ভয়েস ক্লিনআপ", "Voice cleanup"), prefs.voiceClean, L("বলা লেখা থেকে উম, আ, মানে মানে বাদ দেয়; বাক্যের শেষে । বা . বসায়", "Drops um/uh and repeats, capitalizes English, ends sentences with । or .")) { prefs.voiceClean = it }
                 pill(c, L("দুইবার স্পেস = দাঁড়ি", "Double-space period"), prefs.doubleSpace, L("বাংলায় । , ইংরেজিতে .", "। in Bangla, . in English")) { prefs.doubleSpace = it }
                 pill(c, L("বাংলা সংখ্যা ১২৩", "Bangla digits ১২৩"), prefs.banglaDigits) { prefs.banglaDigits = it }
+                // v3.20: the fancy letter style had no off switch once its toolbar button was gone
+                c.addView(small(L("ফ্যান্সি অক্ষর (শুধু ইংরেজি লেআউটে)", "Fancy letters (English layout only)")).apply { setTextColor(ink); setPadding(0, dp(12), 0, dp(4)) })
+                chipGrid(c, listOf(L("বন্ধ", "Off")) + Fancy.names.drop(1), prefs.fancy.coerceIn(0, Fancy.names.size - 1)) { prefs.fancy = it; openSub(e) }
+                c.addView(small(if (prefs.fancy == 0) L("ইংরেজি শব্দ সাধারণ অক্ষরেই লেখা হয়।", "English words are typed in normal letters.")
+                    else L("ইংরেজি সাজেশন এই স্টাইলে বসে। বন্ধ করতে «বন্ধ» চাপুন।", "English suggestions are typed in this style. Tap «Off» to stop.")).apply { setPadding(0, dp(6), 0, 0) })
                 c.addView(small(L("কিবোর্ড খুললে শুরু হবে", "Start the keyboard in")).apply { setPadding(0, dp(12), 0, dp(4)) })
                 val sm = listOf("LAST", "PHONETIC", "ENGLISH", "PROBHAT", "UNIJOY", "BORNO", "JATIYA", "BIJOY", "INSCRIPT", "AVRO_EASY", "HANDWRITING") +
                     (if (Mode.ARABIC.name in prefs.enabledModes) listOf("ARABIC") else emptyList())
@@ -578,11 +583,21 @@ class SettingsActivity : Activity() {
                 c.addView(small(L("! লিখে শর্টকাট দিন, যেমন !salam → আসসালামু আলাইকুম। নিজেরটা যোগ করুন, বদলাতে ট্যাপ করুন, মুছতে চেপে ধরুন।",
                     "Type ! and a shortcut, e.g. !salam → আসসালামু আলাইকুম. Add your own; tap to edit, long-press to delete.")))
                 c.addView(primary(L("+ নতুন শর্টকাট", "+ New shortcut")) { addSnippet() })
+                pill(c, L("! ছাড়াও শর্টকাট", "Shortcuts without !"), prefs.snipSuggest, L("নিজের কোনো শর্টকাট (যেমন addr) সাধারণভাবে লিখলেও তার লেখাটা সাজেশন বারে প্রথমে আসে, চাপলে বসে।", "Typing one of your shortcuts (e.g. addr) as a normal word offers its text first in the bar; tap to use it.")) { prefs.snipSuggest = it }
                 prefs.snippets.forEach { (k, v) ->
                     c.addView(shortcutRow("!$k", v).apply {
                         setOnClickListener { addSnippet(k, v) }
                         setOnLongClickListener { confirm(L("«!$k» শর্টকাট মুছে যাবে।", "Delete the «!$k» shortcut?")) { prefs.snippets = prefs.snippets.filter { it.first != k }; openSub(e) }; true }
                     })
+                }
+                // v3.20 «আমার তথ্য»
+                val me = card(col)
+                me.addView(title(L("আমার তথ্য", "My details"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+                me.addView(small(L("@name, @phone, @email, @addr লিখলে সাজেশন বারে আপনার তথ্য আসে। ইমেইল বা ফোন নম্বরের ঘরে নিজে থেকেই আসে। শুধু এই ফোনে থাকে।",
+                    "Type @name, @phone, @email or @addr to insert your details from the bar. Email and phone fields offer them by themselves. Stays on this phone.")).apply { setPadding(0, 0, 0, dp(6)) })
+                listOf(Triple("@name", L("নাম", "Name"), prefs.meName), Triple("@phone", L("ফোন", "Phone"), prefs.mePhone),
+                    Triple("@email", L("ইমেইল", "Email"), prefs.meEmail), Triple("@addr", L("ঠিকানা", "Address"), prefs.meAddr)).forEachIndexed { i, (k, label, v) ->
+                    me.addView(shortcutRow(k, v.ifEmpty { label + L(": যোগ করুন", ": add") }).apply { setOnClickListener { editMe(i) } })
                 }
                 c.addView(title(L("বিল্ট-ইন", "Built-in"), 15f).apply { setPadding(0, dp(14), 0, dp(4)) })
                 SmartTools.builtInSnippets.forEach { (k, v) -> c.addView(shortcutRow("!$k", v)) }
@@ -914,7 +929,75 @@ class SettingsActivity : Activity() {
         pill(g, L("বাক্যের শেষে নিজে দাঁড়ি/প্রশ্নবোধক", "Automatic sentence ends"), prefs.voiceAutoPunct, L("কি, কেন, কোথায়, কে, কখন, কীভাবে থাকলে ?, নইলে ।", "? for questions (কি, কেন, কোথায়…, what/why/how…), else । or .")) { prefs.voiceAutoPunct = it }
         pill(g, L("অফলাইন ভয়েস (থাকলে)", "Offline voice (when installed)"), prefs.voiceOffline, L("ফোনে বাংলা অফলাইন ভয়েস প্যাক থাকলে সেটাই আগে (Android 13+)", "Uses the phone's offline language pack first when it's installed (Android 13+)")) { prefs.voiceOffline = it }
         g.addView(small(L("Android 13+ এ আপনার বেশি লেখা শব্দ আর সাধারণ শব্দগুলো Google-কে ইঙ্গিত হিসেবে দেওয়া হয়, যাতে ঠিক বানানে লেখে।", "On Android 13+ your most-typed words and common words are passed to Google as hints for better spelling.")).apply { setPadding(0, dp(6), 0, 0) })
+        // v3.20: tech / AI names and the user's own words
+        val nv = card(col)
+        nv.addView(title(L("নাম ও ব্র্যান্ডের বানান", "Names & brands"), 16f).apply { setPadding(0, dp(2), 0, dp(6)) })
+        nv.addView(small(L("ChatGPT, Gemini, Claude, Copilot, Grok, DeepSeek, Perplexity, Meta AI, Midjourney, YouTube, WhatsApp-এর মতো নাম বললে ঠিক বানানে লেখে।",
+            "Says ChatGPT, Gemini, Claude, Copilot, Grok, DeepSeek, Perplexity, Meta AI, Midjourney, YouTube, WhatsApp and writes them right.")).apply { setPadding(0, 0, 0, dp(8)) })
+        val styles = listOf("en", "bn", "off")
+        chipGrid(nv, listOf(L("ইংরেজি বানানে", "English spelling"), L("বাংলা হরফে", "Bangla script"), L("বন্ধ", "Off")), styles.indexOf(prefs.voiceBrandStyle).coerceAtLeast(0), cols = 3) { prefs.voiceBrandStyle = styles[it]; openSub(e) }
+        nv.addView(small(when (prefs.voiceBrandStyle) {
+            "bn" -> L("বাংলা বাক্যে: «চ্যাটজিপিটি দিয়ে লিখলাম»। ইংরেজি বাক্যে ইংরেজি বানানই থাকে।", "In Bangla sentences: «চ্যাটজিপিটি দিয়ে লিখলাম». English sentences keep the English spelling.")
+            "off" -> L("শুধু নিচের নিজের শব্দগুলো ঠিক করা হবে।", "Only your own words below are corrected.")
+            else -> L("যেমন «চ্যাট জিপিটি দিয়ে লিখলাম» হয়ে যায় «ChatGPT দিয়ে লিখলাম»। «ক্লাউড» শুধু এআই-এর কথার মধ্যে Claude হয়।", "E.g. «চ্যাট জিপিটি দিয়ে লিখলাম» becomes «ChatGPT দিয়ে লিখলাম». «ক্লাউড» turns into Claude only next to AI words.")
+        }).apply { setPadding(0, dp(8), 0, dp(10)) })
+        nv.addView(title(L("আমার শব্দ", "My words"), 15f).apply { setPadding(0, dp(6), 0, dp(4)) })
+        nv.addView(small(L("নাম, জায়গা বা যে শব্দ ভয়েস ভুল লেখে, সেটা যোগ করুন। ভুলভাবে যা লেখে সেটাও দিলে নিজে ঠিক হয়ে যাবে।",
+            "Add names, places or words voice gets wrong. Add how it mishears them too and they are fixed automatically.")))
+        val mine = TechVocab.parseCustom(prefs.voiceCustomVocab)
+        if (mine.isEmpty()) nv.addView(small(L("এখনো কিছু নেই", "Nothing yet")).apply { setPadding(0, dp(8), 0, 0) })
+        mine.forEachIndexed { i, cu ->
+            nv.addView(shortcutRow(cu.write, if (cu.heard.isEmpty()) L("শুধু ইঙ্গিত", "Hint only") else cu.heard.joinToString(", ")).apply {
+                setOnClickListener { addVoiceWord(i) }
+                setOnLongClickListener { confirm(L("«${cu.write}» মুছে যাবে।", "Delete «${cu.write}»?")) { saveVoiceWords(mine.filterIndexed { j, _ -> j != i }); openSub(e) }; true }
+            })
+        }
+        nv.addView(primary(L("+ নতুন শব্দ", "+ New word")) { addVoiceWord(-1) })
         o.addView(small(L("স্বাভাবিক ৬০ সেকেন্ড, সর্বোচ্চ ২ মিনিট। কিছু শোনা না গেলে রেকর্ডিং পাঠানো হয় না। ইনকগনিটো আর পাসওয়ার্ডের ঘরে ভয়েস বন্ধ থাকে।", "60 s by default, 2 minutes at most. Silent recordings are never sent. Voice is off in incognito and password fields.")).apply { setPadding(0, dp(8), 0, 0) })
+    }
+
+    /** v3.20 «আমার তথ্য»: 0 name, 1 phone, 2 email, 3 address. */
+    private fun editMe(i: Int) {
+        val labels = listOf(L("নাম", "Name"), L("ফোন নম্বর", "Phone number"), L("ইমেইল", "Email"), L("ঠিকানা", "Address"))
+        val cur = listOf(prefs.meName, prefs.mePhone, prefs.meEmail, prefs.meAddr)[i]
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), 0) }
+        val f = EditText(this).apply {
+            hint = labels[i]; setText(cur); setTextColor(ink); setHintTextColor(mut); typeface = tiro; backgroundTintList = ColorStateList.valueOf(brass)
+            inputType = when (i) { 1 -> InputType.TYPE_CLASS_PHONE; 2 -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; 3 -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+            if (i != 3) isSingleLine = true
+        }
+        box.addView(f)
+        dialog().setTitle(labels[i]).setView(box).setPositiveButton(L("সেভ", "Save")) { _, _ ->
+            val v = f.text.toString().trim()
+            when (i) { 0 -> prefs.meName = v; 1 -> prefs.mePhone = v; 2 -> prefs.meEmail = v; else -> prefs.meAddr = v }
+            openSub(entries.first { it.id == "snippets" })
+        }.setNegativeButton(L("বাতিল", "Cancel"), null).themed()
+    }
+
+    private fun saveVoiceWords(l: List<TechVocab.Custom>) {
+        prefs.voiceCustomVocab = l.joinToString("\n") { if (it.heard.isEmpty()) it.write else it.heard.joinToString(", ") + " = " + it.write }
+    }
+
+    /** v3.20 voice word: what to write, and (optional) how voice mishears it. [idx] −1 = new. */
+    private fun addVoiceWord(idx: Int) {
+        val list = TechVocab.parseCustom(prefs.voiceCustomVocab)
+        val cur = list.getOrNull(idx)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), 0) }
+        val w = EditText(this).apply { hint = L("যেভাবে লিখতে চান (যেমন: সজীব)", "How to write it (e.g. Sojib)"); isSingleLine = true; setText(cur?.write ?: "") }
+        val h = EditText(this).apply { hint = L("ভয়েস যা ভুল লেখে, কমা দিয়ে (না দিলেও চলে)", "What voice writes instead, comma-separated (optional)"); setText(cur?.heard?.joinToString(", ") ?: "") }
+        box.addView(w); box.addView(h)
+        for (x in listOf(w, h)) { x.setTextColor(ink); x.setHintTextColor(mut); x.typeface = tiro; x.backgroundTintList = ColorStateList.valueOf(brass) }
+        val d = dialog().setTitle(if (cur == null) L("নতুন শব্দ", "New word") else L("শব্দ বদলান", "Edit word")).setView(box)
+            .setPositiveButton(L("সেভ", "Save")) { _, _ ->
+                val write = w.text.toString().trim().replace("=", "").replace(",", " ")
+                if (write.length < 2) { toast(L("শব্দটা লিখুন", "Type the word")); return@setPositiveButton }
+                val heard = h.text.toString().split(',').map { it.trim().replace("=", "") }.filter { it.isNotEmpty() && !it.equals(write, true) }
+                val n = TechVocab.Custom(write, heard)
+                saveVoiceWords(if (cur == null) list + n else list.mapIndexed { j, x -> if (j == idx) n else x })
+                openSub(entries.first { it.id == "voice" })
+            }.setNegativeButton(L("বাতিল", "Cancel"), null)
+        if (cur != null) d.setNeutralButton(L("মুছুন", "Delete")) { _, _ -> saveVoiceWords(list.filterIndexed { j, _ -> j != idx }); openSub(entries.first { it.id == "voice" }) }
+        d.themed()
     }
 
     private fun segmented(c: LinearLayout, items: List<Pair<String, Int>>, cur: Int, on: (Int) -> Unit) {
@@ -973,7 +1056,7 @@ class SettingsActivity : Activity() {
             }
             col.addView(field, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12); leftMargin = dp(2); rightMargin = dp(2) })
             list = TourView(this, tiro, { false }, { p, w, _, _, hits -> HelpTour.drawSearch(p, tp, w, tourFind, en, hits) }) { a -> tourAction(a) }
-            list.contentDescription = HelpTour.items.joinToString(". ") { it.title.of(en) + ": " + HelpTour.howOf(it, en) }
+            list.en = en
             col.addView(list)
         } else {
             tourOpenedAt = android.os.SystemClock.uptimeMillis()
@@ -981,6 +1064,7 @@ class SettingsActivity : Activity() {
                 tour.opened = (android.os.SystemClock.uptimeMillis() - tourOpenedAt) / 1000f
                 HelpTour.drawTour(p, tp, w, tour, en, t, m, hits)
             }) { a -> tourAction(a) }
+            v.en = en
             v.contentDescription = HelpTour.describe(tour, en)
             tourView = v
             col.addView(v)
@@ -1007,6 +1091,7 @@ class SettingsActivity : Activity() {
                     t == "page:themes" -> show(1)
                     t == "page:layouts" -> show(0)
                     t == "page:layout" -> entries.firstOrNull { e -> e.id == "layout" }?.let { e -> openSub(e) }
+                    t.startsWith("page:sub:") -> entries.firstOrNull { e -> e.id == t.removePrefix("page:sub:") }?.let { e -> openSub(e) }
                 }
             }
         }
@@ -1143,10 +1228,12 @@ class SettingsActivity : Activity() {
     }
     private fun help() {
         dialog().setTitle(L("দ্রুত সাহায্য", "Quick help")).setMessage(L(
-            "• লেআউট বদলাতে: কিবোর্ডের অ / প্র / EN বোতাম\n• লেআউট বা অন্য কিবোর্ড বাছতে: স্পেস চেপে ধরুন\n• অনুবাদ: টুলবারের 文A আইকন\n• ইমোজি, শুভেচ্ছা, ক্লিপবোর্ড, ভয়েস, এক হাতের মোড: সাজেশন বারের ⊞ বোতাম\n" +
-            "• ক্যালকুলেটর: =500*15%  · তারিখ: @today  · শর্টকাট: !salam\n• কোনো সাজেশন সরাতে: সেটা চেপে ধরুন",
-            "• Switch layout: the অ / প্র / EN key\n• Pick a layout or keyboard: long-press space\n• Translate: the 文A toolbar icon\n• Emoji, greetings, clipboard, voice, one-handed: the ⊞ button on the suggestion bar\n" +
-            "• Calculator: =500*15%  · Date: @today  · Shortcut: !salam\n• Remove a suggestion: long-press it")).setPositiveButton(L("ঠিক আছে", "OK"), null).themed()
+            "• টুলবার: ইমোজি, ক্লিপবোর্ড, ভয়েস, অনুবাদ, এক হাতে, সেটিংস\n• লেআউট বদলাতে: স্পেসের বাঁয়ের সোনালি ভাষার কী\n• সব লেআউট বা অন্য কিবোর্ড: স্পেস চেপে ধরুন\n" +
+            "• কার্সর সরাতে: স্পেসবারে আঙুল টানুন · শব্দ মুছতে: মুছার কী থেকে বামে টানুন\n• হিসাব: =500*15%  · তারিখ: @today  · শর্টকাট: !salam  · নিজের তথ্য: @email\n" +
+            "• ক্লিপবোর্ডে খুঁজুন, পিন দিন, বামে টেনে মুছুন\n• কোনো সাজেশন সরাতে: সেটা চেপে ধরুন\n• সব ফিচার: সেটিংস › «কীভাবে ব্যবহার করবেন»",
+            "• Toolbar: emoji, clipboard, voice, translate, one hand, settings\n• Switch layout: the gold language key left of space\n• All layouts or another keyboard: long-press space\n" +
+            "• Move the cursor: slide on the space bar · Delete a word: swipe left from delete\n• Calculator: =500*15%  · Date: @today  · Shortcut: !salam  · Your details: @email\n" +
+            "• Clipboard: search, pin, swipe left to delete\n• Remove a suggestion: long-press it\n• Every feature: Settings › «How to use»")).setPositiveButton(L("ঠিক আছে", "OK"), null).themed()
     }
 
     private fun confirm(msg: String, yes: () -> Unit) {

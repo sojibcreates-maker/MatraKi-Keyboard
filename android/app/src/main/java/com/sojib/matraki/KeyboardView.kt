@@ -147,6 +147,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private var letterW = 0f
 
     private fun layoutKeys() {
+        grid = null
         val full = width.toFloat(); if (full <= 0) return
         val W = if (oneHand != 0) full * 0.84f else full
         val x0 = if (oneHand == 2) full - W else 0f
@@ -164,7 +165,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             y += rh
         }
         centersCache = null; letterW = 0f
+        grid = KeyGrid(rows)
     }
+    private var grid: KeyGrid? = null
 
     private fun isSpecial(k: Key) = k.type != KType.CHAR && k.type != KType.SPACE && k.type != KType.PUNCT
 
@@ -444,6 +447,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     }
 
     private fun keyAt(x: Float, y: Float): Key? {
+        grid?.let { return it.find(x, y) }
         for (row in rows) for (k in row) if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) return k
         var best: Key? = null; var bd = Float.MAX_VALUE
         for (row in rows) for (k in row) {
@@ -532,9 +536,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         h.removeCallbacksAndMessages(null)
         gn = 0; trailPath.reset()
         if (animStyle != KeyAnim.NONE && animMs > 0) { animKey = k; animStart = android.os.SystemClock.uptimeMillis(); animUp = 0L; animX = downX; animY = downY }
-        listener.feedback(k)
-        if (k.type == KType.DELETE) h.postDelayed(repeatRunnable, 380) else h.postDelayed(longPressRunnable, longPressMs)
+        // v3.20: the pressed key is scheduled for drawing first; the haptic / sound call (a binder call to the
+        // vibrator service) comes after, so it never delays the frame that shows the press
         invalidate()
+        if (k.type == KType.DELETE) h.postDelayed(repeatRunnable, 380) else h.postDelayed(longPressRunnable, longPressMs)
+        listener.feedback(k)
     }
 
     private fun addGlide(x: Float, y: Float) {

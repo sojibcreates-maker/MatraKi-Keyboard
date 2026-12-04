@@ -161,7 +161,16 @@ object SmartTools {
     } catch (_: Throwable) { null }
 
     /** Results for a smart token typed after a trigger char (=, !, @, :). */
-    fun smart(token: String, bangla: Boolean, user: List<Pair<String, String>>): List<String> {
+    /** v3.20 «আমার তথ্য»: @name / @phone / @email / @addr (and short forms) give the user's own details. */
+    val meAliases = linkedMapOf("name" to listOf("name", "naam", "nam", "me"), "phone" to listOf("phone", "mobile", "fon", "number", "num", "mob"),
+        "email" to listOf("email", "mail", "gmail"), "addr" to listOf("addr", "address", "thikana", "home"))
+    fun meLookup(body: String, me: Map<String, String>): List<String> {
+        val b = body.lowercase()
+        if (b.length < 2) return emptyList()
+        return meAliases.filter { (k, al) -> me[k].orEmpty().isNotBlank() && al.any { it.startsWith(b) } }.keys.mapNotNull { me[it] }
+    }
+
+    fun smart(token: String, bangla: Boolean, user: List<Pair<String, String>>, me: Map<String, String> = emptyMap()): List<String> {
         if (token.length < 2) return emptyList()
         val body = token.substring(1)
         return when (token[0]) {
@@ -185,7 +194,7 @@ object SmartTools {
                 "bong", "bangla" -> listOf(bongabdo())
                 "time", "somoy" -> { val c = Calendar.getInstance(); listOf(bnDigits(String.format(java.util.Locale.US, "%d:%02d", c.get(Calendar.HOUR).let { if (it == 0) 12 else it }, c.get(Calendar.MINUTE))) + if (c.get(Calendar.AM_PM) == 0) " (সকাল)" else " (বিকাল/রাত)") }
                 "tomorrow", "kal" -> listOf(banglaDate(Calendar.getInstance().apply { add(Calendar.DATE, 1) }))
-                else -> emptyList()
+                else -> meLookup(body, me)
             }
             ':' -> {
                 val e = emoji[body.lowercase()]

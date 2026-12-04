@@ -291,6 +291,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun openPanel(v: View) {
         commitComposing(false)
         if (emojiQuery != null) endEmojiSearch()
+        if (clipQuery != null) endClipSearch()
         val h = panelHeight()
         content?.removeAllViews(); content?.addView(v, FrameLayout.LayoutParams(-1, h))
     }
@@ -331,7 +332,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun onTool(id: String) {
         when (id) {
             "emoji" -> showEmoji()
-            "clip" -> safePanel("clip") { ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }) }
+            "clip" -> safePanel("clip") { ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }, { startClipSearch() }) }
             "voice", "mic" -> startVoice()
             "mode" -> { commitComposing(false); cycleMode() }
             "select" -> { selecting = false; safePanel("edit") { EditPanel(this, theme, panelHeight(), { selecting }, { a -> editAction(a) }, { showKeyboard() }) } }
@@ -529,6 +530,23 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var emojiQuery: StringBuilder? = null
     private fun startEmojiSearch() { commitComposing(false); showKeyboard(); emojiQuery = StringBuilder(); updateEmojiSearch() }
     private fun endEmojiSearch() { emojiQuery = null; candWords = emptyList(); bar?.showTools() }
+
+    // ---------------------------------------------------------------- v3.20 clipboard search (typed on the keys, results in the bar)
+    private var clipQuery: StringBuilder? = null
+    private var clipHits: List<String> = emptyList()
+    private fun startClipSearch() { commitComposing(false); showKeyboard(); clipQuery = StringBuilder(); updateClipSearch() }
+    private fun endClipSearch() { clipQuery = null; clipHits = emptyList(); candWords = emptyList(); bar?.showTools() }
+    private fun updateClipSearch() {
+        val q = clipQuery ?: return
+        val pins = prefs.pins
+        val all = pins + prefs.clips.filter { it !in pins }
+        val qs = q.toString().trim()
+        clipHits = (if (qs.isEmpty()) all else all.filter { it.contains(qs, true) || SmartTools.asciiDigits(it).contains(SmartTools.asciiDigits(qs)) }).take(12)
+        val head = "✕ 🔍 " + (if (q.isEmpty()) L("ক্লিপবোর্ডে খুঁজুন…", "Search clipboard…") else q.toString())
+        candWords = listOf(head) + clipHits.map { c -> c.replace(Regex("\\s+"), " ").trim().let { if (it.length > 26) it.take(25) + "…" else it } }
+        defaultIdx = -1
+        bar?.showCandidates(candWords, -1)
+    }
     private fun updateEmojiSearch() {
         val q = emojiQuery ?: return
         val res = if (q.isBlank()) prefs.topEmoji(12) else EmojiKw.search(this, q.toString())
@@ -679,11 +697,24 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     /** Recognizer hints (Android 13+): the user's most-typed words, then the most common dictionary words (≤ 100). */
     private fun voiceBias(bangla: Boolean): ArrayList<String> {
         val out = LinkedHashSet<String>()
-        voiceVocab(bangla).take(50).forEach { out.add(it) }
+        // v3.20: the user's own spellings and tech / AI names first (ChatGPT, Gemini, Claude …)
+        TechVocab.biasWords(customVocab(), bangla, 40).forEach { out.add(it) }
+        voiceVocab(bangla).take(40).forEach { out.add(it) }
         val d = if (bangla) bn else en
         runCatching { d?.topWords(100) }.getOrNull()?.forEach { if (out.size < 100 && it.length > 1) out.add(it) }
         return ArrayList(out)
     }
+
+    private var vocabSrc: String? = null
+    private var vocabParsed: List<TechVocab.Custom> = emptyList()
+    /** v3.20: the user's own voice words (Settings › ভয়েস), parsed once per change. */
+    private fun customVocab(): List<TechVocab.Custom> {
+        val t = prefs.voiceCustomVocab
+        if (t != vocabSrc) { vocabSrc = t; vocabParsed = TechVocab.parseCustom(t) }
+        return vocabParsed
+    }
+    /** v3.20: ChatGPT, Gemini, Claude … spelled one way (and the user's «heard = write» corrections). */
+    private fun fixNames(t: String): String = runCatching { TechVocab.correct(t, prefs.voiceBrandStyle, customVocab()) }.getOrDefault(t)
 
     /** The user's most-typed words for the voice language (recognizer biasing, Whisper prompt, cleanup vocabulary). */
     private fun voiceVocab(bangla: Boolean): List<String> =
@@ -696,7 +727,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val body = vText.toString() + (if (extra.isNotEmpty()) (if (vText.isNotEmpty() && vText.last() != '\n') " " else "") + extra else "")
         ic.setComposingText(if (body.isEmpty()) "" else vLead + body, 1)
     }
-    private fun livePartial(t: String) = showLive(BnNorm.nukta(t))
+    private fun livePartial(t: String) = showLive(fixNames(BnNorm.nukta(t)))
 
     /** One finished utterance: best of the N alternatives, voice commands, auto end mark, Bangla digits. */
     private fun voiceSegment(alts: List<String>, conf: FloatArray?, bangla: Boolean) {
@@ -721,7 +752,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val pick = if (d != null && d.ready && alts.size > 1) VoiceRank.pick(alts, conf,
             { w -> d.contains(if (bangla) w else w.lowercase()) }, { w -> d.freqOf(if (bangla) w else w.lowercase()) },
             { a, b -> d.bigramCount(if (bangla) a else a.lowercase(), if (bangla) b else b.lowercase()) }, aiScores) else 0
-        var raw = BnNorm.nukta(alts.getOrElse(pick) { alts.firstOrNull().orEmpty() }).trim()
+        var raw = fixNames(BnNorm.nukta(alts.getOrElse(pick) { alts.firstOrNull().orEmpty() }).trim())
         if (raw.isEmpty()) return
         vAlts.clear(); vAlts.addAll(alts)
         if (prefs.voiceClean) raw = VoiceClean.clean(raw, end = false)
@@ -757,11 +788,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val key = prefs.activeKey
         val ai = prefs.voiceAiClean && key.isNotBlank()
         val digits = prefs.banglaDigits
-        fun finalize(t: String) = if (digits) VoiceText.bnDigits(t) else t
+        fun finalize(t: String) = fixNames(if (digits) VoiceText.bnDigits(t) else t)
         if (!ai) { closeWhisper(); deliverVoice(finalize(said)); return }
         voicePanel?.busy(cleanup = true)
         val id = ++voiceJob
-        val ctx = VoiceText.Ctx(voiceBefore, voiceVocab(bangla), if (said.length < 400) ArrayList(vAlts) else emptyList())
+        val ctx = VoiceText.Ctx(voiceBefore, (customVocab().map { it.write } + voiceVocab(bangla)).distinct(), if (said.length < 400) ArrayList(vAlts) else emptyList())
         Thread {
             val out = (try { Groq.cleanup(key, said, ctx) } catch (_: Exception) { null }) ?: said
             ui.post {
@@ -851,8 +882,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         voiceField = fieldKey(currentInputEditorInfo)
         voiceBefore = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
         val wBangla = voiceLangCode() == "bn"
-        voiceVocabW = voiceVocab(wBangla)
-        voiceHint = VoiceText.whisperPrompt(voiceBefore, voiceVocabW)
+        voiceVocabW = (customVocab().map { it.write } + voiceVocab(wBangla)).distinct()
+        // v3.20: Whisper's prompt also names the tech / AI brands so it spells them (ChatGPT, not «চ্যাট জিপিটি»)
+        voiceHint = VoiceText.whisperPrompt(voiceBefore, (TechVocab.promptWords(customVocab()) + voiceVocabW).distinct())
         panel.onGone = { if (voicePanel === panel) { if (recorder != null) cancelWhisper() else voicePanel = null } }
         openPanel(panel)
     }
@@ -869,6 +901,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val key = prefs.activeKey; val own = prefs.usingOwnKey; val model = VoiceText.sttModel(prefs.voiceFast, durMs)
         val lang = voiceLangCode(); val hint = voiceHint; val ai = prefs.voiceAiClean; val local = prefs.voiceClean
         val cctx = VoiceText.Ctx(voiceBefore, voiceVocabW); val digits = prefs.banglaDigits; val cmds = prefs.voiceCommands
+        val brandStyle = prefs.voiceBrandStyle; val custom = customVocab()
         Thread {
             var out: String? = null; var err: GroqError? = null
             try {
@@ -876,6 +909,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 // v3.12: spoken commands («comma», «new line», «দাঁড়ি» …) also work with Whisper
                 val raw = if (cmds && raw0.isNotBlank()) VoiceCmd.apply("", raw0, lang == "bn" || Translator.hasBangla(raw0), true, false).text else raw0
                 out = if (raw.isBlank()) "" else (if (ai) Groq.cleanup(key, raw, cctx) else null) ?: if (local) VoiceClean.clean(raw) else raw.trim()
+                out = runCatching { TechVocab.correct(out!!, brandStyle, custom) }.getOrDefault(out)
                 if (digits) out = VoiceText.bnDigits(out!!)
             } catch (e: GroqError) { err = e } catch (e: Exception) { err = GroqError(GroqError.Kind.OTHER, 0, e.toString()) }
             finally { f.delete() }
@@ -936,7 +970,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     /** Commits a finished voice result into the field that has focus again. */
     private fun commitVoice(info: EditorInfo?) {
         if (passwordField) return
-        val t = VoiceInput.take(info?.packageName) ?: return
+        val t = VoiceInput.take(info?.packageName)?.let { fixNames(it) } ?: return
         val ic = currentInputConnection ?: return
         val b = ic.getTextBeforeCursor(1, 0)
         val lead = if (!b.isNullOrEmpty() && !b[0].isWhitespace()) " " else ""
@@ -1034,7 +1068,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         restricted = false; layer = 0; phoneField = false; passwordField = false
         noSuggestField = cls == InputType.TYPE_CLASS_TEXT && (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        emojiQuery = null; selecting = false; otp = null; pickList = null
+        emojiQuery = null; clipQuery = null; selecting = false; otp = null; pickList = null
         bar?.incognito = prefs.incognito; bar?.fancyOn = prefs.fancy != 0
         var forceEnglish = false
         when (cls) {
@@ -1057,6 +1091,18 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         bar?.showTools()
         if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload() }
         if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
+        // v3.20 «আমার তথ্য»: an empty email / phone field offers the user's own address / number
+        offerChip = null; offerText = null
+        if (otp == null && !prefs.incognito && !passwordField) {
+            val empty = currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
+            val email = cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+            if (empty && email && prefs.meEmail.isNotBlank()) showOffer("✉ " + prefs.meEmail, prefs.meEmail)
+            else if (empty && phoneField && prefs.mePhone.isNotBlank()) showOffer("☎ " + prefs.mePhone, SmartTools.asciiDigits(prefs.mePhone))
+        }
+        // v3.20 pre-warm: load the model (if needed) and run it once on the text before the cursor, off the main thread,
+        // so the first suggestion in this field doesn't pay for it
+        if (aiOn) { val ctx0 = runCatching { contextWords() }.getOrDefault(emptyList()); val a0 = ai
+            sg?.post { runCatching { if (a0 != null && a0.ensureLoaded()) a0.predictNext(ctx0, emptyList(), 3) { false } } } }
         commitVoice(info)
     }
     private var phoneField = false
@@ -1087,13 +1133,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (phoneVoice != null) cancelPhoneVoice(keep = true)
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
-        roman.clear(); clearWord(); smart.clear(); emojiQuery = null; selecting = false
+        roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null; selecting = false
         cancelSugg(); wordCtx = null
         super.onFinishInputView(finishingInput); saveLearning()
     }
     override fun onFinishInput() {
         if (composing) currentInputConnection?.finishComposingText()
-        super.onFinishInput(); roman.clear(); clearWord(); smart.clear(); emojiQuery = null
+        super.onFinishInput(); roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null
     }
 
     override fun onUpdateSelection(oss: Int, ose: Int, nss: Int, nse: Int, cs: Int, ce: Int) {
@@ -1156,9 +1202,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     override fun onText(text: String) {
         keyT0 = System.nanoTime()
-        undo = null
+        undo = null; dropOffer()
         val ic = currentInputConnection ?: return
         emojiQuery?.let { q -> q.append(text.lowercase()); updateEmojiSearch(); return }
+        clipQuery?.let { q -> q.append(text); updateClipSearch(); return }
         // smart tools (=calc, !snippet, @date, :emoji)
         if (smart.isNotEmpty()) { smart.append(if (text == "।") "." else SmartTools.asciiDigits(text)); updateSmart(); return }
         if (prefs.smartTools && !restricted && !composing && text.length == 1 && text[0] in "=!@:") {
@@ -1284,7 +1331,17 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun afterNonWord() { cancelSugg(); wordCtx = null; lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
 
     override fun onSpecial(k: Key) {
+        dropOffer()
         val ic = currentInputConnection
+        clipQuery?.let { q ->
+            when (k.type) {
+                KType.DELETE -> if (q.isEmpty()) endClipSearch() else { q.setLength(q.length - 1); updateClipSearch() }
+                KType.SPACE -> { q.append(' '); updateClipSearch() }
+                KType.ENTER, KType.EMOJI, KType.LANG -> endClipSearch()
+                else -> {}
+            }
+            if (k.type == KType.SHIFT || k.type == KType.SYMBOLS || k.type == KType.ALPHA || k.type == KType.SYMBOLS2) { /* fall through below */ } else return
+        }
         emojiQuery?.let { q ->
             when (k.type) {
                 KType.DELETE -> if (q.isEmpty()) endEmojiSearch() else { q.setLength(q.length - 1); updateEmojiSearch() }
@@ -1408,8 +1465,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         var i = before.length
         while (i > 0 && before[i - 1].isWhitespace()) i--
         while (i > 0 && !before[i - 1].isWhitespace()) i--
+        val gone = before.substring(i)
         ic.deleteSurroundingText(before.length - i, 0)
         afterNonWord()
+        // v3.20: the deleted word comes back with one tap (until the next key)
+        if (gone.isNotBlank() && !passwordField) showOffer("↶ " + gone.trim().take(24), gone)
     }
 
     override fun onCursor(delta: Int) {
@@ -1473,9 +1533,36 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (prefs.emojiSuggest) SmartTools.wordEmoji[def.lowercase()]?.let { if (it !in list) list.add(it) }
     }
 
+    private fun meMap(): Map<String, String> = mapOf("name" to prefs.meName, "phone" to prefs.mePhone, "email" to prefs.meEmail, "addr" to prefs.meAddr)
+
+    // v3.20 one-tap chips outside normal suggestions: the user's email / phone in such fields, a deleted word back
+    private var offerChip: String? = null
+    private var offerText: String? = null
+    private fun showOffer(label: String, text: String) {
+        offerChip = label; offerText = text
+        candWords = listOf(label); defaultIdx = -1; predictions = false
+        bar?.showCandidates(candWords, -1)
+    }
+    private fun dropOffer() {
+        val c = offerChip ?: return
+        offerChip = null; offerText = null
+        if (candWords.firstOrNull() == c) { candWords = emptyList(); bar?.showTools() }
+    }
+
+    // v3.20 a typed word that is one of the user's shortcuts offers its text (cached: the prefs string is parsed once)
+    private var snipSrc: String? = null
+    private var snipMap: Map<String, String> = emptyMap()
+    private var snipChip: String? = null
+    private fun snipFor(typed: String): String? {
+        if (!prefs.snipSuggest || typed.length < 2 || restricted) return null
+        val raw = prefs.sp.getString("snippets", "") ?: ""
+        if (raw != snipSrc) { snipSrc = raw; snipMap = prefs.snippets.associate { it.first.lowercase() to it.second } }
+        return snipMap[typed.lowercase()]
+    }
+
     private fun updateSmart() {
         val s = smart.toString()
-        val res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets)
+        val res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets, meMap())
         val list = ArrayList(res); if (s !in list) list.add(s)
         candWords = list; defaultIdx = if (res.isNotEmpty()) 0 else list.indexOf(s)
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s, 1)
@@ -1515,8 +1602,12 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     /** Before a commit: the suggestions for the latest key, computed now if the worker hasn't delivered yet. */
     private fun flushSugg() { val p = pendingSync ?: return; applySugg(p()) }
 
-    private fun applySugg(s: Sugg) {
+    private fun applySugg(s0: Sugg) {
         pendingSync = null
+        var s = s0
+        snipChip = null
+        val typed = if (roman.isNotEmpty()) roman.toString() else word.toString()
+        snipFor(typed)?.let { v -> if (v !in s.list) { snipChip = v; s = Sugg(listOf(v) + s.list, if (s.def >= 0) s.def + 1 else -1, s.composing) } }
         candWords = s.list; defaultIdx = s.def; predictions = false
         if (s.composing != null) { lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s.composing, 1) }
         bar?.showCandidates(s.list, s.def)
@@ -1715,10 +1806,23 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             else { mode = m; if (!restricted) prefs.mode = m.name; layer = 0; shift = 0; updateAutoCap(); applyLayout() }
             bar?.showTools(); return
         }
+        offerChip?.let { label ->
+            val t = offerText
+            dropOffer()
+            if (i == 0 && w == label && t != null) { currentInputConnection?.commitText(t, 1); bar?.showTools(); return }
+        }
+        if (snipChip != null && i == 0 && w == snipChip && composing) {
+            // the shortcut's text replaces the typed word and is not learned as a word
+            snipChip = null; finishWord(w, if (w.endsWith("\n")) "" else " ", null, learn = false); return
+        }
         if (otp != null && i == 0 && w == "📋 $otp") {
             currentInputConnection?.commitText(otp, 1); prefs.sp.edit().putString("otp_used", otp).apply(); otp = null; bar?.showTools(); return
         }
         otp = null
+        if (clipQuery != null) {
+            if (i > 0) clipHits.getOrNull(i - 1)?.let { currentInputConnection?.commitText(it, 1) }
+            endClipSearch(); return
+        }
         if (emojiQuery != null) {
             if (i > 0) { currentInputConnection?.commitText(w, 1); if (!noLearn) prefs.countEmoji(w); refreshStrip() }
             endEmojiSearch(); return

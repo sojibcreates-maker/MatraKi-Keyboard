@@ -269,3 +269,32 @@ object Layouts {
             Key(" ", KType.SPACE, weight = 4.4f), Key("…", KType.CHAR, "…"), Key("⏎", KType.ENTER, weight = 1.5f))
     )
 }
+
+/**
+ * v3.20 touch lookup for [KeyboardView]: the keys as arrays per row, the row found by a binary search over the row
+ * tops, then a scan of that row. v3.19 walked every row and key through list iterators on each touch-down and
+ * finger move (and a second full walk for the nearest key in a gap). No allocation per lookup.
+ */
+class KeyGrid(rows: List<List<Key>>) {
+    private val rowKeys: Array<Array<Key>> = rows.filter { it.isNotEmpty() }.map { it.toTypedArray() }.toTypedArray()
+    private val tops = FloatArray(rowKeys.size) { i -> rowKeys[i].minOf { it.y } }
+    private val bottoms = FloatArray(rowKeys.size) { i -> rowKeys[i].maxOf { it.y + it.h } }
+
+    /** The key under (x, y); in a gap, the key of that row whose centre is nearest. */
+    fun find(x: Float, y: Float): Key? {
+        val n = rowKeys.size
+        if (n == 0) return null
+        var lo = 0; var hi = n - 1
+        while (lo < hi) { val mid = (lo + hi + 1) ushr 1; if (tops[mid] <= y) lo = mid else hi = mid - 1 }
+        var r = lo
+        if (y >= bottoms[r] && r + 1 < n) r++
+        for (k in rowKeys[r]) if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) return k
+        // a gap: the nearest key centre in this row and the rows next to it (where the nearest one always is)
+        var best: Key? = null; var bd = Float.MAX_VALUE
+        for (ri in maxOf(0, r - 1)..minOf(n - 1, r + 1)) for (k in rowKeys[ri]) {
+            val dx = (k.x + k.w / 2) - x; val dy = (k.y + k.h / 2) - y; val d = dx * dx + dy * dy
+            if (d < bd) { bd = d; best = k }
+        }
+        return best
+    }
+}

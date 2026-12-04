@@ -82,6 +82,36 @@ class TourHit(val l: Float, val t: Float, val r: Float, val b: Float, val action
     fun has(x: Float, y: Float, slop: Float = 4f) = x >= l - slop && x <= r + slop && y >= t - slop && y <= b + slop
 }
 
+/**
+ * v3.20 tap tracking for the drawn tour pages (dp coordinates). v3.19 kept the [TourHit] object found on touch-down
+ * and compared it by identity on touch-up, but an animated page draws a new frame (and so a new list of [TourHit]s)
+ * about 60 times a second, so the object found on touch-down was never the one found on touch-up and no tap ever
+ * fired. A tap is now remembered by its action and matched by action on release, so it survives any redraw.
+ */
+class TourTap(private val slop: Float = 10f) {
+    var downAction: String? = null; private set
+    private var dx = 0f; private var dy = 0f
+    /** Touch-down at (x, y) dp: true when it landed on something tappable. */
+    fun down(hits: List<TourHit>, x: Float, y: Float): Boolean { dx = x; dy = y; downAction = pick(hits, x, y)?.action; return downAction != null }
+    /** A finger that wanders off (a scroll) is not a tap. */
+    fun move(x: Float, y: Float) { if (kotlin.math.abs(x - dx) > slop || kotlin.math.abs(y - dy) > slop) downAction = null }
+    /** Touch-up: the action to run, or null. Matched against the hit boxes of the latest frame. */
+    fun up(hits: List<TourHit>, x: Float, y: Float): String? {
+        val a = downAction ?: return null
+        downAction = null
+        val h = pick(hits, x, y)
+        return if (h == null || h.action == a) a else null
+    }
+    fun cancel() { downAction = null }
+
+    companion object {
+        /** The topmost box under (x, y) dp (later boxes are drawn on top). */
+        fun pick(hits: List<TourHit>, x: Float, y: Float): TourHit? { for (i in hits.indices.reversed()) if (hits[i].has(x, y)) return hits[i]; return null }
+        /** One entry per action (the first box drawn for it), for TalkBack and other accessibility services. */
+        fun targets(hits: List<TourHit>): List<TourHit> { val seen = HashSet<String>(); return hits.filter { seen.add(it.action) } }
+    }
+}
+
 /** One feature in the search and the «সব ফিচার» list. [target]: tool:i, gest:i, smart:i or page:themes|layouts|layout. */
 class TourItem(val id: String, val group: Int, val icon: String, val title: L, val sub: L, val how: L, val keys: String, val target: String)
 
@@ -102,13 +132,13 @@ object HelpTour {
                 "Opens the emoji panel, sorted by section. Tap search and type hasi or heart; matching emoji show in the bar."),
             listOf(L("খুঁজুন", "Search"), L("গায়ের রং", "Skin tone")), L("কাল দেখা হবে", "See you tomorrow"), "emoji imoji smiley hasi heart search ইমোজি হাসি খোঁজা"),
         Tool("clip", "clip", L("ক্লিপবোর্ড", "Clipboard"), L("ক্লিপবোর্ড", "Clipboard"),
-            L("যা কপি করেন, এখানে জমা থাকে। ট্যাপ করলে লেখায় বসে, পিন দিলে স্থায়ী থাকে, ময়লার ঝুড়িতে চাপলে পিন ছাড়া সব মুছে যায়।",
-                "Everything you copy is kept here. Tap to paste, pin to keep, the bin clears all but pinned."),
-            listOf(L("পেস্ট", "Paste"), L("পিন", "Pin")), L("ঠিকানাটা পাঠাচ্ছি", "Sending the address"), "clipboard copy paste pin ক্লিপবোর্ড কপি পেস্ট পিন"),
+            L("যা কপি করেন, এখানে জমা থাকে। ট্যাপ করলে লেখায় বসে, চেপে ধরলে পিন বা মুছুন, বামে টানলে মুছে যায়। লিংক, নম্বর, কোড আর ইমেইল আলাদা চিহ্নে দেখায়; খোঁজার বোতামে খুঁজুন, ঘড়ির চিহ্নে ঠিক করুন কতক্ষণ পর নিজে মুছবে।",
+                "Everything you copy is kept here. Tap to paste, hold to pin or delete, swipe left to delete. Links, numbers, codes and emails get a small tag; search with the magnifier, and the clock sets when unpinned items delete themselves."),
+            listOf(L("পেস্ট", "Paste"), L("পিন", "Pin"), L("খুঁজুন", "Search")), L("ঠিকানাটা পাঠাচ্ছি", "Sending the address"), "clipboard copy paste pin search swipe delete link otp code auto delete ক্লিপবোর্ড কপি পেস্ট পিন খোঁজা মুছা লিংক কোড"),
         Tool("mic", "mic", L("ভয়েস", "Voice"), L("ভয়েসে লেখা", "Voice typing"),
-            L("মাইক চেপে কথা বলুন, লেখা হয়ে যাবে। বাংলায় ফোনের Google ভয়েস, ইংরেজিতে Whisper চলে; এর জন্য সাধারণত ইন্টারনেট লাগে।",
-                "Tap the mic and speak. Bangla uses the phone's Google voice, English uses Whisper; both usually need internet."),
-            listOf(L("বাংলা", "Bangla"), L("English", "English")), L("সন্ধ্যায় আসব", "Coming in the evening"), "voice mic speech dictation whisper google ভয়েস মাইক বলে লেখা কথা"),
+            L("মাইক চেপে কথা বলুন, লেখা হয়ে যাবে। বাংলায় ফোনের Google ভয়েস, ইংরেজিতে Whisper চলে; এর জন্য সাধারণত ইন্টারনেট লাগে। ChatGPT, Gemini, Claude-এর মতো নামও ঠিক বানানে লেখে।",
+                "Tap the mic and speak. Bangla uses the phone's Google voice, English uses Whisper; both usually need internet. Names like ChatGPT, Gemini and Claude come out spelled right."),
+            listOf(L("বাংলা", "Bangla"), L("English", "English")), L("সন্ধ্যায় আসব", "Coming in the evening"), "voice mic speech dictation whisper google chatgpt gemini claude ভয়েস মাইক বলে লেখা কথা চ্যাটজিপিটি"),
         Tool("translate", "translate", L("অনুবাদ", "Translate"), L("অনুবাদ ও রূপান্তর", "Translate & convert"),
             L("লেখা সিলেক্ট করুন বা লাইন লিখে চাপুন। বাংলা-ইংরেজি অনুবাদে ইন্টারনেট লাগে; বিজয় থেকে ইউনিকোড আর সাধু থেকে চলিত ইন্টারনেট ছাড়াই হয়। «বসান» দিলে লেখাটা বদলে যায়।",
                 "Select text or type a line, then tap. Bangla-English translation needs internet; Bijoy to Unicode and Sadhu to Cholit work offline. «বসান» replaces the text."),
@@ -130,7 +160,7 @@ object HelpTour {
         Gest("hold", L("লেআউট বাছুন", "Pick a layout"), L("স্পেস চেপে ধরুন, উপরে সব লেআউট আসবে", "Long-press space for all layouts"),
             L("স্পেস চেপে ধরলে উপরের বারে আপনার লেআউটগুলো আর «অন্য কিবোর্ড» আসে, একটায় চাপুন।", "Long-press space: the bar lists your layouts and «অন্য কিবোর্ড»; tap one."), "layout picker long press space লেআউট"),
         Gest("del", L("অনেকটা মুছুন", "Delete a word"), L("মুছার কী থেকে বামে টানুন", "Swipe left from delete"),
-            L("মুছার কী থেকে আঙুল বামে টানলে আগের পুরো শব্দ মুছে যায়। চেপে ধরে রাখলে একটানা মোছে।", "Swipe left from the delete key to delete the last word; hold it to keep deleting."), "delete backspace word মুছা মুছুন"),
+            L("মুছার কী থেকে আঙুল বামে টানলে আগের পুরো শব্দ মুছে যায়, ভুলে মুছলে উপরের বারে ফেরানোর বোতাম আসে। চেপে ধরে রাখলে একটানা মোছে।", "Swipe left from the delete key to delete the last word; a restore button shows in the bar if it was a mistake. Hold it to keep deleting."), "delete backspace word restore undo মুছা মুছুন ফেরান"),
         Gest("up", L("সংখ্যা ও চিহ্ন", "Numbers & symbols"), L("কী থেকে সোজা উপরে ছোট টান দিন", "Short swipe up on a key"),
             L("কী থেকে সোজা উপরে ছোট টান দিন: উপরের সারিতে 1 থেকে 0, নিচের সারিগুলোতে @ # * এর মতো চিহ্ন বসে।", "A short swipe up types 1 to 0 on the top row and symbols like @ # * on the rows below."), "swipe up number symbol digit সংখ্যা চিহ্ন"),
         Gest("lang", L("ভাষা বদলান", "Switch language"), L("স্পেসের বাঁয়ের ভাষার কী চাপুন", "Tap the language key"),
@@ -160,6 +190,14 @@ object HelpTour {
             L("! দিয়ে শর্টকাট লিখুন: !salam লিখলে «আসসালামু আলাইকুম»। সেটিংসের «নিজের শর্টকাট» পাতায় নিজেরটা বানান।",
                 "Type ! and a shortcut: !salam gives «আসসালামু আলাইকুম». Make your own on the «My shortcuts» page in Settings."),
             "!salam", "shortcut snippet salam text expansion শর্টকাট সালাম"),
+        Smart("me", "info", L("আমার তথ্য", "My details"), L("@email লিখলে নিজের ইমেইল", "@email types your email"),
+            L("সেটিংসের «নিজের শর্টকাট» পাতায় নাম, ফোন, ইমেইল আর ঠিকানা দিন। তারপর @name, @phone, @email বা @addr লিখলে উপরের বারে আসে। ইমেইল বা ফোনের খালি ঘরে নিজে থেকেই আসে।",
+                "Add your name, phone, email and address on the «My shortcuts» page in Settings. Then @name, @phone, @email or @addr put them in the bar. Empty email and phone fields offer them by themselves."),
+            "@email", "profile my details name phone email address quick insert আমার তথ্য নাম ফোন ইমেইল ঠিকানা"),
+        Smart("snipword", "pen", L("! ছাড়া শর্টকাট", "Shortcuts without !"), L("addr লিখলেই পুরো ঠিকানা", "addr offers the full text"),
+            L("নিজের বানানো শর্টকাট সাধারণ শব্দের মতো লিখলেও তার পুরো লেখা উপরের বারে প্রথমে আসে, চাপলে বসে। সেটিংসের «নিজের শর্টকাট» পাতায় চালু বা বন্ধ।",
+                "Type one of your own shortcuts like a normal word and its full text shows first in the bar; tap to use it. On or off on the «My shortcuts» page."),
+            "addr", "shortcut snippet expand without exclamation শর্টকাট ঠিকানা"),
         Smart("otp", "shield", L("OTP কোড", "OTP codes"), L("কপি করা কোড এক ট্যাপে", "A copied code in one tap"),
             L("মেসেজ থেকে কোড কপি করলে ৩ মিনিটের মধ্যে কোডটা উপরের বারে আসে, এক ট্যাপে বসে।", "Copy a code from a message and for 3 minutes it shows in the bar; one tap types it."),
             "", "otp code sms verification কোড ওটিপি"),
@@ -187,7 +225,13 @@ object HelpTour {
             "emoji row number row ইমোজি সারি সংখ্যার সারি", "page:themes"),
         TourItem("float", 3, "hand", L("ভাসমান কিবোর্ড", "Floating keyboard"), L("ছোট কিবোর্ড, যেখানে খুশি সরান", "A small keyboard you can move"),
             L("এক হাতের পাশের বোতাম বা «উচ্চতা ও এক হাতের মোড» পাতা থেকে চালু করুন, উপরের দাগ ধরে টেনে সরান।", "Turn it on from the one-handed side button or the «Height & one-handed mode» page; drag its top handle."),
-            "floating float move small ভাসমান", "page:layout"))
+            "floating float move small ভাসমান", "page:layout"),
+        TourItem("fancy", 3, "pen", L("ফ্যান্সি অক্ষর", "Fancy letters"), L("সেটিংস › টাইপিং, «বন্ধ» দিয়ে বন্ধ", "Settings › Typing, «Off» turns it off"),
+            L("ইংরেজি লেআউটে সাজেশন Bold বা Script স্টাইলে বসাতে «টাইপিং ও সাজেশন» পাতায় স্টাইল বাছুন; সাধারণ অক্ষরে ফিরতে «বন্ধ» চাপুন।", "Pick a style on the «Typing & suggestions» page to type English suggestions in Bold or Script style; «Off» goes back to normal letters."),
+            "fancy font style bold italic script off ফ্যান্সি ফন্ট স্টাইল বন্ধ", "page:sub:typing"),
+        TourItem("vocab", 3, "mic", L("ভয়েসে নিজের শব্দ", "Your words in voice"), L("নাম আর ব্র্যান্ড ঠিক বানানে", "Names and brands spelled right"),
+            L("ভয়েস পাতায় «আমার শব্দ»-এ নাম বা শব্দ যোগ করুন, ভয়েস যেভাবে ভুল লেখে সেটাও দিন, তাহলে নিজে ঠিক হবে। ChatGPT ইংরেজি বানানে না বাংলা হরফে, সেটাও সেখানে বাছুন।", "Add names or words under «My words» on the Voice page, with how voice mishears them, and they get fixed. Choose English spelling or Bangla script for names like ChatGPT there too."),
+            "voice vocabulary custom words brand chatgpt gemini claude spelling ভয়েস শব্দ নাম ব্র্যান্ড বানান", "page:sub:voice"))
 
     /** The date tip, worked out now (never a fixed date). */
     fun dateHow(en: Boolean, cal: java.util.Calendar = java.util.Calendar.getInstance()): String {
@@ -211,6 +255,8 @@ object HelpTour {
             }
         }
         "otp" -> listOf("482913")
+        "me" -> listOf("name@gmail.com")
+        "snipword" -> listOf("বাসা ১২, রোড ৫, ঢাকা", "addr")
         else -> emptyList()
     }
 
@@ -960,6 +1006,25 @@ object HelpTour {
             p.rrect(x0 - 2f, y - size * 1.0f, x0 + mw + 2f, y + size * 0.34f, 5f, c.mark)
             p.text(s, x, y, size, bold, if (color == c.mut) c.ink else color, 0)
         } else p.text(s, x, y, size, bold, color, 0)
+    }
+
+    /** What a tappable part of a tour page is called (TalkBack reads it; a double-tap runs it). */
+    fun hitLabel(action: String, en: Boolean): String {
+        val arg = action.substringAfter(':', "")
+        val n = arg.toIntOrNull() ?: -1
+        return when {
+            action.startsWith("tab:") -> tabs.getOrNull(n)?.of(en) ?: ""
+            action.startsWith("spot:") -> tools.getOrNull(n)?.let { "${n + 1}. ${it.title.of(en)}" } ?: ""
+            action == "search" -> if (en) "Search features" else "ফিচার খুঁজুন"
+            action.startsWith("gest:") -> gestures.getOrNull(n)?.title?.of(en) ?: ""
+            action.startsWith("smart:") -> smart.getOrNull(n)?.title?.of(en) ?: ""
+            action.startsWith("group:") -> groups.getOrNull(n)?.of(en) ?: ""
+            action.startsWith("go:") -> items.firstOrNull { it.id == arg }?.title?.of(en)?.let { if (en) "Show: $it" else "দেখান: $it" } ?: ""
+            action == "close" -> if (en) "Close the tour" else "ট্যুর বন্ধ"
+            action == "next" -> if (en) "Next" else "পরের"
+            action == "prev" -> if (en) "Previous" else "আগের"
+            else -> action
+        }
     }
 
     /** A short spoken summary of the current tour tab (TalkBack). */
