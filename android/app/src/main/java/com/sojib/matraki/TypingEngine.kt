@@ -293,8 +293,9 @@ object ProbhatCompose {
  * v3.13 how the on-device model («মাত্রাকি এআই», [MatraAi]) is blended with the dictionary. Pure, unit-tested.
  */
 object AiBlend {
-    /** Dictionary prior for the r-th bigram prediction, in log-prob units (the bigram list is ordered by count). */
-    fun dictPrior(rank: Int) = 2.2f - 0.3f * rank
+    /** Dictionary prior for the r-th bigram prediction, in log-prob units (the bigram list is ordered by count).
+     *  v3.18: refitted for the larger model on the development set (was 2.2 − 0.3·rank). */
+    fun dictPrior(rank: Int) = 1f - 0.1f * rank
 
     /**
      * Next-word list: the user's own learned pairs ([pinned] first entries of [dict]) stay on top; the rest of the
@@ -320,7 +321,7 @@ object AiBlend {
      */
     fun rerank(list: List<String>, slots: IntArray, ai: FloatArray?): List<String> {
         if (ai == null || slots.size < 2) return list
-        val order = slots.indices.sortedByDescending { -0.45f * it + 0.6f * ai[it].coerceAtLeast(-20f) }
+        val order = slots.indices.sortedByDescending { -0.15f * it + 0.6f * ai[it].coerceAtLeast(-20f) }  // v3.18: position prior 0.45 → 0.15
         val out = list.toMutableList()
         for (k in slots.indices) out[slots[k]] = list[slots[order[k]]]
         return out

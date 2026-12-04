@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Quantize the trained MatraKi LM to int8 (symmetric, one scale per row) and write the app asset.
 
-Usage: python3 export.py out ../app/src/main/assets/matraki_lm.bin ../app/src/test/resources/lm_vectors.txt
+Usage: python3 export.py out ../app/src/main/assets/matraki_lm.lm ../app/src/test/resources/lm_vectors.txt [weights.pt]
 Asset format "MKLM" v1 (little-endian):
   header 16 ints: magic 0x4D4C4B4D, version 1, V, E, H, pieceBytes, unk, bos, eos, 0...
   int pieceOff[V+1], float score[V], byte type[V] (0 normal, 1 unknown, 2 control), UTF-8 piece bytes, pad to 4
@@ -33,7 +33,10 @@ class QModel:
 
 if __name__ == '__main__':
     out, dst, vec = sys.argv[1:4]
-    m = TinyLM(); m.load_state_dict(torch.load(f'{out}/lm.pt')); m.eval()
+    import os
+    src = sys.argv[4] if len(sys.argv) > 4 else f'{out}/lm.pt'   # or a training checkpoint (out/ckpt.pt)
+    sd = torch.load(src); sd = sd['m'] if 'm' in sd else sd
+    m = TinyLM(); m.load_state_dict(sd); m.eval()
     sp = spm.SentencePieceProcessor(model_file=f'{out}/mtk.model')
     qm = QModel(m)
     pieces = [sp.id_to_piece(i).encode('utf-8') for i in range(V)]

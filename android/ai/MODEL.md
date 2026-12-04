@@ -1,4 +1,4 @@
-# «মাত্রাকি এআই» — MatraKi's on-device language model (v3.13)
+# «মাত্রাকি এআই» — MatraKi's on-device language model (v3.18; first shipped in v3.13)
 
 A tiny language model that runs **inside the keyboard, offline**. No network, no native code, no TFLite:
 pure Kotlin inference (`app/src/main/java/com/sojib/matraki/MatraAi.kt`). Nothing the user types ever leaves
@@ -17,76 +17,86 @@ the phone. The project stays open source (GPL-3.0); everything needed to rebuild
 
 All model work runs on the keyboard's suggestion worker thread; stale work is dropped when a newer key arrives.
 
-## Model
+## Model (v3.18)
 
-* **Tokenizer:** SentencePiece **BPE, 6,000 pieces** ("small tokens"), identity normalization (Bangla stays
-  byte-exact), whitespace-split pieces, digits split; 3,880 pieces contain Bangla letters, 2,048 Latin.
-  `tokenizer/mtk.model` / `tokenizer/mtk.vocab`; Bangla averages ≈ 1.9 pieces per word. The Kotlin encoder
-  (`MtkTokenizer`) reproduces SentencePiece's merges (checked in `AiTest`).
-* **Network:** embedding 6000×256 (tied with the output layer) → GRU 256→384 → linear 384→256 → logits.
-  **2,380,144 parameters.**
-* **Quantization:** symmetric int8 with one float scale per row for every matrix (embedding, GRU input/hidden
-  weights, projection); biases float32. Int8 costs nothing measurable: token perplexity 61.9 float vs 61.9 int8.
-* **Asset:** `app/src/main/assets/matraki_lm.lm`, **2,562,824 bytes** (format in `export.py`), stored
-  uncompressed in the APK (`noCompress "lm"`) and memory-mapped; weights are copied once into byte arrays
-  (~2.4 MB heap) and released on `onTrimMemory`.
+* **Tokenizer:** SentencePiece **BPE, 8,000 pieces** ("small tokens"), identity normalization (Bangla stays
+  byte-exact), whitespace-split pieces, digits split, trained on the v3.18 corpus (`train_tokenizer.py`,
+  `tokenizer/mtk.model` / `tokenizer/mtk.vocab`). The Kotlin encoder (`MtkTokenizer`) reproduces SentencePiece's
+  merges (checked in `AiTest` against `lm_vectors.txt`).
+* **Network:** embedding 8000×320 (tied with the output layer) → GRU 320→704 → linear 704→320 → logits.
+  **4,960,512 parameters** (v3.13: 2,380,144).
+* **Quantization:** symmetric int8 with one float scale per row for every matrix; biases float32. Int8 costs
+  nothing measurable: token perplexity 93.1 float vs 93.1 int8 (fresh state per sentence, 6,000 validation tokens).
+* **Asset:** `app/src/main/assets/matraki_lm.lm`, **5,230,012 bytes** (same "MKLM" v1 format and loader as v3.13,
+  sizes read from the header), stored uncompressed in the APK and memory-mapped; APK 9.16 MB.
 
 ## Data and licenses
 
 | Source | Used | License |
 |---|---|---|
-| Bangla Wikipedia, dump 2023-11-01, via [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) `20231101.bn`, file `train-00001-of-00002.parquet` | first 30 MB of cleaned sentences | CC BY-SA 4.0 / GFDL (Wikipedia contributors) |
-| Simple English Wikipedia, same dataset, `20231101.simple` | first 6 MB, lower-cased | CC BY-SA 4.0 / GFDL |
+| [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) `ben_Beng`, file `data/ben_Beng/test/000_00000.parquet` (Bangla web: news, blogs, forums, shops; Wikipedia URLs dropped) | 160 MB of cleaned sentences (737,939); the last 4 % of documents held out for the web test set | ODC-BY 1.0 (and the terms of the original web pages / Common Crawl) |
+| [Tatoeba](https://tatoeba.org) Bangla + English sentence exports (`ben_sentences.tsv.bz2`, `eng_sentences.tsv.bz2`) | everyday conversational sentences: 15,077 Bangla (×4 in the mix) and 6 MB English; 600 Bangla sentences held out | CC BY 2.0 FR (Tatoeba contributors) |
+| Bangla Wikipedia, dump 2023-11-01, via [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) `20231101.bn`, `train-00001-of-00002.parquet` | 30 MB (119,551 sentences, ×2); every sentence of the v3.13 validation split excluded | CC BY-SA 4.0 / GFDL (Wikipedia contributors) |
+| Simple English Wikipedia, same dataset, `20231101.simple` | 6 MB (74,213 sentences), lower-cased | CC BY-SA 4.0 / GFDL |
 
-Cleaning (`prepare_corpus.py`): paragraphs ≥ 30 chars, split into sentences on । ? ! . , 12–400 chars, Bangla
-lines ≥ 60 % Bangla letters, English lines plain ASCII; NFC. 197,133 sentences, 2 % held out for validation
-(3,942 sentences). Tokens: 5,028,368 train / 103,132 validation. `eval/valid_sample.txt` is a random sample of
-the held-out sentences (300 Bangla + 80 English) — Wikipedia text, CC BY-SA 4.0, attribution: Wikipedia
-contributors. The model weights are derived from this text; no user data was used for training.
+Cleaning (`prepare_corpus.py`): paragraphs ≥ 30 chars, sentences split on । ? ! . , 8–400 chars, Bangla lines
+≥ 60 % Bangla letters and ≥ 2 words, English lines plain ASCII, links/emails/citation marks removed, NFC,
+de-duplicated. 1 % held out for validation. Tokens: 26,788,153 train / 272,245 validation. The model weights are
+derived from this text; no user data was used for training.
+
+Test sets (none used in training or tuning): `eval/valid_sample.txt` (the v3.13 Wikipedia set: 300 Bangla + 80
+English sentences, CC BY-SA 4.0), `eval/web_sample.txt` (300 sentences from held-out FineWeb-2 documents, ODC-BY),
+`eval/chat_sample.txt` (400 held-out Tatoeba Bangla sentences, CC BY 2.0 FR). The blend weights in `AiBlend` were
+refitted on a separate development sample (held-out web/chat/Wikipedia sentences, not the test sets):
+bigram-rank prior 2.2 − 0.3·rank → 1.0 − 0.1·rank, completion position prior 0.45 → 0.15.
 
 ## Training
 
-`train.py`: CPU only (2 cores, PyTorch 2.x), batch 64 × 64 tokens, AdamW (lr 3e-3, cosine to 5 %, warm-up 200,
-weight decay 0.01), dropout 0.1, grad-clip 1.0, 75-minute wall-clock budget → **5,532 steps ≈ 22.7 M tokens
-(≈ 4.5 epochs)**. Final validation token perplexity **76.6** (64-token windows, `train_log.txt`); **61.9** with
-a fresh state at every sentence start as the keyboard uses it (`export.py`, 6,000 validation tokens).
+`train.py`: CPU only (2 cores, PyTorch 2.x), batch 64 × 64 tokens, AdamW (lr 2e-3, cosine to 5 %, warm-up 300,
+weight decay 0.01), dropout 0.1, grad-clip 1.0, 450-minute wall-clock budget (checkpointed every 5 min and resumed
+after sandbox restarts) → **15,136 steps ≈ 62 M tokens (≈ 2.3 epochs)**. Final validation token perplexity
+**92.0** (64-token windows, `train_log.txt`); 93.1 with a fresh state at every sentence start as the keyboard uses
+it. (Not comparable with v3.13's 61.9: different tokenizer and a much harder, mostly web validation set.)
 
-Rebuild (from `matraki/ai`, outputs in a scratch dir):
+Rebuild (from `ai/`, outputs in a scratch dir):
 
 ```sh
 pip install torch --index-url https://download.pytorch.org/whl/cpu; pip install sentencepiece pyarrow numpy
 mkdir -p data out
+curl -L -o data/fw2_bn.parquet https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/main/data/ben_Beng/test/000_00000.parquet
+curl -L -o data/ben.tsv.bz2 https://downloads.tatoeba.org/exports/per_language/ben/ben_sentences.tsv.bz2
+curl -L -o data/eng.tsv.bz2 https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
 curl -L -o data/bn1.parquet https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.bn/train-00001-of-00002.parquet
 curl -L -o data/simple.parquet https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.simple/train-00000-of-00001.parquet
-python3 prepare_corpus.py data out
+python3 prepare_corpus.py data out [v3.13 valid.txt]
 python3 train_tokenizer.py out/train.txt out/mtk
-python3 train.py out 75
+python3 train.py out 450
 python3 export.py out ../app/src/main/assets/matraki_lm.lm ../app/src/test/resources/lm_vectors.txt
 ```
 
 ## Evaluation (honest numbers)
 
-`AiEvalTest` (Kotlin, the code the keyboard runs) on `eval/valid_sample.txt`, no personal learning:
+`AiEvalTest` (Kotlin, the code the keyboard runs), no personal learning, top-3 hit rate (top-1 in brackets).
+"v3.12 dictionary" = the bigram list / prefix completions without any model.
 
-| Task | n | v3.12 dictionary | model only | **v3.13 blend** |
+| Test set | Task | v3.12 dictionary | v3.13 model | **v3.18 model** |
 |---|---|---|---|---|
-| Bangla next word, top-1 | 2,664 | 7.3 % | 16.7 % | **16.8 %** |
-| Bangla next word, top-3 | 2,664 | 13.3 % | 24.5 % | **25.2 %** |
-| English next word, top-1 | 773 | 10.2 % | 14.9 % | **15.7 %** |
-| English next word, top-3 | 773 | 19.5 % | 24.3 % | **26.0 %** |
-| Bangla completion after 2 letters, top-1 | 1,952 | 9.9 % | – | **25.1 %** |
-| Bangla completion after 2 letters, top-3 | 1,952 | 30.8 % | – | **40.6 %** |
+| Chat (Tatoeba, 400) | Bangla next word | 12.3 % | 11.4 % (6.6) | **18.4 %** (10.8) |
+| Chat | Bangla completion after 2 letters | 30.1 % | 33.4 % (16.9) | **41.8 %** (25.3) |
+| Web (FineWeb-2, 300) | Bangla next word | 15.0 % | 12.0 % (5.8) | **18.8 %** (10.6) |
+| Web | Bangla completion after 2 letters | 32.5 % | 35.0 % (17.2) | **43.6 %** (27.6) |
+| Wikipedia (v3.13 set) | Bangla next word | 13.3 % | **25.2 %** (16.8) | 24.6 % (15.5) |
+| Wikipedia | Bangla completion after 2 letters | 30.8 % | 40.6 % (25.1) | **43.3 %** (29.0) |
+| Wikipedia | English next word | 19.5 % | **26.0 %** (15.7) | 25.2 % (15.1) |
 
-"v3.12 dictionary" = the bigram list (`WordDict.next`) / prefix completions the keyboard showed before.
-**Caveat:** the test sentences are held-out *Wikipedia* sentences — the same domain as the model's training
-text, while the dictionary bigrams come from a different (general web/news) corpus. Real chat-style typing
-will gain less; personal learning is meant to close that gap on the phone.
+The v3.13 model was trained on Wikipedia only, so it did well on the Wikipedia set and worse than the plain
+dictionary on everyday chat and web text. The v3.18 model gives up 0.6–0.8 points of next-word accuracy on
+Wikipedia in exchange for large gains on chat and web text (what people actually type) and better completions everywhere.
 
-Speed (`AiTest`, JVM 17, one thread, x86 sandbox): one model step + full softmax **1.19 ms**; next-word request
-median **7.7 ms** (eval: median 8.7 ms, p95 14.3 ms); re-scoring 6 completion candidates **9.0 ms** (cached
-states make later keys in the same word cheaper). The target was < 15 ms per inference on a mid-range phone;
-ART on a phone is typically 2–3× slower than this JVM, so the per-step cost should stay well under it, and
-the work never runs on the UI thread.
+Speed (JVM 17, one thread, x86 sandbox): one model step + full softmax **2.5 ms** (v3.13: 1.2 ms); next-word request
+median **13.5–15.7 ms** in the eval (p95 23.5–31.8 ms), 15.3 ms in `AiTest`; re-scoring 6 completion candidates
+7.1 ms. ART on a phone is typically 2–3× slower; all model work stays on the suggestion worker thread and stale
+work is dropped when a newer key arrives.
 
 ## Personal learning (on the phone only)
 
@@ -100,5 +110,5 @@ Settings › টাইপিং ও সাজেশন › «এআই-এর �
 ## Files
 
 `prepare_corpus.py`, `train_tokenizer.py`, `train.py`, `export.py`, `tokenizer/`, `train_log.txt`,
-`eval/valid_sample.txt`, `fonts/subset_fonts.sh` (v3.13 font subsetting). Kotlin: `MatraAi.kt` (tokenizer,
+`eval/valid_sample.txt`, `eval/web_sample.txt`, `eval/chat_sample.txt`, `fonts/subset_fonts.sh` (v3.13 font subsetting). Kotlin: `MatraAi.kt` (tokenizer,
 int8 GRU, personal cache, facade), `TypingEngine.kt` (`AiBlend`), tests `AiTest.kt`, `AiEvalTest.kt`.

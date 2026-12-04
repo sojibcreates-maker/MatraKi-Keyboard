@@ -1,12 +1,12 @@
 {
-  "versionCode": 30,
-  "versionName": "3.17",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.17.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.17.apk",
+  "versionCode": 31,
+  "versionName": "3.18",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.18.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.18.apk",
   "minSdk": 24,
   "date": "2026-12-04",
-  "notes_bn": "পুরো অ্যাপের নতুন প্রিমিয়াম, হালকা ডিজাইন: হাতির দাঁত রঙের পাতা, সাদা কার্ড, সোনালি বোতাম, সুইচ, স্লাইডার আর বাছাই, বড় শিরোনাম, গোছানো সেটিংস আর নতুন আইকন\nপ্রথমবার খোলার পরিচিতি নতুন করে: কাচের কার্ড, সোনালি শিরোনাম আর হালকা ঝলক; «চালু করুন» চাপলেই কিবোর্ড সেটিংস খুলবে\nনতুন অপশন: সেটিংস › থিম › «অ্যাপের রং কিবোর্ডের থিমে» চালু করলে অ্যাপ কিবোর্ডের থিমের রং নেবে (শুরুতে বন্ধ)\nকী চাপার অ্যানিমেশন এখন সত্যিই দেখা যায়: আঙুল তোলার পরেও ইফেক্টটা শেষ হয়, সাথে থিম পাতায় লাইভ প্রিভিউ\nনতুন «কাতার» থিম (৫টি): কাতারের পতাকা, দোহার রাত, মরুভূমির সূর্যাস্ত, ১৮ ডিসেম্বর · কাতার জাতীয় দিবস, মুক্তা ও সাগর; এখন মোট ৬০টি থিম\nনতুন আরবি লেআউট (العربية): লেআউট পাতা থেকে চালু করুন, হরকত ও হামযা আছে",
-  "notes_en": "A new premium, light design for the whole app: ivory pages, white cards, gold buttons, toggles, sliders and pickers, big headers, grouped settings and new icons\nA redesigned first-open intro: a glass card, gold headlines and a soft shine; «Turn on» opens the keyboard settings\nNew option: Settings › Themes › «App colours follow the keyboard theme» (off by default)\nKey-press animations are now actually visible: the effect finishes after you lift your finger, with a live preview on the Themes page\nNew Qatar themes (5): Qatar flag, Doha night, Desert sunset, 18 December · Qatar National Day, Pearls and sea; 60 themes in total\nNew Arabic layout (العربية): turn it on from the Layouts page, with harakat and hamza",
-  "sha256": "0ab975c88da8e6e25b3c0d19a31f60966190ed72362569dae2fe8285e51ccc21",
-  "size": 6497030
+  "notes_bn": "নতুন, দ্বিগুণ বড় «মাত্রাকি এআই»: এবার বাংলা ওয়েব লেখা আর প্রতিদিনের কথোপকথনেও শেখানো, তাই চ্যাটের মতো লেখায় পরের শব্দের পূর্বাভাস অনেক বেশি মেলে (প্রথম ৩টায় ১১% থেকে ১৮%)\nশব্দ পূর্ণ করা আরও নির্ভুল: দুই অক্ষর লিখলেই সঠিক শব্দ প্রথম ৩টায় আগের চেয়ে বেশি আসে (চ্যাটে ৩৩% থেকে ৪২%)\nসব এখনও ফোনেই চলে, ইন্টারনেট লাগে না; আপনার লেখা কোথাও যায় না, আর আগের শেখা শব্দ থেকে যায়\nঅ্যাপ একটু বড় হয়েছে (প্রায় ৯ MB); বাকি সব আগের মতোই",
+  "notes_en": "A new, twice-as-large «MatraKi AI» trained on Bangla web text and everyday conversation too: next-word predictions for chat-style typing are right much more often (top-3: 11% → 18%)\nBetter word completion: after two letters the right word is in the top 3 more often (chat: 33% → 42%)\nStill runs entirely on the phone, offline; nothing you type leaves it, and your learned words are kept\nThe app is a little larger (about 9 MB); everything else is unchanged",
+  "sha256": "343f15a65cb9b981e2c2cad16023c2fff1998aad2b64c8a989b5446ea37c265a",
+  "size": 9164210
 }
