@@ -121,8 +121,8 @@ object HelpTour {
     class Gest(val kind: String, val title: L, val sub: L, val how: L, val keys: String)
     class Smart(val id: String, val icon: String, val title: L, val sub: L, val how: L, val token: String, val keys: String)
 
-    val groups = listOf(L("টুলবার", "Toolbar"), L("আঙুলের ইশারা", "Gestures"), L("স্মার্ট লেখা", "Smart typing"), L("চেহারা ও লেআউট", "Look & layouts"))
-    val groupIcons = listOf("gear", "glide", "sparkle", "palette")
+    val groups = listOf(L("টুলবার", "Toolbar"), L("আঙুলের ইশারা", "Gestures"), L("স্মার্ট লেখা", "Smart typing"), L("চেহারা ও লেআউট", "Look & layouts"), L("প্রাইভেসি ও ডেটা", "Privacy & data"))
+    val groupIcons = listOf("gear", "glide", "sparkle", "palette", "shield")
     val tabs = listOf(L("টুলবার", "Toolbar"), L("ইশারা", "Gestures"), L("স্মার্ট লেখা", "Smart"))
 
     /** The toolbar, exactly as CandidateBar.showTools() lays it out (the logo on its left is decoration only). */
@@ -140,10 +140,10 @@ object HelpTour {
                 "Tap the mic and speak. Bangla uses the phone's Google voice, English uses Whisper; both usually need internet. Names like ChatGPT, Gemini and Claude come out spelled right."),
             listOf(L("বাংলা", "Bangla"), L("English", "English")), L("সন্ধ্যায় আসব", "Coming in the evening"), "voice mic speech dictation whisper google chatgpt gemini claude ভয়েস মাইক বলে লেখা কথা চ্যাটজিপিটি"),
         Tool("translate", "translate", L("অনুবাদ", "Translate"), L("অনুবাদ ও রূপান্তর", "Translate & convert"),
-            L("লেখা সিলেক্ট করুন বা লাইন লিখে চাপুন। বাংলা-ইংরেজি অনুবাদে ইন্টারনেট লাগে; বিজয় থেকে ইউনিকোড আর সাধু থেকে চলিত ইন্টারনেট ছাড়াই হয়। «বসান» দিলে লেখাটা বদলে যায়।",
-                "Select text or type a line, then tap. Bangla-English translation needs internet; Bijoy to Unicode and Sadhu to Cholit work offline. «বসান» replaces the text."),
-            listOf(L("অনুবাদ", "Translate"), L("বিজয়", "Bijoy"), L("সাধু-চলিত", "Sadhu-Cholit")), L("তাহারা কাল আসিবে", "তাহারা কাল আসিবে"),
-            "translate english bijoy unicode sadhu cholit convert অনুবাদ বিজয় ইউনিকোড সাধু চলিত রূপান্তর তারিখ বঙ্গাব্দ"),
+            L("লেখা সিলেক্ট করুন বা লাইন লিখে চাপুন। বাংলা-ইংরেজি অনুবাদ আর «রিরাইট» (এআই দিয়ে ভদ্র, ছোট, ফরমাল বা বানান ঠিক করে নতুন করে লেখা) ইন্টারনেটে চলে; বিজয় থেকে ইউনিকোড আর সাধু থেকে চলিত ইন্টারনেট ছাড়াই হয়। «বসান» দিলে লেখাটা বদলে যায়।",
+                "Select text or type a line, then tap. Bangla-English translation and «Rewrite» (AI rewrites it polite, shorter, formal or with fixed spelling) need internet; Bijoy to Unicode and Sadhu to Cholit work offline. «বসান» replaces the text."),
+            listOf(L("অনুবাদ", "Translate"), L("রিরাইট", "Rewrite"), L("বিজয়", "Bijoy")), L("তাহারা কাল আসিবে", "তাহারা কাল আসিবে"),
+            "translate english bijoy unicode sadhu cholit convert rewrite ai polite formal অনুবাদ বিজয় ইউনিকোড সাধু চলিত রূপান্তর তারিখ বঙ্গাব্দ রিরাইট এআই"),
         Tool("onehand", "hand", L("এক হাতে", "One hand"), L("এক হাতে টাইপ", "One-handed"),
             L("কিবোর্ড ছোট হয়ে এক পাশে সরে যায়। পাশের বোতামে দিক বদলান, ভাসমান কিবোর্ড চালু করুন বা আগের মাপে ফিরুন।",
                 "The keyboard shrinks to one side. The side buttons swap sides, turn on the floating keyboard or go back to full size."),
@@ -181,6 +181,14 @@ object HelpTour {
             L("= দিয়ে অঙ্ক লিখুন, উত্তর উপরের বারে আসবে: =500*15% লিখলে ৭৫। =10km লিখলে মাইলে, =1bigha লিখলে শতকে।",
                 "Start with = to calculate: =500*15% gives ৭৫. =10km converts to miles, =1bigha to decimals."),
             "=500*15%", "calculator calc math percent unit হিসাব ক্যালকুলেটর অঙ্ক"),
+        Smart("currency", "chart", L("মুদ্রা রূপান্তর", "Currency"), L("=100 qar লিখলে টাকায়", "=100 qar gives taka"),
+            L("= দিয়ে টাকার অঙ্ক আর মুদ্রা লিখুন: =100 qar লিখলে টাকা ও ডলারে, =100qar to bdt বা =1000 টাকা in QAR লিখলে যেটা চান। রিয়াল, ডলার, দিরহাম, দিনার, রিংগিত, ইউরো, পাউন্ড, রুপিসহ ১২টি মুদ্রা। হার ৬ ঘণ্টায় একবার আসে, ইন্টারনেট না থাকলে শেষ হার আর তার তারিখ দেখায়।",
+                "Start with = and an amount with a currency: =100 qar gives taka and dollars, =100qar to bdt or =1000 taka in QAR gives the one you name. 12 currencies incl. riyal, dollar, dirham, dinar, ringgit, euro, pound, rupee. Rates refresh every 6 hours; offline the last rates and their date are shown."),
+            "=100 qar", "currency exchange rate convert qar bdt usd sar riyal dollar taka মুদ্রা টাকা রিয়াল ডলার হার রূপান্তর"),
+        Smart("emoji", "smile", L("ইমোজি সাজেশন", "Emoji suggestions"), L("খুশি লিখলে বারে 😊", "happy offers 😊"),
+            L("খুশি, ভালোবাসা, ঈদ, হাসি, ধন্যবাদ, অভিনন্দনের মতো প্রায় ৪০০ বাংলা ও ইংরেজি শব্দে (খুশিতে, ঈদের মতো রূপেও) বারের শেষে ইমোজি আসে, চাপলে শব্দের পরে বসে। ইন্টারনেট লাগে না।",
+                "About 400 Bangla and English words such as খুশি, ঈদ, ধন্যবাদ, happy or thanks (also খুশিতে, ঈদের, smiling) offer an emoji at the end of the bar; a tap puts it after the word. Works offline."),
+            "khushi", "emoji suggestion word smiley ইমোজি সাজেশন খুশি ঈদ"),
         Smart("words", "book", L("টাকা কথায়", "Amount in words"), L("=1250000 লিখলে কথায় টাকা", "=1250000 in Bangla words"),
             L("=1250000 লিখলে «বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র» আসে, চেক বা রসিদের জন্য।", "=1250000 gives «বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র», for cheques and receipts."),
             "=1250000", "amount words money taka টাকা কথায়"),
@@ -218,7 +226,7 @@ object HelpTour {
             L("লেআউট পাতায় «হাতে লেখা» চালু করে ভাষার কী দিয়ে আনুন, তারপর আঙুলে অক্ষর আঁকুন। লেখা চিনতে ইন্টারনেট লাগে।", "Turn on «Handwriting» on the Layouts tab, reach it with the language key and draw letters. Recognition needs internet."),
             "handwriting draw write হাতে লেখা আঁকা", "page:layouts"),
         TourItem("gap", 3, "layout", L("উচ্চতা ও কী-এর ফাঁক", "Height & key spacing"), L("থিম পাতায় মাপ মিলিয়ে নিন", "Adjust on the Themes tab"),
-            L("থিম পাতার নিচে কিবোর্ডের উচ্চতা, অক্ষরের আকার, কী-এর কোণ আর পাশাপাশি ও উপর-নিচের ফাঁক বদলান।", "At the bottom of the Themes tab: keyboard height, letter size, key corners and the gaps between keys."),
+            L("থিম পাতার নিচে কিবোর্ডের উচ্চতা (৮০ থেকে ১৩০%, সাথে সাথে ছবিতে দেখায়), অক্ষরের আকার, কী-এর কোণ আর পাশাপাশি ও উপর-নিচের ফাঁক বদলান।", "At the bottom of the Themes tab: keyboard height (80 to 130 %, with a live preview), letter size, key corners and the gaps between keys."),
             "height size gap spacing key corner উচ্চতা ফাঁক আকার", "page:themes"),
         TourItem("rows", 3, "smile", L("ইমোজি ও সংখ্যার সারি", "Emoji & number rows"), L("বেশি ব্যবহৃত ইমোজি উপরে", "Your most-used emoji on top"),
             L("ইমোজি সারি চালু করলে বেশি ব্যবহার করা ইমোজি কিবোর্ডের উপরে থাকে; সংখ্যার সারি দিলে উপরে আলাদা সংখ্যার সারি।", "The emoji row keeps your most-used emoji above the keys; the number row adds a row of digits."),
@@ -231,7 +239,32 @@ object HelpTour {
             "fancy font style bold italic script off ফ্যান্সি ফন্ট স্টাইল বন্ধ", "page:sub:typing"),
         TourItem("vocab", 3, "mic", L("ভয়েসে নিজের শব্দ", "Your words in voice"), L("নাম আর ব্র্যান্ড ঠিক বানানে", "Names and brands spelled right"),
             L("ভয়েস পাতায় «আমার শব্দ»-এ নাম বা শব্দ যোগ করুন, ভয়েস যেভাবে ভুল লেখে সেটাও দিন, তাহলে নিজে ঠিক হবে। ChatGPT ইংরেজি বানানে না বাংলা হরফে, সেটাও সেখানে বাছুন।", "Add names or words under «My words» on the Voice page, with how voice mishears them, and they get fixed. Choose English spelling or Bangla script for names like ChatGPT there too."),
-            "voice vocabulary custom words brand chatgpt gemini claude spelling ভয়েস শব্দ নাম ব্র্যান্ড বানান", "page:sub:voice"))
+            "voice vocabulary custom words brand chatgpt gemini claude spelling ভয়েস শব্দ নাম ব্র্যান্ড বানান", "page:sub:voice"),
+        // v3.21
+        TourItem("rewrite", 0, "sparkle", L("এআই রিরাইট", "AI rewrite"), L("অনুবাদ বোতাম, তারপর «রিরাইট»", "Translate button, then «Rewrite»"),
+            L("লেখা সিলেক্ট করুন বা লিখে টুলবারের অনুবাদ বোতাম চাপুন, তারপর «রিরাইট»। ভদ্র, ছোট, ফরমাল, বন্ধুসুলভ, বানান ঠিক বা English polish বাছুন; এআই-এর লেখা আগে দেখায়, «বসান» চাপলে বদলায়, «বাতিল» চাপলে কিছু বদলায় না। ইন্টারনেট লাগে; পাসওয়ার্ডের ঘরে আর প্রাইভেট মোডে বন্ধ।",
+                "Select or type text, tap the toolbar's translate button, then «Rewrite». Pick polite, shorter, formal, friendly, fix spelling or English polish; the AI text shows first, «Insert» replaces, «Cancel» changes nothing. Needs internet; off in password fields and private mode."),
+            "rewrite ai polite short formal friendly grammar spelling english polish groq রিরাইট এআই ভদ্র ছোট ফরমাল বন্ধুসুলভ বানান", "tool:3"),
+        TourItem("offvoice", 0, "mic", L("অফলাইন বাংলা ভয়েস", "Offline Bangla voice"), L("ফোনের অফলাইন প্যাক থাকলে", "With the phone's offline pack"),
+            L("ফোনে Google-এর বাংলা অফলাইন ভয়েস প্যাক নামানো থাকলে ভয়েস টাইপিং ইন্টারনেট ছাড়াই ফোনের ভেতরে চলে। ভয়েস পাতায় দেখুন প্যাক আছে কিনা, না থাকলে সেখান থেকেই নামান।",
+                "With Google's Bangla offline voice pack on the phone, voice typing runs on the phone without internet. The Voice page shows whether it's there and downloads it if not."),
+            "offline voice bangla pack download on-device speech অফলাইন ভয়েস প্যাক নামান", "page:sub:voice"),
+        TourItem("cursorbar", 1, "keyboard", L("কার্সর ও এডিট", "Cursor & edit"), L("স্পেস চেপে ধরে «কার্সর ও এডিট»", "Long-press space, «Cursor & edit»"),
+            L("স্পেস চেপে ধরুন, উপরের বারে «কার্সর ও এডিট» চাপুন। তীর চেপে ধরলে কার্সর বারবার সরে; শুরু, শেষ, শব্দ বা সব বাছাই, কপি, কাট, পেস্ট, আনডু, রিডু আর মুছুন। «বাছাই» চালু রাখলে তীরগুলো লেখা সিলেক্ট করে।",
+                "Long-press space and tap «Cursor & edit» in the bar. Hold an arrow to keep moving; start, end, select word or all, copy, cut, paste, undo, redo and delete. With «Select» on, the arrows select text."),
+            "cursor edit arrows select copy cut paste undo redo home end কার্সর এডিট তীর কপি কাট পেস্ট আনডু রিডু বাছাই", "gest:1"),
+        TourItem("split", 3, "layout", L("উচ্চতা ও ভাগ করা কিবোর্ড", "Height & split keyboard"), L("৮০ থেকে ১৩০%, চওড়া স্ক্রিনে দুই ভাগ", "80 to 130 %, two halves on wide screens"),
+            L("থিম পাতায় উচ্চতার স্লাইডার টানলে নিচের ছবিতে সাথে সাথে দেখায়। ট্যাবলেটে বা ফোন আড়াআড়ি রাখলে কিবোর্ড দুই ভাগ হয়, দরকার না হলে «চওড়া স্ক্রিনে ভাগ করা কিবোর্ড» বন্ধ করুন।",
+                "Drag the height slider on the Themes tab and the picture below follows live. On tablets or a sideways phone the keyboard splits in two; turn off «Split keyboard on wide screens» if you don't want it."),
+            "height split tablet landscape wide preview উচ্চতা ভাগ ট্যাবলেট আড়াআড়ি", "page:themes"),
+        TourItem("private", 4, "shield", L("প্রাইভেট মোড", "Private mode"), L("কিছু শেখে না, কিছু বাইরে যায় না", "Learns nothing, sends nothing"),
+            L("পাসওয়ার্ডের ঘরে আর শেখা বারণ করা ঘরে নিজে চালু হয়, বা স্পেস চেপে ধরে «প্রাইভেট মোড» চাপুন। তখন কিছু শেখে না, ক্লিপবোর্ড সেভ হয় না, এআই, অনুবাদ, অনলাইন ভয়েস বা মুদ্রার হার আনতে কিছুই বাইরে যায় না। লোগোর কোণে ছোট তালা দেখায়।",
+                "Turns on by itself in password fields and fields that ask not to be learned from, or long-press space and tap «Private mode». Then nothing is learned, no clipboard is saved and nothing goes out for AI, translation, online voice or currency rates. A small lock shows on the logo."),
+            "private incognito password lock privacy প্রাইভেট ইনকগনিটো তালা পাসওয়ার্ড গোপন", "page:sub:privacy"),
+        TourItem("backup", 4, "backup", L("ব্যাকআপ ও রিস্টোর", "Backup & restore"), L("সব এক .matraki ফাইলে", "Everything in one .matraki file"),
+            L("সেটিংস, থিম, শর্টকাট, «আমার তথ্য», শেখা শব্দ আর এআই-এর শেখা এক ফাইলে সেভ করুন, নতুন ফোনে রিস্টোর করুন। কোনো অনুমতি লাগে না; রিস্টোরে «মিলিয়ে নিন» বা «পুরোটা বদলান» বাছুন। Groq কী শুধু আপনি টিক দিলে যায়।",
+                "Save settings, theme, shortcuts, «My details», learned words and AI learning in one file and restore it on a new phone. No permission needed; on restore choose «Merge» or «Replace all». The Groq key goes in only if you tick it."),
+            "backup restore export import file new phone ব্যাকআপ রিস্টোর ফাইল নতুন ফোন", "page:sub:backup"))
 
     /** The date tip, worked out now (never a fixed date). */
     fun dateHow(en: Boolean, cal: java.util.Calendar = java.util.Calendar.getInstance()): String {
@@ -255,6 +288,9 @@ object HelpTour {
             }
         }
         "otp" -> listOf("482913")
+        // illustrative rates (the real ones come from open.er-api.com)
+        "currency" -> SmartTools.smart("=100 qar", true, emptyList(), emptyMap(), Currency.Rates(mapOf("USD" to 1.0, "QAR" to 3.64, "BDT" to 122.0), System.currentTimeMillis())).take(2)
+        "emoji" -> listOf("খুশি", "খুশির", "😊")
         "me" -> listOf("name@gmail.com")
         "snipword" -> listOf("বাসা ১২, রোড ৫, ঢাকা", "addr")
         else -> emptyList()

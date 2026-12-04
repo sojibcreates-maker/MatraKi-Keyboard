@@ -153,7 +153,8 @@ class Prefs(ctx: Context) {
     var sound: Boolean get() = sp.getBoolean("sound", false); set(v) = sp.edit().putBoolean("sound", v).apply()
     var popup: Boolean get() = sp.getBoolean("popup", true); set(v) = sp.edit().putBoolean("popup", v).apply()
     var numberRow: Boolean get() = sp.getBoolean("number_row", true); set(v) = sp.edit().putBoolean("number_row", v).apply()
-    var heightPct: Int get() = sp.getInt("height", 100); set(v) = sp.edit().putInt("height", v).apply()
+    // v3.21: 80–130 % (older builds allowed 75–135; such values are clamped)
+    var heightPct: Int get() = sp.getInt("height", 100).coerceIn(80, 130); set(v) = sp.edit().putInt("height", v.coerceIn(80, 130)).apply()
     var autoCorrect: Boolean get() = sp.getBoolean("autocorrect", true); set(v) = sp.edit().putBoolean("autocorrect", v).apply()
     var autoCap: Boolean get() = sp.getBoolean("autocap", true); set(v) = sp.edit().putBoolean("autocap", v).apply()
     var doubleSpace: Boolean get() = sp.getBoolean("double_space", true); set(v) = sp.edit().putBoolean("double_space", v).apply()
@@ -315,6 +316,13 @@ class Prefs(ctx: Context) {
     var meEmail: String get() = sp.getString("me_email", "") ?: ""; set(v) = sp.edit().putString("me_email", v).apply()
     var meAddr: String get() = sp.getString("me_addr", "") ?: ""; set(v) = sp.edit().putString("me_addr", v).apply()
     /** v3.20: a typed word that is one of the user's shortcuts (without «!») offers its text in the bar. */
+    // v3.21 private mode: on by itself in password / «no personalized learning» fields (the manual switch is incognito)
+    var privateAuto: Boolean get() = sp.getBoolean("private_auto", true); set(v) = sp.edit().putBoolean("private_auto", v).apply()
+    // v3.21 split keyboard on wide screens (tablets, landscape; width ≥ 600 dp)
+    var splitKeys: Boolean get() = sp.getBoolean("split_keys", true); set(v) = sp.edit().putBoolean("split_keys", v).apply()
+    // v3.21 currency rates cache (USD based) and when they were fetched
+    fun rates(): Currency.Rates? = Currency.Rates.decode(sp.getString("cur_rates", null), sp.getLong("cur_rates_at", 0L))
+    fun saveRates(r: Currency.Rates) { sp.edit().putString("cur_rates", r.encode()).putLong("cur_rates_at", r.at).apply() }
     var snipSuggest: Boolean get() = sp.getBoolean("snip_suggest", true); set(v) = sp.edit().putBoolean("snip_suggest", v).apply()
     private var clipTimes: List<Long>
         get() = (sp.getString("clip_ts", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }

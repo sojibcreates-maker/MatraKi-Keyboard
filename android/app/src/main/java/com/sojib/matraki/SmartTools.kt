@@ -170,11 +170,14 @@ object SmartTools {
         return meAliases.filter { (k, al) -> me[k].orEmpty().isNotBlank() && al.any { it.startsWith(b) } }.keys.mapNotNull { me[it] }
     }
 
-    fun smart(token: String, bangla: Boolean, user: List<Pair<String, String>>, me: Map<String, String> = emptyMap()): List<String> {
+    fun smart(token: String, bangla: Boolean, user: List<Pair<String, String>>, me: Map<String, String> = emptyMap(),
+              rates: Currency.Rates? = null, privateOn: Boolean = false): List<String> {
         if (token.length < 2) return emptyList()
         val body = token.substring(1)
         return when (token[0]) {
             '=' -> {
+                // v3.21 currency: =100 qar, =100qar to bdt, =৫০ ডলার, =1000 টাকা in QAR
+                Currency.results(body, rates, bangla, privateOn)?.let { return it }
                 val v = calc(body)
                 val words = if (v != null && v == Math.floor(v) && Math.abs(v) < 1e15) bnWords(v.toLong()) else null
                 listOfNotNull(unit(body, bangla), unit(body, !bangla), v?.let { fmt(it, bangla) }, v?.let { fmt(it, !bangla) },

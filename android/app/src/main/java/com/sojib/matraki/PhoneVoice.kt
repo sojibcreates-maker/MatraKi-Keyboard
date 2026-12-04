@@ -29,7 +29,13 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
                  private val bias: ArrayList<String> = ArrayList(),
                  private val continuous: Boolean = false,
                  private val preferOffline: Boolean = true,
-                 private val maxMs: Long = 5 * 60_000L) {
+                 private val maxMs: Long = 5 * 60_000L,
+                 onDevice: Boolean = false,
+                 /** v3.21 private mode: only the on-device recognizer, never the online one. */
+                 private val strictOffline: Boolean = false) {
+    /** v3.21: the phone's on-device recognizer (Android 12+); falls back to the normal one once unless [strictOffline]. */
+    private var onDeviceNow = onDevice && android.os.Build.VERSION.SDK_INT >= 31
+    val usingOnDevice get() = onDeviceNow
     private val main = Handler(Looper.getMainLooper())
     private var sr: SpeechRecognizer? = null
     private var done = false
@@ -132,10 +138,15 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
 
     private fun listen(): Boolean {
         destroy()
-        val r = try { SpeechRecognizer.createSpeechRecognizer(ctx) } catch (_: Exception) { null } ?: return false
+        var r: SpeechRecognizer? = null
+        if (onDeviceNow && android.os.Build.VERSION.SDK_INT >= 31) {
+            r = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) } catch (_: Throwable) { null }
+            if (r == null) { if (strictOffline) return false; onDeviceNow = false }
+        }
+        if (r == null) r = try { SpeechRecognizer.createSpeechRecognizer(ctx) } catch (_: Exception) { null } ?: return false
         sr = r
         r.setRecognitionListener(listener)
-        val offline = preferOffline && offlineFor(lang)
+        val offline = onDeviceNow || (preferOffline && offlineFor(lang))
         try { r.startListening(intent(ctx, lang, silenceMs, bias, offline)) } catch (_: Exception) { destroy(); return false }
         return true
     }
@@ -189,6 +200,12 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
 
     private fun fail(error: Int) {
         if (done) return
+        // v3.21: the on-device recognizer can't do it (pack missing, busy …) before anything was heard: go online once
+        if (onDeviceNow && !strictOffline && segments == 0 && lastPartial.isBlank() && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
+            error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+            onDeviceNow = false
+            if (listen()) return
+        }
         when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 if (lastPartial.isNotBlank()) { val t = lastPartial; segment(listOf(t), null) } else segment(emptyList(), null)

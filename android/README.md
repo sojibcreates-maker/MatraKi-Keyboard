@@ -1,10 +1,10 @@
-# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.20)
+# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.21)
 
 **MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy or Borno, write by hand, or speak with voice typing, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
 
 মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও বর্ণমালা লেআউটে, হাতে লিখে বা মুখে বলে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v3.20-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.20/MatraKi-Keyboard-v3.20.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v3.21-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.21/MatraKi-Keyboard-v3.21.apk)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install--ইনস্টল)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](../LICENSE)
 
@@ -12,7 +12,7 @@
 
 | Version | File | Requirement | Link |
 | :--- | :--- | :--- | :--- |
-| **v3.20** (latest) | `MatraKi-Keyboard-v3.20.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.20/MatraKi-Keyboard-v3.20.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.20) |
+| **v3.21** (latest) | `MatraKi-Keyboard-v3.21.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.21/MatraKi-Keyboard-v3.21.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.21) |
 
 Free · open source (GPL-3.0).
 
@@ -43,6 +43,17 @@ Free · open source (GPL-3.0).
 - **Incognito mode**, **OTP chip**, **number pad** for phone/number fields
 - **Backup & restore**, and a bilingual **Bangla/English settings app**
 - **Offline:** everything except translate, handwriting and voice runs on the phone — অনুবাদ, হাতে লেখা ও ভয়েস ছাড়া সব অফলাইনে
+
+## What's new in v3.21
+- **এআই রিরাইট / AI rewrite:** toolbar translate button › «রিরাইট» tab. The selection (or the text before the cursor, up to 1,500 characters) is rewritten by Groq (gpt-oss-120b, falling back to gpt-oss-20b; built-in key or your own) as «ভদ্র», «ছোট», «ফরমাল», «বন্ধুসুলভ», «বানান ঠিক» (Bangla spelling and grammar only) or «English polish». The result is shown first; «বসান» replaces the text, «কপি», «বাতিল». Busy (429), offline and key errors get a Bangla message; never runs in password fields or private mode.
+- **ইমোজি সাজেশন:** about 400 Bangla and English words (খুশি 😊, ভালোবাসা ❤️, ঈদ 🌙, হাসি 😂, ধন্যবাদ 🙏, অভিনন্দন 🎉, happy, thanks …), including forms like খুশিতে, ঈদের, ভালোবাসার, smiling, and two-word phrases («শুভ সকাল»), offer an emoji at the end of the bar; a tap puts the word and the emoji. Offline map (`assets/emoji_words.txt`); Settings › টাইপিং switch (on).
+- **প্রাইভেট মোড / Private mode:** turns on by itself in password fields (text, web, visible, number PIN) and fields with `IME_FLAG_NO_PERSONALIZED_LEARNING` (e.g. a browser's incognito tab), or by the switch (Settings › প্রাইভেসি ও ডেটা, or long-press space). Nothing is learned, no clipboard history, no AI / translation / Whisper / online voice / handwriting / currency-rate calls, no remembered spellings; voice only with the phone's on-device recognizer. A small lock on the logo shows it (no new toolbar icon).
+- **ব্যাকআপ ও রিস্টোর:** settings and theme, shortcuts, «আমার তথ্য», voice «আমার শব্দ», learned words and word pairs, remembered spellings and AI learning in one `.matraki` file, saved and opened with the system file picker (no storage permission). The Groq key is left out unless you tick «Groq কী-ও রাখুন». The file is checked first; then «মিলিয়ে নিন» (keep this phone's settings, add the file's words and shortcuts) or «পুরোটা বদলান». Older v3.20 JSON backups still restore.
+- **মুদ্রা রূপান্তর:** `=100 QAR`, `=100qar to bdt`, `=৫০ ডলার`, `=1000 টাকা in QAR`, `=$20 in qar` in the = calculator: QAR, BDT, USD, SAR, AED, KWD, OMR, MYR, SGD, EUR, GBP, INR. Rates from open.er-api.com (free, no key) at most every 6 hours, cached with their date; offline the last rates are used and «হার: ৪ ডিসেম্বর» shows in the bar; taka in lakh grouping; Bangla digits. Private mode never fetches.
+- **কিবোর্ডের উচ্চতা:** 80–130 % with a live drawn preview under the slider (the open keyboard follows too); **split keyboard** on screens 600 dp or wider (tablets, landscape), switchable; keys look the same.
+- **কার্সর ও এডিট:** long-press space › «কার্সর ও এডিট»: drawn arrows (hold to repeat), শুরু / শেষ, «বাছাই» (arrows select), শব্দ / সব বাছাই, কপি, কাট, পেস্ট, আনডু, রিডু, মুছুন, «কিবোর্ডে ফিরুন». The same list now has «🔒 প্রাইভেট মোড».
+- **অফলাইন বাংলা ভয়েস:** no model is bundled. The phone's on-device recognizer (`createOnDeviceSpeechRecognizer`, Android 12+) is used when Google's Bangla offline pack is installed (checked with `checkRecognitionSupport` on Android 13+), with a fallback to the normal recognizer online. Settings › ভয়েস › «অফলাইন বাংলা ভয়েস»: «অফলাইনে চেষ্টা করুন», the pack's state, «বাংলা অফলাইন প্যাক নামান» (Android 13+ download request, else the phone's voice settings) and the manual steps. VoiceVocab corrections still apply.
+- Unchanged: keyboard key look, toolbar (6 tools), permissions (same 6), no providers / installer, AI model. Not tested on a phone.
 
 ## What's new in v3.20
 - **ট্যুরে চাপলে কাজ করে / Tour taps fixed:** on «কীভাবে ব্যবহার করবেন» the gold numbers, tabs, «ট্যুর শুরু করুন», «তালিকা দেখুন», the cards and the spotlight's «আগের» / «পরের» / «ট্যুর বন্ধ» respond again (the animated page redrew between finger-down and finger-up, and the tap was matched to the old frame). Every tappable part is also a TalkBack / Switch Access button.
@@ -157,7 +168,7 @@ Free · open source (GPL-3.0).
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install / ইনস্টল
-1. ফোনে `MatraKi-Keyboard-v3.20.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
+1. ফোনে `MatraKi-Keyboard-v3.21.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
 2. প্রয়োজনে “Install unknown apps” অনুমতি দিন। Play Protect সতর্কবার্তা দেখাতে পারে (Play Store-এর বাইরের অ্যাপ বলে) — “Install anyway” চাপুন।
    Allow “Install unknown apps” if asked. Play Protect may warn because the app is sideloaded — tap “Install anyway”.
 3. অ্যাপটি খুলে **MatraKi চালু করুন** → **কিবোর্ড বেছে নিন**। / Open the app, enable MatraKi, then select it as your keyboard.
@@ -169,11 +180,11 @@ The app checks this repository for new versions (since v3.6; since v3.6.1 it onl
 (fallback: `https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/update.json`):
 
 ```json
-{ "versionCode": 33, "versionName": "3.20",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.20/MatraKi-Keyboard-v3.20.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.20.apk",
+{ "versionCode": 34, "versionName": "3.21",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.21/MatraKi-Keyboard-v3.21.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.21.apk",
   "minSdk": 24, "date": "2026-12-04", "notes_bn": "…", "notes_en": "…",
-  "sha256": "<sha256 of the APK>", "size": 9221886 }
+  "sha256": "<sha256 of the APK>", "size": 9261194 }
 ```
 
 A periodic JobScheduler job (~12 h, network required, kept across reboots) and the settings app (at most every 3 h, or

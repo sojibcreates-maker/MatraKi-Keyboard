@@ -14,7 +14,7 @@
 ### মাত্রা-কী — বাংলা কিবোর্ড · Type Smarter. Write Better.
 
 [![Desktop Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Desktop&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
-[![Android APK](https://img.shields.io/badge/Android-v3.20%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.20)
+[![Android APK](https://img.shields.io/badge/Android-v3.21%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.21)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-8b5cf6?style=for-the-badge)](#-download-matraki)
 [![Auto-correct entries](https://img.shields.io/badge/Auto--correct-38%2C592%20entries-10b981?style=for-the-badge)](data/autocorrect.json)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](LICENSE)
@@ -51,11 +51,11 @@ Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the 
 
 ## 📥 Download MatraKi
 
-Desktop **v1.2.0** · Android **v3.20** · all builds are free.
+Desktop **v1.2.0** · Android **v3.21** · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
-| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.20.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.20/MatraKi-Keyboard-v3.20.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.20) |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.21.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.21/MatraKi-Keyboard-v3.21.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.21) |
 | **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
 | **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
 | **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
@@ -90,14 +90,15 @@ Desktop **v1.2.0** · Android **v3.20** · all builds are free.
 
 ## 📱 MatraKi for Android — Bangla Keyboard APK
 
-**MatraKi for Android v3.20** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
+**MatraKi for Android v3.21** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
 
-**[⬇ Download MatraKi-Keyboard-v3.20.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.20/MatraKi-Keyboard-v3.20.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.20) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+**[⬇ Download MatraKi-Keyboard-v3.21.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.21/MatraKi-Keyboard-v3.21.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.21) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
 
 **Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Bijoy (classic) · National (Jatiya) · InScript · Avro Easy · Borno · Handwriting (হাতে লেখা) · English (QWERTY). Turn them on in Settings › Layouts; long-press the space bar to switch.
 
 **Features:**
-- **New in v3.20:** the «How to use» tour now responds to every tap (tabs, numbers, buttons, cards and the spotlight; also with TalkBack); voice typing writes **ChatGPT, Gemini, Claude, Copilot, Grok, DeepSeek, Perplexity, Meta AI, Midjourney, YouTube, WhatsApp** correctly (English spelling or Bangla script, plus your own word list in Settings › Voice); a **redesigned clipboard** (clean cards, pinned on top, link / number / code / email tags, search, swipe to delete with undo, long-press to pin, confirm before clearing, auto-delete time); faster key-press feedback; **@name / @phone / @email / @addr** quick insert, shortcuts without «!», one-tap restore of a word deleted by swipe, and an off switch for fancy letters.
+- **New in v3.21:** **AI rewrite** in the translate panel («রিরাইট»: polite, shorter, formal, friendly, fix Bangla spelling, English polish; preview, then «বসান» or «বাতিল»); **emoji suggestions** for about 400 Bangla and English words (খুশি 😊, ঈদ 🌙, ধন্যবাদ 🙏, also inflected forms, offline); **private mode** (automatic in password and «no learning» fields, or from long-press space: nothing learned, saved or sent; a small lock on the logo); **backup & restore** to one `.matraki` file through the system file picker (no permission; merge or replace; Groq key only if you tick it); **currency conversion** in the = calculator (`=100 qar`, `=100qar to bdt`, `=1000 taka in sar`; 12 currencies, cached rates with their date offline); keyboard **height 80–130 %** with a live preview and a **split keyboard** on wide screens; **cursor & edit** panel (arrows, start/end, select word/all, copy, cut, paste, undo/redo); **offline Bangla voice** with the phone's own on-device recognizer when Google's Bangla pack is installed (Settings › Voice shows the state and starts the download). Same 6 permissions.
+- **v3.20:** the «How to use» tour now responds to every tap (tabs, numbers, buttons, cards and the spotlight; also with TalkBack); voice typing writes **ChatGPT, Gemini, Claude, Copilot, Grok, DeepSeek, Perplexity, Meta AI, Midjourney, YouTube, WhatsApp** correctly (English spelling or Bangla script, plus your own word list in Settings › Voice); a **redesigned clipboard** (clean cards, pinned on top, link / number / code / email tags, search, swipe to delete with undo, long-press to pin, confirm before clearing, auto-delete time); faster key-press feedback; **@name / @phone / @email / @addr** quick insert, shortcuts without «!», one-tap restore of a word deleted by swipe, and an off switch for fancy letters.
 - **New in v3.19:** the «কীভাবে ব্যবহার করবেন» (How to use) page is now a **keyboard tour**: a big drawn keyboard with gold numbered hotspots on the 6 toolbar buttons, a spotlight step-through, the gestures (cursor, layout picker, delete, swipe-up, language key, glide) animated on the keys, smart typing examples (=500*15%, amount in words, a live @today date, !salam, OTP, number pad) and a search over every feature. Every tip now matches the current keyboard; the keyboard itself is unchanged.
 - **New in v3.18:** a new, twice-as-large **on-device MatraKi AI** (4.96 M parameters, 8,000-piece tokenizer, still offline and private) trained on Bangla web text and everyday conversation as well as Wikipedia: next-word predictions for chat-style Bangla are right far more often (top-3 11.4 % → 18.4 %, web text 12.0 % → 18.8 %) and word completion after two letters improves everywhere (chat 33.4 % → 41.8 %). Details and honest numbers in [android/ai/MODEL.md](android/ai/MODEL.md). The APK is about 9.2 MB; everything else is unchanged.
 - **v3.17:** a **premium, light redesign of the whole app** (ivory pages, white cards with warm hairlines, champagne-gold buttons, toggles, sliders and pickers, big headers, grouped settings, drawn line icons) and a new **first-open intro** (frosted-glass card, gold headlines, a soft gold shine); an option to let the app take the **keyboard theme's colours** (Settings › Themes, off by default); **key-press animations that are actually visible** (the effect plays out after you lift your finger, with a live preview); five **Qatar themes** (flag, Doha night, desert sunset, 18 December National Day, pearls and sea; 60 themes in total) and an **Arabic layout** (standard Arabic 101, harakat and hamza on shift / long-press, off by default). The keyboard itself, permissions and the toolbar are unchanged.
@@ -283,7 +284,7 @@ Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input meth
 
 <details>
 <summary><b>Is there an Android version?</b></summary>
-Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.20/MatraKi-Keyboard-v3.20.apk">MatraKi for Android v3.20</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.21/MatraKi-Keyboard-v3.21.apk">MatraKi for Android v3.21</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
 </details>
 
 <details>

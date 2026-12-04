@@ -16,6 +16,8 @@ import android.widget.TextView
  *  • অনুবাদ বাংলা ⇄ English (online, Google; off in incognito or when translation is turned off)
  *  • বিজয় → ইউনিকোড and ইউনিকোড → বিজয় (offline)
  *  • সাধু → চলিত and চলিত → সাধু (offline)
+ *  • v3.21 «রিরাইট»: AI rewrite of the selection / text before the cursor in six styles ([RewriteView], online, Groq;
+ *    off in private mode and password fields)
  * Quick row: today's date in Bangla with the Bangabda date, and ১২৩ ⇄ 123 (flips the digits of the source and the
  * keyboard's Bangla-digit setting).
  */
@@ -25,13 +27,19 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
                  private val onInsert: (out: String, fromClip: Boolean, src: String) -> Unit,
                  private val onCopy: (String) -> Unit,
                  private val onQuick: (String) -> Unit,
-                 private val onClose: () -> Unit) : LinearLayout(ctx) {
+                 private val onClose: () -> Unit,
+                 private val before: String = "",
+                 private val rewriteBlock: String? = null,
+                 rewriteMode: String = "polite",
+                 private val saveRewriteMode: (String) -> Unit = {},
+                 private val rewriter: (Rewrite.Mode, String, (String?, String?) -> Unit) -> Unit = { _, _, cb -> cb(null, null) },
+                 private val onRewriteInsert: (out: String, fromSel: Boolean, src: String) -> Unit = { _, _, _ -> }) : LinearLayout(ctx) {
 
-    enum class M { TRANSLATE, B2U, U2B, S2C, C2S }
+    enum class M { TRANSLATE, REWRITE, B2U, U2B, S2C, C2S }
     private fun L(bn: String, e: String) = if (en) e else bn
     private val labels = mapOf(
-        M.TRANSLATE to L("অনুবাদ", "Translate"), M.B2U to L("বিজয় → ইউনিকোড", "Bijoy → Unicode"), M.U2B to L("ইউনিকোড → বিজয়", "Unicode → Bijoy"),
-        M.S2C to L("সাধু → চলিত", "Sadhu → Cholit"), M.C2S to L("চলিত → সাধু", "Cholit → Sadhu"))
+        M.TRANSLATE to L("অনুবাদ", "Translate"), M.REWRITE to L("রিরাইট", "Rewrite"), M.B2U to L("বিজয় › ইউনিকোড", "Bijoy → Unicode"), M.U2B to L("ইউনিকোড › বিজয়", "Unicode → Bijoy"),
+        M.S2C to L("সাধু › চলিত", "Sadhu → Cholit"), M.C2S to L("চলিত › সাধু", "Cholit → Sadhu"))
 
     private var fromClip = false
     private var src = ""
@@ -46,6 +54,10 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
     private val insertBtn: TextView
     private val copyBtn: TextView
     private val clipChip: TextView
+    private val classic: LinearLayout
+    private val rw: RewriteView
+    private val rst = RewriteState()
+    private var rreq = 0
 
     init {
         orientation = VERTICAL; setBackgroundColor(th.bg)
@@ -78,6 +90,14 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
         }
         head.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(tabRow) }, LayoutParams(0, headH, 1f))
         addView(head, LayoutParams(-1, headH))
+        classic = LinearLayout(ctx).apply { orientation = VERTICAL }
+        rst.mode = Rewrite.mode(rewriteMode)
+        rw = RewriteView(ctx, th, rst, en) { a -> rewriteAct(a) }
+        val body = android.widget.FrameLayout(ctx)
+        body.addView(classic, android.widget.FrameLayout.LayoutParams(-1, -1))
+        body.addView(rw, android.widget.FrameLayout.LayoutParams(-1, -1))
+        rw.visibility = GONE
+        addView(body, LayoutParams(-1, 0, 1f))
 
         val srcRow = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         srcTv = TextView(ctx).apply {
@@ -92,14 +112,14 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
             visibility = if (clip.isNullOrBlank()) GONE else VISIBLE
         }
         srcRow.addView(clipChip, LayoutParams(LayoutParams.WRAP_CONTENT, d(30f)).apply { leftMargin = d(6f) })
-        addView(srcRow, LayoutParams(-1, -2).apply { setMargins(d(10f), 0, d(10f), d(5f)) })
+        classic.addView(srcRow, LayoutParams(-1, -2).apply { setMargins(d(10f), 0, d(10f), d(5f)) })
 
         resTv = TextView(ctx).apply {
             setTextColor(th.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f); typeface = Ui.bangla
             setPadding(d(14f), d(9f), d(14f), d(9f)); setLineSpacing(0f, 1.12f)
         }
         val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(resTv); background = Ui.bgStroke(th.key, d(14f).toFloat(), th.border, d(1f)) }
-        addView(sv, LayoutParams(-1, 0, 1f).apply { setMargins(d(10f), 0, d(10f), d(5f)) })
+        classic.addView(sv, LayoutParams(-1, 0, 1f).apply { setMargins(d(10f), 0, d(10f), d(5f)) })
 
         // quick tools
         val quick = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(6f), 0, d(6f), d(4f)) }
@@ -108,13 +128,13 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
             setOnClickListener { toEnglish = !toEnglish; run() }
         }
         quick.addView(dirTv, LayoutParams(LayoutParams.WRAP_CONTENT, d(32f)).apply { setMargins(d(4f), 0, d(4f), 0) })
-        for ((label, id) in listOf(L("আজকের তারিখ", "Today's date") to "date", L("বঙ্গাব্দ", "Bangla date") to "bong", "১২৩ ⇄ 123" to "digits")) {
+        for ((label, id) in listOf(L("আজকের তারিখ", "Today's date") to "date", L("বঙ্গাব্দ", "Bangla date") to "bong", L("১২৩ / 123", "১২৩ ⇄ 123") to "digits")) {
             quick.addView(Ui.chip(ctx, label, th, 13f).apply {
                 background = Ui.bg(th.special, d(14f).toFloat()); setPadding(d(10f), 0, d(10f), 0)
                 setOnClickListener { onQuick(id) }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, d(32f)).apply { setMargins(d(3f), 0, d(3f), 0) })
         }
-        addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(quick) }, LayoutParams(-1, -2))
+        classic.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(quick) }, LayoutParams(-1, -2))
 
         val bottom = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(6f), 0, d(6f), d(6f)) }
         val r = d(12f).toFloat()
@@ -124,7 +144,7 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
         bottom.addView(insertBtn, LayoutParams(0, d(40f), 1.4f).apply { setMargins(d(4f), 0, d(4f), 0) })
         bottom.addView(copyBtn, LayoutParams(0, d(40f), 1f).apply { setMargins(d(4f), 0, d(4f), 0) })
         bottom.addView(closeBtn, LayoutParams(0, d(40f), 1f).apply { setMargins(d(4f), 0, d(4f), 0) })
-        addView(bottom, LayoutParams(-1, -2))
+        classic.addView(bottom, LayoutParams(-1, -2))
 
         insertBtn.setOnClickListener { result?.let { onInsert(it, fromClip, src) } }
         copyBtn.setOnClickListener { result?.let(onCopy) }
@@ -141,8 +161,44 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
         run()
     }
 
+    /** v3.21 «রিরাইট»: (re)runs the rewrite of the source in the chosen style. */
+    private fun rewriteRun() {
+        val (src, sel) = Rewrite.source(selection, before)
+        rst.source = src; rst.fromSel = sel; rst.scroll = 0f; rst.result = null
+        val id = ++rreq
+        when {
+            rewriteBlock != null -> { rst.status = 4; rst.message = rewriteBlock }
+            src.isBlank() -> rst.status = 0
+            else -> {
+                rst.status = 1; rst.message = null
+                rewriter(rst.mode, src) { out, err ->
+                    if (id != rreq) return@rewriter
+                    if (out != null) { rst.status = 2; rst.result = out } else { rst.status = 3; rst.message = err ?: L("রিরাইট করা যায়নি", "Couldn't rewrite") }
+                    rw.invalidate()
+                }
+            }
+        }
+        rw.invalidate()
+    }
+
+    private fun rewriteAct(a: String) {
+        when {
+            a.startsWith("mode:") -> { val m = Rewrite.mode(a.substringAfter(':')); if (m != rst.mode || rst.status == 3) { rst.mode = m; saveRewriteMode(m.id); rewriteRun() } }
+            a == "insert" -> rst.result?.let { if (rst.status == 2) onRewriteInsert(it, rst.fromSel, rst.source) }
+            a == "copy" -> rst.result?.let { if (rst.status == 2) onCopy(it) }
+            a == "cancel" -> onClose()
+            a == "result" -> if (rst.status == 3) rewriteRun()
+        }
+    }
+
     private fun select(m: M) {
         mode = m
+        classic.visibility = if (m == M.REWRITE) GONE else VISIBLE
+        rw.visibility = if (m == M.REWRITE) VISIBLE else GONE
+        if (m == M.REWRITE) {
+            for ((k, t) in tabs) { val on = k == m; t.background = if (on) Ui.bg(th.accent, Ui.dp(context, 16f).toFloat()) else Ui.bg(th.special, Ui.dp(context, 16f).toFloat()); t.setTextColor(if (on) th.accentText else th.text) }
+            rewriteRun(); return
+        }
         val d = Ui.dp(context, 16f).toFloat()
         for ((k, t) in tabs) {
             val on = k == m
@@ -160,7 +216,7 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
         clipChip.setTextColor(if (fromClip) th.accent else th.text)
         srcTv.text = (if (fromClip) "📋 " else "") + src.replace('\n', ' ').ifEmpty { L("আগে কিছু লিখুন, সিলেক্ট করুন বা কপি করুন", "Type, select or copy some text first") }
         dirTv.visibility = if (mode == M.TRANSLATE) VISIBLE else GONE
-        dirTv.text = if (toEnglish) "বাংলা → English  ⇄" else "English → বাংলা  ⇄"
+        dirTv.text = if (toEnglish) L("বাংলা › English · বদলান", "Bangla → English  ⇄") else L("English › বাংলা · বদলান", "English → Bangla  ⇄")
         if (src.isBlank()) { resTv.setTextColor(th.hint); resTv.text = ""; return }
         when (mode) {
             M.TRANSLATE -> {
@@ -175,6 +231,7 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
             }
             M.B2U -> show(Bijoy.toUnicode(src))
             M.U2B -> show(Bijoy.toBijoy(src))
+            M.REWRITE -> {}
             M.S2C -> show(SadhuCholit.toCholit(src))
             M.C2S -> show(SadhuCholit.toSadhu(src))
         }

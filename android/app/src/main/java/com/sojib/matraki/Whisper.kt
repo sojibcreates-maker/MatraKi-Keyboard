@@ -273,6 +273,22 @@ object Groq {
         return null
     }
 
+    /** v3.21: POST a ready-made chat-completions body (see [Rewrite.requestJson]); returns the reply's content. */
+    fun chatBody(key: String, json: String): String? = net {
+        val bytes = json.toByteArray(Charsets.UTF_8)
+        val c = open("/chat/completions", key, 25_000)
+        try {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setFixedLengthStreamingMode(bytes.size)
+            c.outputStream.use { it.write(bytes) }
+            val code = c.responseCode
+            if (code != 200) throw fail(c, code)
+            val o = org.json.JSONObject(c.inputStream.bufferedReader().readText())
+            o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content", null as String?)
+        } finally { c.disconnect() }
+    }
+
     private fun chat(key: String, model: String, text: String, rawLen: Int = text.length): String? = net {
         val body = org.json.JSONObject()
             .put("model", model)

@@ -72,7 +72,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var hw: HandwritingPanel? = null
     private var passwordField = false
     private var noSuggestField = false
-    private val noLearn get() = restricted || noSuggestField || prefs.incognito
+    /** v3.21 the field asks for privacy (password / IME_FLAG_NO_PERSONALIZED_LEARNING) */
+    private var privAuto = false
+    /** v3.21 «প্রাইভেট মোড»: the user's switch, or by itself in private fields ([PrivateMode]) */
+    private val privateOn get() = PrivateMode.active(prefs.incognito, prefs.privateAuto, privAuto)
+    private val noLearn get() = restricted || noSuggestField || privateOn
 
     override fun onCreate() {
         super.onCreate()
@@ -106,6 +110,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 if (enFirst) e.loadBigrams()
                 b.loadBigrams()
                 EmojiData.warm(applicationContext)
+                EmojiSuggest.load(applicationContext)
                 // v3.12: the glide decoders load only when glide typing is on; otherwise on the first glide
                 if (prefs.glide) { if (enFirst) { eg.load(); bg.load() } else bg.load() }
                 writeDictLog(prefs)
@@ -115,7 +120,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipListener = ClipboardManager.OnPrimaryClipChangedListener {
             try {
-                if (prefs.incognito || restricted || !prefs.clipHistory) return@OnPrimaryClipChangedListener
+                if (privateOn || restricted || !prefs.clipHistory) return@OnPrimaryClipChangedListener
                 val clip = cm?.primaryClip ?: return@OnPrimaryClipChangedListener
                 if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
                 val t = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
@@ -183,7 +188,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg); setPadding(0, 0, 0, Ui.dp(this@MatraKiIME, prefs.bottomPad.toFloat())) }
         val barH = Ui.dp(this, 46f)
         bar = CandidateBar(this, theme, barH, { i -> pickCandidate(i) }, { id -> onTool(id) }, { i -> removeSuggestion(i) }, prefs.showLogo)
-        bar!!.incognito = prefs.incognito; bar!!.fancyOn = prefs.fancy != 0
+        bar!!.incognito = privateOn; bar!!.fancyOn = prefs.fancy != 0
         r.addView(bar, LinearLayout.LayoutParams(-1, barH))
         content = FrameLayout(this)
         kb = KeyboardView(this, this).also { it.theme = theme; it.banglaFace = Ui.bangla; configureKb(it) }
@@ -240,6 +245,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.swipeDelete = prefs.swipeDelete
         v.showHints = prefs.showHints
         v.swipeUp = prefs.swipeUp
+        // v3.21 split keyboard on wide screens (tablets, landscape)
+        v.split = SplitLayout.active(prefs.splitKeys, resources.configuration.screenWidthDp, prefs.oneHand, prefs.floating)
         val sc = animScale()
         v.animStyle = KeyAnim.effective(prefs.animOn, prefs.keyAnim, sc)
         v.animMs = KeyAnim.duration(sc)
@@ -278,7 +285,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      * v3.14: key spacing, corner roundness, letter size, height, borders and hints apply to a keyboard that is already
      * showing (e.g. Settings › «এখানে লিখে দেখুন» while moving the sliders), without reopening it.
      */
-    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup", "anim_on", "key_anim")
+    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup", "anim_on", "key_anim", "split_keys")
     private val lookListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && key in lookKeys) kb?.let { v -> v.post { configureKb(v) } }
     }
@@ -335,11 +342,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             "clip" -> safePanel("clip") { ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }, { startClipSearch() }) }
             "voice", "mic" -> startVoice()
             "mode" -> { commitComposing(false); cycleMode() }
-            "select" -> { selecting = false; safePanel("edit") { EditPanel(this, theme, panelHeight(), { selecting }, { a -> editAction(a) }, { showKeyboard() }) } }
+            "select", "cursor" -> openCursorBar()
             "onehand" -> { prefs.oneHand = if (prefs.oneHand == 0) 2 else 0; kb?.oneHand = prefs.oneHand }
             "incognito" -> {
-                prefs.incognito = !prefs.incognito; kb?.incognito = prefs.incognito; bar?.incognito = prefs.incognito; bar?.showTools()
-                toast(if (prefs.incognito) "ইনকগনিটো চালু: কিছু শেখা বা সেভ হবে না" else "ইনকগনিটো বন্ধ")
+                prefs.incognito = !prefs.incognito; kb?.incognito = prefs.incognito; bar?.incognito = privateOn; bar?.showTools()
+                toast(if (prefs.incognito) L("প্রাইভেট মোড চালু: কিছু শেখা, সেভ বা বাইরে পাঠানো হবে না", "Private mode on: nothing is learned, saved or sent out") else L("প্রাইভেট মোড বন্ধ", "Private mode off"))
             }
             "settings" -> startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "hide" -> requestHideSelf(0)
@@ -453,13 +460,17 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
         }.getOrNull()?.takeIf { it.isNotBlank() && it.length <= 20000 }
         val block = when {
-            prefs.incognito -> L("ইনকগনিটো চালু, তাই অনুবাদ বন্ধ (লেখা বাইরে পাঠানো হয় না)। বিজয় ও সাধু-চলিত রূপান্তর অফলাইনে চলে।", "Incognito is on, so translation is off (nothing leaves the phone). Bijoy and Sadhu-Cholit work offline.")
+            privateOn -> L("প্রাইভেট মোড চালু, তাই অনুবাদ বন্ধ (লেখা বাইরে পাঠানো হয় না)। বিজয় ও সাধু-চলিত রূপান্তর অফলাইনে চলে।", "Private mode is on, so translation is off (nothing leaves the phone). Bijoy and Sadhu-Cholit work offline.")
             !prefs.translateOn -> L("অনুবাদ বন্ধ আছে। চালু করুন: সেটিংস › প্রাইভেসি ও ডেটা", "Translation is off. Turn it on: Settings › Privacy & data")
             restricted -> L("এই ঘরে অনুবাদ চলে না", "Translation doesn't work in this field")
             else -> null
         }
         val wholeSel = !sel.isNullOrBlank()
-        safePanel("translate") { SmartPanel(this, theme, panelHeight(), prefs.uiEnglish, sel, line, clip, block, { out, fromClip, src ->
+        // v3.21 «রিরাইট»: the text before the cursor (up to Rewrite.MAX_CHARS); never in password fields or private mode
+        val before = if (passwordField) "" else (ic.getTextBeforeCursor(Rewrite.MAX_CHARS + 400, 0)?.toString() ?: "")
+        val rwBlock = Rewrite.blocked(passwordField, privateOn, prefs.uiEnglish)
+        val en = prefs.uiEnglish
+        safePanel("translate") { SmartPanel(this, theme, panelHeight(), prefs.uiEnglish, if (passwordField) null else sel, if (passwordField) "" else line, clip, block, { out, fromClip, src ->
             val c = currentInputConnection
             if (c != null) {
                 when {
@@ -475,7 +486,22 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }, { out ->
             runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MatraKi", out)) }
             toast(L("কপি হয়েছে", "Copied"))
-        }, { q -> quickTool(q) }, { showKeyboard() }) }
+        }, { q -> quickTool(q) }, { showKeyboard() },
+            before = before, rewriteBlock = rwBlock, rewriteMode = prefs.sp.getString("rewrite_mode", "polite") ?: "polite",
+            saveRewriteMode = { m -> prefs.sp.edit().putString("rewrite_mode", m).apply() },
+            rewriter = { m, text, cb -> if (privateOn || passwordField) cb(null, rwBlock) else Rewrite.run(prefs.activeKey, m, text, en, cb) },
+            onRewriteInsert = { out, fromSel, src ->
+                val c = currentInputConnection
+                if (c != null) {
+                    if (fromSel) c.commitText(out, 1)
+                    else {
+                        c.beginBatchEdit()
+                        if (c.getTextBeforeCursor(src.length, 0)?.toString() == src) c.deleteSurroundingText(src.length, 0)
+                        c.commitText(out, 1); c.endBatchEdit()
+                    }
+                }
+                showKeyboard(); afterNonWord()
+            }) }
     }
 
     /** Quick tools of the smart panel: today's date (Bangla, Gregorian + বঙ্গাব্দ), the Bangabda date, ১২৩ ⇄ 123. */
@@ -519,7 +545,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
     private fun banglishWord(r: String): String {
         SmartTools.phoneticSpecial(r)?.let { return it }
-        if (!prefs.incognito) mem?.get(r)?.let { return it }
+        if (!privateOn) mem?.get(r)?.let { return it }
         val raw = Phonetic.convert(r, prefs.banglaDigits)
         val d = bn?.phonetic(raw, 1)?.firstOrNull()
         val w = if (d != null && d.dist <= 1.0f) d.word else raw
@@ -558,6 +584,42 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun showEmoji() = safePanel("emoji") {
         EmojiPanel(this, theme, panelHeight(), prefs, { e -> currentInputConnection?.commitText(e, 1); if (!noLearn && e.isNotBlank() && !e.contains(' ')) prefs.countEmoji(e) },
             { sendKey(KeyEvent.KEYCODE_DEL) }, { showKeyboard() }, { startEmojiSearch() })
+    }
+
+    /** v3.21 «কার্সর ও এডিট»: drawn arrows, home/end, select word/all, copy, cut, paste, undo/redo, delete. */
+    private fun openCursorBar() {
+        selecting = false
+        safePanel("cursor") { CursorPanel(this, theme, panelHeight(), prefs.uiEnglish, { selecting }) { a -> if (a == "back") showKeyboard() else cursorAction(a) } }
+    }
+
+    private fun cursorAction(a: String) {
+        val ic = currentInputConnection ?: return
+        if (composing) commitComposing(false)
+        when (a) {
+            "select" -> { selecting = !selecting; return }
+            "word" -> {
+                val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""; val after = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
+                val r = CursorActions.wordAt(before, after)
+                val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                if (et != null && (r[0] != 0 || r[1] != 0)) {
+                    val cur = et.startOffset + maxOf(et.selectionStart, et.selectionEnd)
+                    ic.setSelection(cur - r[0], cur + r[1]); selecting = true
+                }
+                return
+            }
+            "del" -> { val sel = ic.getSelectedText(0); if (!sel.isNullOrEmpty()) ic.commitText("", 1) else sendKey(KeyEvent.KEYCODE_DEL); return }
+            "copy", "cut" -> { if (ic.getSelectedText(0).isNullOrEmpty()) { toast(L("আগে লেখা বাছাই করুন («শব্দ» বা «সব»)", "Select some text first («Word» or «All»)")); return } }
+        }
+        val menu = CursorActions.menu(a)
+        if (menu != null) {
+            val ok = ic.performContextMenuAction(menu)
+            if (a == "copy" || a == "cut") toast(L(if (a == "copy") "কপি হয়েছে" else "কাট হয়েছে", if (a == "copy") "Copied" else "Cut"))
+            if (ok || (a != "undo" && a != "redo")) { if (a == "all") selecting = true; if (a == "cut" || a == "paste") selecting = false; return }
+        }
+        val k = CursorActions.key(a, selecting) ?: return
+        val t = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, k.code, 0, k.meta))
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, k.code, 0, k.meta))
     }
 
     private fun editAction(a: String) {
@@ -630,11 +692,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      */
     private fun startVoice() {
         if (passwordField) { toast(L("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ", "Voice typing is off in password fields")); return }
-        if (prefs.incognito) { toast(L("ইনকগনিটো চালু, তাই ভয়েস টাইপিং বন্ধ", "Incognito is on, so voice typing is off")); return }
         if (recorder != null) { finishWhisper(); return }
         if (phoneVoice != null) { phoneVoice?.stop(); return }
         if (voicePanel != null) return
         commitComposing(false)
+        // v3.21 private mode: only the phone's on-device recognizer (nothing leaves the phone)
+        if (privateOn) {
+            if (voiceEngineFor(voiceBangla()) == OfflineVoice.Engine.ON_DEVICE) { startPhoneVoice(); return }
+            toast(L("প্রাইভেট মোডে শুধু ফোনের অফলাইন ভয়েস চলে, সেটা এই ফোনে পাওয়া যায়নি", "Private mode allows only the phone's offline voice, which isn't available here")); return
+        }
         val whisperOk = prefs.whisperReady && android.os.SystemClock.elapsedRealtime() >= whisperPausedUntil
         val wantWhisper = when (prefs.voiceEngine) {
             "whisper" -> true
@@ -662,11 +728,21 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private val vAlts = ArrayList<String>()
 
     /** The phone's own recognizer (Google): inside the keyboard's VoicePanel, else the RecognizerIntent activity. */
+    /** v3.21 which recognizer: on-device (offline pack), the normal one preferring offline, or none (private mode). */
+    private fun voiceEngineFor(bangla: Boolean): OfflineVoice.Engine {
+        val lang = if (bangla) "bn-BD" else "en-US"
+        val sdk = Build.VERSION.SDK_INT
+        return OfflineVoice.choose(sdk, prefs.voiceOffline, OfflineVoice.onDeviceAvailable(this), PhoneVoice.offlineLangs, lang, privateOn)
+    }
+
     private fun startPhoneVoice() {
         val bangla = voiceBangla()
         val lang = if (bangla) "bn-BD" else "en-US"
         if (!micAllowed()) { askMic(); return }
-        if (!PhoneVoice.available(this)) { startVoiceActivity(lang); return }
+        val engine = voiceEngineFor(bangla)
+        val strict = privateOn
+        if (strict && engine != OfflineVoice.Engine.ON_DEVICE) return
+        if (!strict && !PhoneVoice.available(this) && engine != OfflineVoice.Engine.ON_DEVICE) { startVoiceActivity(lang); return }
         val silence = prefs.voiceSilenceS.coerceIn(0, 10)
         lateinit var panel: VoicePanel
         lateinit var pv: PhoneVoice
@@ -684,14 +760,16 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             onSegment = { alts, conf -> if (phoneVoice === pv) voiceSegment(alts, conf, bangla) },
             onEnd = { heard -> if (phoneVoice === pv) { phoneVoice = null; voiceSessionEnd(heard, bangla) } },
             onPermission = { if (phoneVoice === pv) { phoneVoice = null; dropLive(); closeWhisper(); askMic() } },
-            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; dropLive(); closeWhisper(); startVoiceActivity(lang) } },
-            bias = voiceBias(bangla), continuous = long, preferOffline = prefs.voiceOffline)
+            onUnavailable = { _ -> if (phoneVoice === pv) { phoneVoice = null; dropLive(); closeWhisper()
+                if (strict) toast(L("ফোনের অফলাইন বাংলা ভয়েস চালু হলো না", "The phone's offline voice didn't start")) else startVoiceActivity(lang) } },
+            bias = voiceBias(bangla), continuous = long, preferOffline = prefs.voiceOffline,
+            onDevice = engine == OfflineVoice.Engine.ON_DEVICE, strictOffline = strict)
         voiceField = fieldKey(currentInputEditorInfo)
         voiceBefore = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
         phoneVoice = pv; voicePanel = panel
         panel.onGone = { if (voicePanel === panel) { if (phoneVoice != null) cancelPhoneVoice(keep = true) else voicePanel = null } }
         openPanel(panel)
-        if (!pv.start()) { phoneVoice = null; closeWhisper(); startVoiceActivity(lang) }
+        if (!pv.start()) { phoneVoice = null; closeWhisper(); if (strict) toast(L("ফোনের অফলাইন বাংলা ভয়েস চালু হলো না", "The phone's offline voice didn't start")) else startVoiceActivity(lang) }
     }
 
     /** Recognizer hints (Android 13+): the user's most-typed words, then the most common dictionary words (≤ 100). */
@@ -718,7 +796,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     /** The user's most-typed words for the voice language (recognizer biasing, Whisper prompt, cleanup vocabulary). */
     private fun voiceVocab(bangla: Boolean): List<String> =
-        if (prefs.incognito) emptyList() else runCatching { (if (bangla) bn else en)?.topUser(60) ?: emptyList() }.getOrDefault(emptyList())
+        if (privateOn) emptyList() else runCatching { (if (bangla) bn else en)?.topUser(60) ?: emptyList() }.getOrDefault(emptyList())
 
     private fun showLive(extra: String) {
         if (!vLive) return
@@ -786,7 +864,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val said = vText.toString().trim()
         if (!heard || said.isEmpty()) { dropLive(); toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper(); return }
         val key = prefs.activeKey
-        val ai = prefs.voiceAiClean && key.isNotBlank()
+        val ai = prefs.voiceAiClean && key.isNotBlank() && !privateOn
         val digits = prefs.banglaDigits
         fun finalize(t: String) = fixNames(if (digits) VoiceText.bnDigits(t) else t)
         if (!ai) { closeWhisper(); deliverVoice(finalize(said)); return }
@@ -995,7 +1073,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
     override fun hwBlocked(): String? = when {
         passwordField -> "পাসওয়ার্ডের ঘরে হাতে লেখা বন্ধ"
-        prefs.incognito -> "ইনকগনিটো চালু: হাতে লেখা অনলাইনে চেনা হয়, তাই বন্ধ"
+        privateOn -> L("প্রাইভেট মোড চালু: হাতে লেখা অনলাইনে চেনা হয়, তাই বন্ধ", "Private mode is on: handwriting is recognised online, so it's off")
         else -> null
     }
     override fun hwSpace() { hw?.pad?.clear(); doSpace() }
@@ -1069,7 +1147,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         restricted = false; layer = 0; phoneField = false; passwordField = false
         noSuggestField = cls == InputType.TYPE_CLASS_TEXT && (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
         emojiQuery = null; clipQuery = null; selecting = false; otp = null; pickList = null
-        bar?.incognito = prefs.incognito; bar?.fancyOn = prefs.fancy != 0
+        privAuto = PrivateMode.fieldAsks(info.inputType, info.imeOptions)
+        bar?.incognito = privateOn; bar?.fancyOn = prefs.fancy != 0
         var forceEnglish = false
         when (cls) {
             // number / phone / date fields: number pad with ASCII digits, no suggestions or learning
@@ -1093,7 +1172,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
         // v3.20 «আমার তথ্য»: an empty email / phone field offers the user's own address / number
         offerChip = null; offerText = null
-        if (otp == null && !prefs.incognito && !passwordField) {
+        if (otp == null && !privateOn && !passwordField) {
             val empty = currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
             val email = cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
             if (empty && email && prefs.meEmail.isNotBlank()) showOffer("✉ " + prefs.meEmail, prefs.meEmail)
@@ -1113,7 +1192,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     /** A verification code copied in the last 3 minutes shows as a one-tap chip. */
     private fun showOtp() {
         otp = null
-        if (!prefs.otpCards || prefs.incognito) return
+        if (!prefs.otpCards || prefs.incognito) return // (a copied code is read on the phone only, so it still shows in private fields)
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
         val t = runCatching { cm.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull() ?: return
         if (t.length > 400) return
@@ -1405,7 +1484,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         commitComposing(false)
         if (emojiQuery != null) endEmojiSearch()
         pickModes = LangCycle.enabled(prefs.enabledModes)
-        val l = pickModes.map { (if (it == mode) "✓ " else "") + it.title } + "⌨ অন্য কিবোর্ড"
+        // v3.21: plus «কার্সর ও এডিট» and the private-mode switch
+        val l = pickModes.map { (if (it == mode) "✓ " else "") + it.title } + "⌨ অন্য কিবোর্ড" + L("কার্সর ও এডিট", "Cursor & edit") +
+            (if (prefs.incognito) L("🔒 প্রাইভেট মোড বন্ধ করুন", "🔒 Private mode off") else L("🔒 প্রাইভেট মোড", "🔒 Private mode"))
         candWords = l; pickList = l; defaultIdx = pickModes.indexOf(mode); predictions = false
         bar?.showCandidates(l, defaultIdx)
     }
@@ -1497,6 +1578,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             }
             ic.commitText(" ", 1); lastSpaceAt = now; updateAutoCap(); return
         }
+        // v3.21: «=100 qar to bdt» keeps composing through its spaces
+        if (smart.isNotEmpty() && Currency.wantsSpace(smart.toString())) { smart.append(' '); updateSmart(); return }
         commitComposing(true, " ")
         lastSpaceAt = now
     }
@@ -1529,8 +1612,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     // ---------------------------------------------------------------- suggestions
+    /** v3.21: an emoji for the word (Bangla / English, inflected forms, two-word phrases) at the end of the bar. */
     private fun withExtras(list: MutableList<String>, def: String) {
-        if (prefs.emojiSuggest) SmartTools.wordEmoji[def.lowercase()]?.let { if (it !in list) list.add(it) }
+        if (prefs.emojiSuggest && !restricted) EmojiSuggest.lookup(def, lastWord)?.let { if (it !in list) list.add(it) }
     }
 
     private fun meMap(): Map<String, String> = mapOf("name" to prefs.meName, "phone" to prefs.mePhone, "email" to prefs.meEmail, "addr" to prefs.meAddr)
@@ -1562,7 +1646,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun updateSmart() {
         val s = smart.toString()
-        val res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets, meMap())
+        // v3.21 currency: fetch rates (≤ every 6 h, never in private mode) and show the cached ones meanwhile
+        if (s.startsWith("=") && Currency.parse(s.substring(1)) != null) Currency.Fetch.ensure(prefs, privateOn) { if (smart.toString() == s) updateSmart() }
+        val res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets, meMap(), prefs.rates(), privateOn)
         val list = ArrayList(res); if (s !in list) list.add(s)
         candWords = list; defaultIdx = if (res.isNotEmpty()) 0 else list.indexOf(s)
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s, 1)
@@ -1666,7 +1752,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val list = ArrayList<String>()
         var def = raw
         val special = SmartTools.phoneticSpecial(r)
-        val remembered = if (prefs.incognito) null else mem?.get(r)
+        val remembered = if (privateOn) null else mem?.get(r)
         val dict = if (prefs.phoneticDict) bn?.phonetic(raw, 9) ?: emptyList() else emptyList()
         when {
             special != null -> { def = special; list.add(special) }
@@ -1802,6 +1888,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (pickList != null && candWords === pickList) {
             pickList = null
             val m = pickModes.getOrNull(i)
+            val extra = i - pickModes.size
+            if (extra == 1) { bar?.showTools(); openCursorBar(); return }
+            if (extra == 2) { bar?.showTools(); onTool("incognito"); return }
             if (m == null) (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
             else { mode = m; if (!restricted) prefs.mode = m.name; layer = 0; shift = 0; updateAutoCap(); applyLayout() }
             bar?.showTools(); return
@@ -1834,13 +1923,14 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             if (w.contains(' ')) { var p = lastWord; for (x in w.split(' ')) { learn(x, p); p = x }; lastWord = p } else { learn(w); lastWord = w }
             wordCtx = null; showPredictions(); return
         }
+        if (smart.isNotEmpty() && Currency.isRateChip(w)) { prefs.rates()?.let { r -> toast(L("হার আনা হয়েছে: ", "Rates fetched: ") + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(r.at)) + " · open.er-api.com") } ?: toast(w); return }
         if (smart.isNotEmpty()) { smart.clear(); finishWord(w, if (w.contains('\n')) "" else " ", null, learn = false); return }
         if (isEmojiOnly(w) && composing) {
             val base = candWords.getOrNull(defaultIdx) ?: ""
             finishWord(base, " ", null); currentInputConnection?.commitText("$w ", 1); return
         }
         if (mode == Mode.HANDWRITING && word.isNotEmpty()) { finishWord(w, "", null); hw?.pad?.clear(); return }
-        if (roman.isNotEmpty() && !prefs.incognito && i != defaultIdx) mem?.put(roman.toString(), w)
+        if (roman.isNotEmpty() && !privateOn && i != defaultIdx) mem?.put(roman.toString(), w)
         finishWord(w, " ", null)
     }
 

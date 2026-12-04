@@ -38,6 +38,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     var oneHand = 0; set(v) { field = v; layoutKeys(); invalidateBase() }
     var banglaFace: Typeface? = null; set(v) { field = v; invalidateBase() }
     var incognito = false; set(v) { if (field != v) { field = v; invalidateBase() } }
+    /** v3.21 split keyboard (wide screens): the two halves move apart, keys keep their look ([SplitLayout]). */
+    var split = false; set(v) { if (field != v) { field = v; layoutKeys(); invalidateBase() } }
 
     // v3.13: the idle keyboard (every key unpressed) is drawn once into a bitmap and reused; a frame draws that
     // bitmap plus only what changed (the pressed key, preview, popup, glide trail). onDraw allocates nothing.
@@ -149,8 +151,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun layoutKeys() {
         grid = null
         val full = width.toFloat(); if (full <= 0) return
-        val W = if (oneHand != 0) full * 0.84f else full
-        val x0 = if (oneHand == 2) full - W else 0f
+        val Wfull = if (oneHand != 0) full * 0.84f else full
+        val x0 = if (oneHand == 2) full - Wfull else 0f
+        val sgap = if (split && oneHand == 0) SplitLayout.gap(full) else 0f
+        val W = Wfull - sgap
+        val mid = x0 + W / 2f
         if (oneHand != 0) sidePanel.set(if (oneHand == 1) W else 0f, 0f, if (oneHand == 1) full else full - W, height.toFloat()) else sidePanel.setEmpty()
         var y = dp(4f)
         val charUnits = rows.filterIndexed { i, r -> i != numberRowIndex && r.all { it.type == KType.CHAR } }
@@ -161,7 +166,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             val unitW = if (allChar && ri != numberRowIndex) W / maxOf(units, charUnits) else W / units
             var x = x0 + (W - unitW * units) / 2f
             val rh = rowH(ri)
-            for (k in row) { k.x = x; k.y = y; k.w = unitW * k.weight; k.h = rh; k.row = ri; x += k.w }
+            for (k in row) {
+                k.x = x; k.y = y; k.w = unitW * k.weight; k.h = rh; k.row = ri; x += k.w
+                if (sgap > 0f) { val pl = SplitLayout.place(k.x, k.w, mid, sgap, k.type == KType.SPACE); k.x = pl[0]; k.w = pl[1] }
+            }
             y += rh
         }
         centersCache = null; letterW = 0f

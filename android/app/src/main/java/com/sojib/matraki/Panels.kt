@@ -322,7 +322,9 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     private var toolsShown = false
     private var lastWords: List<String> = emptyList()
     private var lastDefault = -1
-    var incognito = false
+    /** v3.21 private mode: a small lock on the logo (or on the menu button when the logo is hidden); no new toolbar icon */
+    private val lock = LockBadge(ctx, th.accent, AppTheme.ensure(th.accentText, intArrayOf(th.accent), 4.5)).apply { visibility = GONE }
+    var incognito = false; set(v) { field = v; lock.visibility = if (v) VISIBLE else GONE; contentDescription = if (v) "MatraKi · private" else null }
     /** v3.12: width the bar lays its chips out for (the floating keyboard is narrower than the screen); 0 = screen width */
     var availW = 0
     private val screenW get() = if (availW > 0) availW else resources.displayMetrics.widthPixels
@@ -336,9 +338,19 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
                 val p = Ui.dp(ctx, 7f); setPadding(Ui.dp(ctx, 9f), p, Ui.dp(ctx, 3f), p)
                 contentDescription = "MatraKi"; isClickable = false; isFocusable = false
             }
-            addView(logo, LayoutParams(logoW, hBar))
+            val lf = FrameLayout(ctx)
+            lf.addView(logo, FrameLayout.LayoutParams(logoW, hBar))
+            val ls = Ui.dp(ctx, 15f)
+            lf.addView(lock, FrameLayout.LayoutParams(ls, ls, Gravity.BOTTOM or Gravity.END).apply { bottomMargin = Ui.dp(ctx, 6f); rightMargin = Ui.dp(ctx, 1f) })
+            addView(lf, LayoutParams(logoW, hBar))
+            addView(menuBtn, LayoutParams(Ui.dp(ctx, 46f), hBar))
+        } else {
+            val mf = FrameLayout(ctx)
+            mf.addView(menuBtn, FrameLayout.LayoutParams(Ui.dp(ctx, 46f), hBar))
+            val ls = Ui.dp(ctx, 14f)
+            mf.addView(lock, FrameLayout.LayoutParams(ls, ls, Gravity.BOTTOM or Gravity.END).apply { bottomMargin = Ui.dp(ctx, 7f); rightMargin = Ui.dp(ctx, 4f) })
+            addView(mf, LayoutParams(Ui.dp(ctx, 46f), hBar))
         }
-        addView(menuBtn, LayoutParams(Ui.dp(ctx, 46f), hBar))
         scroll.addView(list, LayoutParams(LayoutParams.WRAP_CONTENT, hBar))
         addView(scroll, LayoutParams(0, hBar, 1f))
         showTools()

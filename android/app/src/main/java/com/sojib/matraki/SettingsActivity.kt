@@ -53,6 +53,8 @@ class SettingsActivity : Activity() {
     /** Error / destructive text, readable on the current cards. */
     private val errC get() = pal.danger
     private var animDemo = false
+    /** v3.21 backup: put the Groq key in the file too (off by default, not remembered) */
+    private var backupKey = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -378,7 +380,7 @@ class SettingsActivity : Activity() {
         pill(c2, L("ইমোজি সারি (বেশি ব্যবহৃত ইমোজি)", "Emoji row (most-used emoji)"), prefs.emojiRow) { prefs.emojiRow = it }
         pill(c2, L("চাপলে বড় অক্ষর প্রিভিউ", "Key press preview"), prefs.popup) { prefs.popup = it }
         pill(c2, L("কী-এর কোণে বিকল্প অক্ষর", "Show alternate letters on keys"), prefs.showHints) { prefs.showHints = it }
-        slider(c2, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 75, 135, prefs.heightPct, "%") { prefs.heightPct = it }
+        heightControl(c2)
         slider(c2, L("অক্ষরের আকার", "Letter size"), 80, 125, prefs.textScale, "%") { prefs.textScale = it }
         slider(c2, L("কী-এর কোণ গোলাকার", "Key corner roundness"), 0, 22, prefs.keyRadius, " dp") { prefs.keyRadius = it }
         // v3.14: key spacing in dp, horizontal and vertical separately; the open keyboard updates as the value moves
@@ -418,16 +420,16 @@ class SettingsActivity : Activity() {
     private val entries = listOf(
         Entry("typing", R.drawable.ic_keyboard, "টাইপিং ও সাজেশন", "স্মার্ট অভিধান, অটো-কারেক্ট, প্রেডিকশন", "typing suggestion autocorrect dictionary বানান prediction digits সংখ্যা", "Typing & suggestions", "Smart dictionary, autocorrect, prediction"),
         Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
-        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বাংলায় Google, ইংরেজিতে Whisper, AI ক্লিনআপ", "voice whisper google groq mic speech dictation ভয়েস মাইক বলে লেখা", "Voice", "Google for Bangla, Whisper for English, AI cleanup"),
-        Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, ইউনিট, তারিখ, ইমোজি কোড", "calculator unit date emoji @today = smart", "Smart tools", "Calculator, units, date, emoji codes"),
+        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বাংলায় Google, ইংরেজিতে Whisper, অফলাইন বাংলা", "voice whisper google groq mic speech dictation offline ভয়েস মাইক বলে লেখা অফলাইন", "Voice", "Google for Bangla, Whisper for English, offline Bangla"),
+        Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, মুদ্রা, ইউনিট, তারিখ, রিরাইট", "calculator currency qar bdt dollar riyal taka rate unit date emoji rewrite ai @today = smart মুদ্রা টাকা রিয়াল ডলার রিরাইট", "Smart tools", "Calculator, currency, units, date, rewrite"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
-        Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, সংখ্যার সারি, লং-প্রেস", "height size one hand number row emoji row long press ইমোজি", "Height & one-handed mode", "Size, number row, long press"),
+        Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, ভাগ করা কিবোর্ড, লং-প্রেস", "height size split tablet landscape one hand number row emoji row long press ইমোজি উচ্চতা ভাগ ট্যাবলেট", "Height & one-handed mode", "Size, split keyboard, long press"),
         Entry("sound", R.drawable.ic_volume_up, "শব্দ ও কম্পন", "হ্যাপটিক ও কী-এর শব্দ", "sound vibration haptic", "Sound & vibration", "Haptic feedback and key sound"),
-        Entry("privacy", R.drawable.ic_visibility_off, "প্রাইভেসি ও ডেটা", "ইনকগনিটো, শেখা শব্দ ও ক্লিপবোর্ড মুছুন", "privacy incognito clear data clipboard translate অনুবাদ ক্লিপবোর্ড", "Privacy & data", "Incognito, clear learned words & clipboard"),
+        Entry("privacy", R.drawable.ic_visibility_off, "প্রাইভেসি ও ডেটা", "প্রাইভেট মোড, শেখা শব্দ ও ক্লিপবোর্ড মুছুন", "privacy private incognito clear data clipboard translate অনুবাদ ক্লিপবোর্ড প্রাইভেট ইনকগনিটো তালা পাসওয়ার্ড", "Privacy & data", "Private mode, clear learned words & clipboard"),
         Entry("dict", R.drawable.ic_keyboard, "আমার অভিধান", "শেখা শব্দ দেখুন, যোগ করুন বা মুছুন", "dictionary words learned অভিধান শব্দ", "My dictionary", "See, add or remove learned words"),
         Entry("tips", R.drawable.ic_info, "কীভাবে ব্যবহার করবেন", "সব ফিচারের ছোট গাইড", "help tips tutorial guide গাইড translate অনুবাদ", "How to use", "A short guide to every feature"),
         Entry("stats", R.drawable.ic_auto_fix_high, "টাইপিং পরিসংখ্যান", "কত শব্দ লিখলেন, সাজেশন কতটা কাজে লাগল", "stats statistics words count পরিসংখ্যান", "Typing stats", "Words typed and suggestions used"),
-        Entry("backup", R.drawable.ic_edit, "ব্যাকআপ ও রিস্টোর", "সেটিংস, শর্টকাট ও শেখা শব্দ সেভ করুন", "backup restore export import ব্যাকআপ", "Backup & restore", "Save settings, shortcuts and learned words"),
+        Entry("backup", R.drawable.ic_edit, "ব্যাকআপ ও রিস্টোর", "সেটিংস, থিম, শর্টকাট ও শেখা শব্দ এক ফাইলে", "backup restore export import matraki file ব্যাকআপ রিস্টোর ফাইল নতুন ফোন", "Backup & restore", "Settings, theme, shortcuts and learned words in one file"),
         Entry("update", R.drawable.lc_circle_arrow_up, "আপডেট", "নতুন সংস্করণ, অটো আপডেট", "update updates version upgrade new আপডেট সংস্করণ নতুন", "Updates", "New versions, automatic updates"),
         Entry("lang", R.drawable.ic_translate, "অ্যাপের ভাষা", "বাংলা বা English", "language english bangla", "App language", "Bangla or English"),
         Entry("intro", R.drawable.ic_help_outline, "পরিচিতি আবার দেখুন", "শুরুর ছোট স্লাইডশো: চালু করা, ফনেটিক, থিম, এআই", "intro welcome slideshow onboarding tour পরিচিতি শুরু", "Show the intro again", "The short welcome slideshow: setup, phonetic, themes, AI"),
@@ -536,7 +538,8 @@ class SettingsActivity : Activity() {
                 })
                 pill(c, L("বাংলা একাডেমি বানান সংশোধন", "Bangla Academy spelling fixes"), prefs.spellFix, L("পুরষ্কার → পুরস্কার", "পুরষ্কার → পুরস্কার")) { prefs.spellFix = it }
                 pill(c, L("বাংলা বানান যাচাই", "Bangla spell check"), prefs.spellCheck, L("ভুল বানানের শব্দের পর সাজেশন বারে সঠিক বানান (দিন/দীন, কুল/কূল, ন/ণ, শ/ষ/স, কি/কী)", "After a misspelled word its corrections show in the suggestion bar")) { prefs.spellCheck = it }
-                pill(c, L("শব্দের সাথে ইমোজি সাজেশন", "Emoji suggestions"), prefs.emojiSuggest) { prefs.emojiSuggest = it }
+                pill(c, L("শব্দের সাথে ইমোজি সাজেশন", "Emoji suggestions"), prefs.emojiSuggest, L("খুশি 😊, ভালোবাসা ❤️, ঈদ 🌙, ধন্যবাদ 🙏, অভিনন্দন 🎉, happy 😊 … প্রায় ৪০০ শব্দ, খুশিতে বা ঈদের মতো রূপেও। চাপলে শব্দের পরে ইমোজি বসে।",
+                    "খুশি 😊, ভালোবাসা ❤️, ঈদ 🌙, thanks 🙏, congrats 🎉 … about 400 words, also in forms like খুশিতে or smiling. A tap puts the emoji after the word.")) { prefs.emojiSuggest = it }
                 pill(c, L("ইংরেজি অটো-কারেক্ট", "English autocorrect"), prefs.autoCorrect, L("⌫ চাপলে আগের শব্দ ফিরে আসে", "Backspace undoes a correction")) { prefs.autoCorrect = it }
                 pill(c, L("বাক্যের শুরুতে বড় হাতের অক্ষর", "Auto-capitalization"), prefs.autoCap) { prefs.autoCap = it }
                 pill(c, L("ভয়েস ক্লিনআপ", "Voice cleanup"), prefs.voiceClean, L("বলা লেখা থেকে উম, আ, মানে মানে বাদ দেয়; বাক্যের শেষে । বা . বসায়", "Drops um/uh and repeats, capitalizes English, ends sentences with । or .")) { prefs.voiceClean = it }
@@ -563,7 +566,8 @@ class SettingsActivity : Activity() {
                 pill(c, L("স্পেসবার টেনে কার্সর সরান", "Space bar cursor control"), prefs.spaceCursor) { prefs.spaceCursor = it }
                 pill(c, L("⌫ থেকে বামে টেনে শব্দ মুছুন", "Swipe left on ⌫ to delete a word"), prefs.swipeDelete) { prefs.swipeDelete = it }
                 pill(c, L("কী থেকে উপরে টেনে সংখ্যা/চিহ্ন", "Swipe up on a key for its number/symbol"), prefs.swipeUp, L("কী-এর কোণে যে সংখ্যা বা চিহ্ন দেখায় সেটা আসবে", "Types the number or symbol shown in the key's corner")) { prefs.swipeUp = it }
-                c.addView(small(L("স্পেস চেপে ধরলে সাজেশন বারে সব লেআউট আর «অন্য কিবোর্ড» আসবে।", "Long-press space to pick a layout or another keyboard.")).apply { setPadding(0, dp(8), 0, 0) })
+                c.addView(small(L("স্পেস চেপে ধরলে সাজেশন বারে সব লেআউট, «অন্য কিবোর্ড», «কার্সর ও এডিট» আর প্রাইভেট মোড আসবে। «কার্সর ও এডিট»-এ তীর, শুরু/শেষ, শব্দ বা সব বাছাই, কপি, কাট, পেস্ট, আনডু-রিডু।",
+                    "Long-press space for your layouts, «Other keyboard», «Cursor & edit» and private mode. «Cursor & edit» has arrows, start/end, select word or all, copy, cut, paste, undo and redo.")).apply { setPadding(0, dp(8), 0, 0) })
             }
             "smart" -> {
                 pill(c, L("স্মার্ট টুলস চালু", "Smart tools on"), prefs.smartTools) { prefs.smartTools = it }
@@ -571,13 +575,25 @@ class SettingsActivity : Activity() {
                     "=1bigha" to L("জমি → ৩৩ শতক", "Land → ৩৩ decimals"), "@today" to L("আজকের বাংলা ও বঙ্গাব্দ তারিখ", "Today in Bangla + Bangla calendar"), "@time" to L("এখনকার সময়", "Current time"), "@hijri" to L("আজকের হিজরি তারিখ", "Today's Hijri date"), "=1250000" to L("কথায়: বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র", "In words: বারো লক্ষ পঞ্চাশ হাজার"),
                     "500tk" to "৳৫০০", "1la · 21she" to "১লা · ২১শে", ":smile" to "😊")
                     .forEach { (k, v) -> c.addView(shortcutRow(k, v)) }
+                // v3.21 currency
+                val cu = card(col)
+                cu.addView(title(L("মুদ্রা রূপান্তর", "Currency"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+                listOf("=100 qar" to L("কাতারি রিয়াল থেকে টাকা ও ডলার", "Qatari riyal to taka and dollars"), "=100qar to bdt" to L("যে মুদ্রায় চান", "Into the currency you name"),
+                    "=50 dollar" to L("ডলার থেকে টাকা", "Dollars to taka"), "=1000 taka in sar" to L("টাকা থেকে সৌদি রিয়াল", "Taka to Saudi riyal"))
+                    .forEach { (k, v) -> cu.addView(shortcutRow(k, v)) }
+                val r = prefs.rates()
+                cu.addView(small(L("QAR, BDT, USD, SAR, AED, KWD, OMR, MYR, SGD, EUR, GBP, INR। বাংলা লেআউটে «ডলার», «টাকা», «রিয়াল» লিখলেও হয়। হার আসে open.er-api.com থেকে (৬ ঘণ্টায় একবার), ইন্টারনেট না থাকলে শেষ হারই চলে আর তারিখ দেখায়। প্রাইভেট মোডে হার আনা হয় না।",
+                    "QAR, BDT, USD, SAR, AED, KWD, OMR, MYR, SGD, EUR, GBP, INR; Bangla words like «ডলার», «টাকা», «রিয়াল» work too. Rates come from open.er-api.com (at most every 6 hours); offline the last rates are used and their date is shown. Never fetched in private mode.") +
+                    (if (r != null) L("\nশেষ হার: ", "\nLast rates: ") + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(r.at)) else "")).apply { setPadding(0, dp(8), 0, 0) })
                 val t2 = card(col)
                 t2.addView(title(L("লেখার টুলস (টুলবারের অনুবাদ বোতাম)", "Text tools (toolbar translate button)"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
-                listOf(L("বিজয় → ইউনিকোড", "Bijoy → Unicode") to "Avgvi †mvbvi evsjv → আমার সোনার বাংলা", L("ইউনিকোড → বিজয়", "Unicode → Bijoy") to "ধর্ম → ag©",
+                listOf(L("রিরাইট (এআই)", "Rewrite (AI)") to L("ভদ্র, ছোট, ফরমাল, বন্ধুসুলভ, বানান ঠিক, English polish", "Polite, shorter, formal, friendly, fix spelling, English polish"),
+                    L("বিজয় → ইউনিকোড", "Bijoy → Unicode") to "Avgvi †mvbvi evsjv → আমার সোনার বাংলা", L("ইউনিকোড → বিজয়", "Unicode → Bijoy") to "ধর্ম → ag©",
                     L("সাধু → চলিত", "Sadhu → Cholit") to "তাহারা যাইতেছে → তারা যাচ্ছে", L("চলিত → সাধু", "Cholit → Sadhu") to "করেছি → করিয়াছি",
                     L("আজকের তারিখ", "Today's date") to L("বাংলায়, বঙ্গাব্দসহ", "In Bangla, with the Bangabda date"), "১২৩ ⇄ 123" to L("সংখ্যা বদল", "Flip digits"))
                     .forEach { (k, v) -> t2.addView(shortcutRow(k, v)) }
-                t2.addView(small(L("লেখা সিলেক্ট করুন, বা লাইন লিখুন, বা কপি করুন, তারপর টুলবারের অনুবাদ বোতাম। বিজয় আর সাধু-চলিত ইন্টারনেট ছাড়াই চলে।", "Select text, type a line or copy it, then tap the toolbar's translate button. Bijoy and Sadhu-Cholit work offline.")).apply { setPadding(0, dp(8), 0, 0) })
+                t2.addView(small(L("লেখা সিলেক্ট করুন, বা লাইন লিখুন, বা কপি করুন, তারপর টুলবারের অনুবাদ বোতাম। বিজয় আর সাধু-চলিত ইন্টারনেট ছাড়াই চলে। «রিরাইট» ট্যাবে এআই লেখাটা নতুন করে লেখে, আগে দেখায়, «বসান» চাপলে বদলায়; এতে ইন্টারনেট লাগে, পাসওয়ার্ডের ঘরে আর প্রাইভেট মোডে বন্ধ।",
+                    "Select text, type a line or copy it, then tap the toolbar's translate button. Bijoy and Sadhu-Cholit work offline. The «Rewrite» tab has AI rewrite your text, shows it first and replaces it on «Insert»; it needs internet and is off in password fields and private mode.")).apply { setPadding(0, dp(8), 0, 0) })
             }
             "snippets" -> {
                 c.addView(small(L("! লিখে শর্টকাট দিন, যেমন !salam → আসসালামু আলাইকুম। নিজেরটা যোগ করুন, বদলাতে ট্যাপ করুন, মুছতে চেপে ধরুন।",
@@ -603,7 +619,7 @@ class SettingsActivity : Activity() {
                 SmartTools.builtInSnippets.forEach { (k, v) -> c.addView(shortcutRow("!$k", v)) }
             }
             "layout" -> {
-                slider(c, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 75, 135, prefs.heightPct, "%") { prefs.heightPct = it }
+                heightControl(c)
                 pill(c, L("সংখ্যার সারি", "Number row"), prefs.numberRow) { prefs.numberRow = it }
                 pill(c, L("মাত্রা-কী লোগো (টুলবারের বাম পাশে)", "MatraKi logo (left of toolbar)"), prefs.showLogo) { prefs.showLogo = it }
                 pill(c, L("ইমোজি সারি", "Emoji row"), prefs.emojiRow, L("যে ইমোজি বেশি ব্যবহার করেন সেগুলো আগে আসবে", "Your most-used emoji come first")) { prefs.emojiRow = it }
@@ -631,7 +647,10 @@ class SettingsActivity : Activity() {
                 slider(c, L("শব্দের মাত্রা", "Sound volume"), 5, 100, prefs.soundVol, "%") { prefs.soundVol = it }
             }
             "privacy" -> {
-                pill(c, L("ইনকগনিটো মোড", "Incognito mode"), prefs.incognito, L("কিছু শিখবে না, ক্লিপবোর্ড সেভ হবে না", "Learns nothing, saves no clipboard")) { prefs.incognito = it }
+                pill(c, L("প্রাইভেট মোড", "Private mode"), prefs.incognito, L("কিছু শিখবে না, ক্লিপবোর্ড সেভ হবে না, এআই/অনুবাদ/অনলাইন ভয়েস বা মুদ্রার হার আনতে কিছুই বাইরে যাবে না। চালু থাকলে লোগোর কোণে ছোট তালা দেখায়। স্পেস চেপে ধরেও চালু-বন্ধ করা যায়।",
+                    "Learns nothing, saves no clipboard, sends nothing out (AI, translation, online voice, currency rates). A small lock shows on the logo. Also from long-press space.")) { prefs.incognito = it }
+                pill(c, L("পাসওয়ার্ড ও প্রাইভেট ঘরে নিজে থেকে", "Automatically in password & private fields"), prefs.privateAuto,
+                    L("পাসওয়ার্ডের ঘরে আর যে ঘর শেখা বারণ করে (যেমন ব্রাউজারের ইনকগনিটো ট্যাব) সেখানে প্রাইভেট মোড নিজে চালু হয়।", "Turns private mode on by itself in password fields and fields that ask not to be learned from (like a browser's incognito tab).")) { prefs.privateAuto = it }
                 pill(c, L("কপি করা OTP কোড এক ট্যাপে", "One-tap copied OTP codes"), prefs.otpCards, L("৩ মিনিটের মধ্যে কপি করা কোড সাজেশনে দেখায়", "Shows a code copied in the last 3 minutes")) { prefs.otpCards = it }
                 pill(c, L("ক্লিপবোর্ড হিস্টরি রাখুন", "Keep clipboard history"), prefs.clipHistory, L("শেষ ৩০টি কপি", "Last 30 copied items")) { prefs.clipHistory = it }
                 c.addView(small(L("ক্লিপবোর্ডের পুরোনো লেখা নিজে থেকে মুছে যাবে (পিন করা থাকবে)", "Auto-delete old clipboard items (pinned stay)")).apply { setTextColor(ink); setPadding(0, dp(10), 0, dp(6)) })
@@ -640,7 +659,7 @@ class SettingsActivity : Activity() {
                     prefs.clipExpireH = exp[it]; prefs.pruneClips(); openSub(e)
                 }
                 pill(c, L("অনুবাদ (ইন্টারনেট লাগে)", "Translation (needs internet)"), prefs.translateOn,
-                    L("টুলবারের অনুবাদ বোতামে চাপলে শুধু সেই লেখাটা অনুবাদের জন্য Google-এ পাঠানো হয়। ইনকগনিটোতে অনুবাদ বন্ধ থাকে।", "Only the text you translate is sent to Google, and only when you tap the translate button. Off in incognito.")) { prefs.translateOn = it }
+                    L("টুলবারের অনুবাদ বোতামে চাপলে শুধু সেই লেখাটা অনুবাদের জন্য Google-এ পাঠানো হয়। প্রাইভেট মোডে অনুবাদ বন্ধ থাকে।", "Only the text you translate is sent to Google, and only when you tap the translate button. Off in private mode.")) { prefs.translateOn = it }
                 c.addView(small(L("পাসওয়ার্ড ও ইমেইল ঘরে MatraKi নিজে থেকেই কিছু শেখে না।", "MatraKi never learns from password or email fields.")).apply { setPadding(0, dp(6), 0, 0) })
                 linkRow(c, R.drawable.lc_external_link, brass, L("প্রাইভেসি নীতি", "Privacy policy"), L("কী ফোনে থাকে, কী বাইরে যায়", "What stays on the phone, what goes out"), "https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html")
                 c.addView(danger(L("শেখা শব্দ মুছে ফেলুন", "Clear learned words")) {
@@ -715,15 +734,20 @@ class SettingsActivity : Activity() {
                 })
             }
             "backup" -> {
-                c.addView(small(L("সব সেটিংস, থিম, নিজের শর্টকাট, শেখা শব্দ, মাত্রাকি এআই-এর শেখা আর ক্লিপবোর্ডের পিন করা লেখা একটা JSON ফাইলে সেভ হবে (কোনো অনুমতি লাগে না)। নতুন ফোনে রিস্টোর করুন। Groq কী আর ক্লিপবোর্ড হিস্টরি ফাইলে যায় না।", "Settings, theme, your shortcuts, learned words, MatraKi AI learning and pinned clipboard items go into one JSON file (no permission needed). Restore it on a new phone. The Groq key and clipboard history are never included.")))
+                // v3.21: one .matraki file through the system file picker (no storage permission)
+                c.addView(small(L("সেটিংস ও থিম, নিজের শর্টকাট, «আমার তথ্য», ভয়েসের «আমার শব্দ», শেখা শব্দ ও শব্দজোড়া, মনে রাখা বানান আর মাত্রাকি এআই-এর শেখা একটা .matraki ফাইলে সেভ হয়। ফাইল কোথায় রাখবেন আপনি বাছবেন (ফোন, Drive …), কোনো অনুমতি লাগে না। ক্লিপবোর্ড, ছবি-থিমের ছবি আর OTP কোড ফাইলে যায় না।",
+                    "Settings and theme, your shortcuts, «My details», voice «My words», learned words and word pairs, remembered spellings and MatraKi AI learning go into one .matraki file. You choose where it goes (phone, Drive …); no permission needed. Clipboard, the photo-theme picture and OTP codes are never included.")))
+                pill(c, L("Groq কী-ও রাখুন", "Include my Groq key"), backupKey, L("সাধারণত বন্ধ রাখুন: ফাইলটা কেউ পেলে আপনার কী ব্যবহার করতে পারবে।", "Keep this off unless you need it: anyone with the file could use your key.")) { backupKey = it }
                 c.addView(primary(L("ব্যাকআপ ফাইল সেভ করুন", "Save backup file")) {
-                    try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "matraki-backup.json"), 41) }
+                    try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, Backup.fileName(System.currentTimeMillis())), 41) }
                     catch (_: Exception) { toast(L("ফাইল সেভ করা যায়নি", "Couldn't save file")) }
                 })
                 c.addView(secondary(L("ব্যাকআপ থেকে রিস্টোর", "Restore from backup")) {
                     try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 42) }
                     catch (_: Exception) { toast(L("ফাইল খোলা যায়নি", "Couldn't open file")) }
-                })
+                }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } })
+                c.addView(small(L("রিস্টোরের আগে ফাইলটা যাচাই হয়, তারপর বাছবেন: «মিলিয়ে নিন» (এই ফোনের সেটিংস থাকবে, ফাইলের শব্দ ও শর্টকাট যোগ হবে) বা «পুরোটা বদলান» (ফাইলের সবকিছু)।",
+                    "The file is checked before restoring, then you choose: «Merge» (this phone's settings stay, the file's words and shortcuts are added) or «Replace all» (everything from the file).")).apply { setPadding(0, dp(10), 0, 0) })
             }
             "update" -> {
                 updBox = c
@@ -927,8 +951,31 @@ class SettingsActivity : Activity() {
         pill(g, L("বলার সাথে সাথে ঘরে লেখা দেখাও", "Show words in the field while speaking"), prefs.voiceLive) { prefs.voiceLive = it }
         pill(g, L("ভয়েস কমান্ড", "Voice commands"), prefs.voiceCommands, L("«দাঁড়ি» → ।  «কমা» → ,  «প্রশ্নবোধক» → ?  «বিস্ময়সূচক» → !  «নতুন লাইন»  «মুছে ফেলো» (শেষ শব্দ)", "\"full stop\" \"comma\" \"question mark\" \"exclamation mark\" \"new line\" \"delete that\"; in Bangla «দাঁড়ি» «কমা» «নতুন লাইন» «মুছে ফেলো»")) { prefs.voiceCommands = it }
         pill(g, L("বাক্যের শেষে নিজে দাঁড়ি/প্রশ্নবোধক", "Automatic sentence ends"), prefs.voiceAutoPunct, L("কি, কেন, কোথায়, কে, কখন, কীভাবে থাকলে ?, নইলে ।", "? for questions (কি, কেন, কোথায়…, what/why/how…), else । or .")) { prefs.voiceAutoPunct = it }
-        pill(g, L("অফলাইন ভয়েস (থাকলে)", "Offline voice (when installed)"), prefs.voiceOffline, L("ফোনে বাংলা অফলাইন ভয়েস প্যাক থাকলে সেটাই আগে (Android 13+)", "Uses the phone's offline language pack first when it's installed (Android 13+)")) { prefs.voiceOffline = it }
         g.addView(small(L("Android 13+ এ আপনার বেশি লেখা শব্দ আর সাধারণ শব্দগুলো Google-কে ইঙ্গিত হিসেবে দেওয়া হয়, যাতে ঠিক বানানে লেখে।", "On Android 13+ your most-typed words and common words are passed to Google as hints for better spelling.")).apply { setPadding(0, dp(6), 0, 0) })
+        // v3.21 offline Bangla voice: the phone's own on-device recognizer (no model bundled in MatraKi)
+        val ov = card(col)
+        ov.addView(title(L("অফলাইন বাংলা ভয়েস", "Offline Bangla voice"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+        pill(ov, L("অফলাইনে চেষ্টা করুন", "Try offline first"), prefs.voiceOffline, L("ফোনে Google-এর বাংলা অফলাইন প্যাক থাকলে ভয়েস ইন্টারনেট ছাড়াই ফোনের ভেতরে চলে; না থাকলে নিজে অনলাইনে যায়। প্রাইভেট মোডে শুধু অফলাইন।",
+            "With Google's Bangla offline pack on the phone, voice runs on the phone without internet; otherwise it goes online by itself. Private mode uses offline only.")) { prefs.voiceOffline = it }
+        val ovState = small(L("দেখা হচ্ছে…", "Checking…")).apply { setPadding(0, dp(6), 0, 0); setTextColor(ink) }
+        ov.addView(ovState)
+        val ovBtn = primary(L("বাংলা অফলাইন প্যাক নামান", "Download Bangla offline pack")) {}
+        ovBtn.setOnClickListener {
+            if (OfflineVoice.download(this, "bn-BD")) { toast(L("ডাউনলোড শুরু হয়েছে; শেষ হলে অফলাইনে চলবে", "Download started; voice works offline when it's done")); ovState.text = OfflineVoice.statusText(OfflineVoice.Status.DOWNLOADING, prefs.uiEnglish) }
+            else if (!OfflineVoice.openSettings(this)) toast(L("ফোনের ভয়েস সেটিংস খোলা যায়নি; নিচের ধাপগুলো দেখুন", "Couldn't open the phone's voice settings; see the steps below"))
+        }
+        ov.addView(ovBtn)
+        ov.addView(secondary(L("ফোনের ভয়েস সেটিংস খুলুন", "Open the phone's voice settings")) {
+            if (!OfflineVoice.openSettings(this)) toast(L("ফোনের ভয়েস সেটিংস খোলা যায়নি", "Couldn't open the phone's voice settings"))
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } })
+        ov.addView(small(L("নিজে নামাতে: ফোনের সেটিংস › সিস্টেম › ভাষা › অন-ডিভাইস স্পিচ রিকগনিশন › বাংলা (বাংলাদেশ)। পুরোনো ফোনে: Google অ্যাপ › সেটিংস › ভয়েস › অফলাইন স্পিচ রিকগনিশন › সব › বাংলা। Wi-Fi-তে নামানো ভালো (প্রায় ৫০–৮০ MB)।",
+            "To get it yourself: phone Settings › System › Languages › On-device speech recognition › Bangla (Bangladesh). On older phones: Google app › Settings › Voice › Offline speech recognition › All › Bangla. Best over Wi-Fi (about 50–80 MB).")).apply { setPadding(0, dp(10), 0, 0) })
+        OfflineVoice.probe(this, "bn-BD") { pr ->
+            val st = OfflineVoice.status(android.os.Build.VERSION.SDK_INT, OfflineVoice.onDeviceAvailable(this), pr.installed, pr.pending, pr.supported, "bn-BD")
+            ovState.text = luxArrows(OfflineVoice.statusText(st, prefs.uiEnglish))
+            ovState.setTextColor(if (st == OfflineVoice.Status.INSTALLED) brass else ink)
+            ovBtn.visibility = if (st == OfflineVoice.Status.INSTALLED) View.GONE else View.VISIBLE
+        }
         // v3.20: tech / AI names and the user's own words
         val nv = card(col)
         nv.addView(title(L("নাম ও ব্র্যান্ডের বানান", "Names & brands"), 16f).apply { setPadding(0, dp(2), 0, dp(6)) })
@@ -953,7 +1000,7 @@ class SettingsActivity : Activity() {
             })
         }
         nv.addView(primary(L("+ নতুন শব্দ", "+ New word")) { addVoiceWord(-1) })
-        o.addView(small(L("স্বাভাবিক ৬০ সেকেন্ড, সর্বোচ্চ ২ মিনিট। কিছু শোনা না গেলে রেকর্ডিং পাঠানো হয় না। ইনকগনিটো আর পাসওয়ার্ডের ঘরে ভয়েস বন্ধ থাকে।", "60 s by default, 2 minutes at most. Silent recordings are never sent. Voice is off in incognito and password fields.")).apply { setPadding(0, dp(8), 0, 0) })
+        o.addView(small(L("স্বাভাবিক ৬০ সেকেন্ড, সর্বোচ্চ ২ মিনিট। কিছু শোনা না গেলে রেকর্ডিং পাঠানো হয় না। পাসওয়ার্ডের ঘরে ভয়েস বন্ধ; প্রাইভেট মোডে শুধু ফোনের অফলাইন ভয়েস চলে।", "60 s by default, 2 minutes at most. Silent recordings are never sent. Voice is off in password fields; private mode allows only the phone's offline voice.")).apply { setPadding(0, dp(8), 0, 0) })
     }
 
     /** v3.20 «আমার তথ্য»: 0 name, 1 phone, 2 email, 3 address. */
@@ -1227,13 +1274,15 @@ class SettingsActivity : Activity() {
         return d
     }
     private fun help() {
-        dialog().setTitle(L("দ্রুত সাহায্য", "Quick help")).setMessage(L(
-            "• টুলবার: ইমোজি, ক্লিপবোর্ড, ভয়েস, অনুবাদ, এক হাতে, সেটিংস\n• লেআউট বদলাতে: স্পেসের বাঁয়ের সোনালি ভাষার কী\n• সব লেআউট বা অন্য কিবোর্ড: স্পেস চেপে ধরুন\n" +
-            "• কার্সর সরাতে: স্পেসবারে আঙুল টানুন · শব্দ মুছতে: মুছার কী থেকে বামে টানুন\n• হিসাব: =500*15%  · তারিখ: @today  · শর্টকাট: !salam  · নিজের তথ্য: @email\n" +
-            "• ক্লিপবোর্ডে খুঁজুন, পিন দিন, বামে টেনে মুছুন\n• কোনো সাজেশন সরাতে: সেটা চেপে ধরুন\n• সব ফিচার: সেটিংস › «কীভাবে ব্যবহার করবেন»",
-            "• Toolbar: emoji, clipboard, voice, translate, one hand, settings\n• Switch layout: the gold language key left of space\n• All layouts or another keyboard: long-press space\n" +
-            "• Move the cursor: slide on the space bar · Delete a word: swipe left from delete\n• Calculator: =500*15%  · Date: @today  · Shortcut: !salam  · Your details: @email\n" +
-            "• Clipboard: search, pin, swipe left to delete\n• Remove a suggestion: long-press it\n• Every feature: Settings › «How to use»")).setPositiveButton(L("ঠিক আছে", "OK"), null).themed()
+        dialog().setTitle(L("দ্রুত সাহায্য", "Quick help")).setMessage(luxArrows(L(
+            "• টুলবার: ইমোজি, ক্লিপবোর্ড, ভয়েস, অনুবাদ ও রিরাইট, এক হাতে, সেটিংস\n• লেআউট বদলাতে: স্পেসের বাঁয়ের সোনালি ভাষার কী\n• স্পেস চেপে ধরুন: সব লেআউট, অন্য কিবোর্ড, «কার্সর ও এডিট», প্রাইভেট মোড\n" +
+            "• কার্সর সরাতে: স্পেসবারে আঙুল টানুন · শব্দ মুছতে: মুছার কী থেকে বামে টানুন\n• হিসাব: =500*15%  · মুদ্রা: =100 qar  · তারিখ: @today  · শর্টকাট: !salam  · নিজের তথ্য: @email\n" +
+            "• এআই রিরাইট: অনুবাদ বোতাম › «রিরাইট» (ভদ্র, ছোট, ফরমাল, বানান ঠিক …)\n• শব্দের পরে ইমোজি: খুশি, ঈদ, ধন্যবাদ লিখলে বারের শেষে\n" +
+            "• ক্লিপবোর্ডে খুঁজুন, পিন দিন, বামে টেনে মুছুন\n• কোনো সাজেশন সরাতে: সেটা চেপে ধরুন\n• ব্যাকআপ: সেটিংস › «ব্যাকআপ ও রিস্টোর» · অফলাইন বাংলা ভয়েস: সেটিংস › «ভয়েস»\n• সব ফিচার: সেটিংস › «কীভাবে ব্যবহার করবেন»",
+            "• Toolbar: emoji, clipboard, voice, translate & rewrite, one hand, settings\n• Switch layout: the gold language key left of space\n• Long-press space: layouts, another keyboard, «Cursor & edit», private mode\n" +
+            "• Move the cursor: slide on the space bar · Delete a word: swipe left from delete\n• Calculator: =500*15%  · Currency: =100 qar  · Date: @today  · Shortcut: !salam  · Your details: @email\n" +
+            "• AI rewrite: translate button › «Rewrite» (polite, shorter, formal, fix spelling …)\n• Emoji after words: type happy, eid, thanks and it's at the end of the bar\n" +
+            "• Clipboard: search, pin, swipe left to delete\n• Remove a suggestion: long-press it\n• Backup: Settings › «Backup & restore» · Offline Bangla voice: Settings › «Voice»\n• Every feature: Settings › «How to use»"))).setPositiveButton(L("ঠিক আছে", "OK"), null).themed()
     }
 
     private fun confirm(msg: String, yes: () -> Unit) {
@@ -1291,47 +1340,46 @@ class SettingsActivity : Activity() {
                     toast(L("ছবি থিম চালু হয়েছে", "Photo theme on")); show(1)
                 }
                 41 -> {
-                    val o = org.json.JSONObject()
-                    val p = org.json.JSONObject()
-                    for ((k, v) in prefs.sp.all) {
-                        // photo is not in the file; clipboard history and OTP codes are private and short-lived
-                        if (k.startsWith("bg_") || k in setOf("clips", "clip_ts", "otp_seen", "otp_used", "groq_key") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_notify"))) continue
-                        p.put(k, when (v) { is Set<*> -> org.json.JSONObject().put("set", org.json.JSONArray(v.toList())); is Long -> org.json.JSONObject().put("long", v); is Float -> org.json.JSONObject().put("float", v.toDouble()); else -> v })
-                    }
-                    o.put("app", "MatraKi"); o.put("version", 1); o.put("prefs", p)
-                    val files = org.json.JSONObject()
-                    MatraKiIME.ai?.saveIfDirty()
-                    listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL).forEach { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) } }
-                    o.put("files", files)
-                    contentResolver.openOutputStream(uri)?.use { it.write(o.toString().toByteArray()) }
+                    MatraKiIME.ai?.saveIfDirty(); MatraKiIME.bn?.saveUser(); MatraKiIME.en?.saveUser(); MatraKiIME.mem?.save()
+                    val files = Backup.FILES.mapNotNull { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { f to it.readText() } }.toMap()
+                    val txt = Backup.export(prefs.sp.all, files, backupKey, Updater.installedName(this), System.currentTimeMillis())
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(txt.toByteArray(Charsets.UTF_8)) } ?: throw IllegalStateException()
                     toast(L("ব্যাকআপ সেভ হয়েছে", "Backup saved"))
                 }
                 42 -> {
-                    val o = org.json.JSONObject(contentResolver.openInputStream(uri)!!.bufferedReader().readText())
-                    if (o.optString("app") != "MatraKi") { toast(L("এটা MatraKi ব্যাকআপ ফাইল নয়", "Not a MatraKi backup file")); return }
-                    val p = o.getJSONObject("prefs"); val ed = prefs.sp.edit()
-                    p.keys().forEach { k ->
-                        if (k == "groq_key") return@forEach // the API key never travels in a backup file
-                        when (val v = p.get(k)) {
-                            is org.json.JSONObject -> when {
-                                v.has("set") -> { val a = v.getJSONArray("set"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
-                                v.has("long") -> ed.putLong(k, v.getLong("long"))
-                                v.has("float") -> ed.putFloat(k, v.getDouble("float").toFloat())
-                            }
-                            is Boolean -> ed.putBoolean(k, v)
-                            is Int -> ed.putInt(k, v)
-                            is Long -> ed.putInt(k, v.toInt())
-                            is String -> ed.putString(k, v)
-                            else -> {}
-                        }
-                    }
-                    ed.apply()
-                    o.optJSONObject("files")?.let { f -> f.keys().forEach { n -> if (n in listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL)) java.io.File(filesDir, n).writeText(f.getString(n)) } }
-                    prefs.dictStamp = System.currentTimeMillis(); prefs.aiStamp = System.currentTimeMillis(); toast(L("রিস্টোর হয়েছে", "Restored")); buildShell()
+                    val txt = contentResolver.openInputStream(uri)?.use { ins ->
+                        val b = ins.readBytes(); if (b.size > Backup.MAX_BYTES) throw Backup.Bad("ফাইলটা অনেক বড়, এটা মাত্রাকির ব্যাকআপ নয়", "The file is too big to be a MatraKi backup"); String(b, Charsets.UTF_8)
+                    } ?: throw IllegalStateException()
+                    val d = Backup.parse(txt)
+                    dialog().setTitle(L("ব্যাকআপ রিস্টোর", "Restore backup")).setMessage(Backup.summary(d, prefs.uiEnglish) + "\n\n" +
+                        L("«মিলিয়ে নিন»: এই ফোনের সেটিংস থাকবে, ফাইলের শব্দ, শর্টকাট আর নতুন সেটিং যোগ হবে।\n«পুরোটা বদলান»: ফাইলের সবকিছু বসবে।", "«Merge»: this phone's settings stay; the file's words, shortcuts and missing settings are added.\n«Replace all»: everything from the file."))
+                        .setPositiveButton(L("মিলিয়ে নিন", "Merge")) { _, _ -> applyBackup(d, false) }
+                        .setNeutralButton(L("পুরোটা বদলান", "Replace all")) { _, _ -> applyBackup(d, true) }
+                        .setNegativeButton(L("বাতিল", "Cancel"), null).themed()
                 }
             }
+        } catch (e: Backup.Bad) { toast(L(e.bn, e.en))
         } catch (_: Exception) { toast(L("কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন", "Something went wrong, try again")) }
         catch (_: OutOfMemoryError) { toast(L("ছবিটা খুব বড়, অন্য ছবি দিন", "That picture is too big, try another")) }
+    }
+
+    /** v3.21: writes a checked backup (merge keeps this phone's settings, replace takes everything from the file). */
+    private fun applyBackup(d: Backup.Data, replace: Boolean) {
+        try {
+            val curFiles = Backup.FILES.mapNotNull { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { f to it.readText() } }.toMap()
+            val plan = Backup.plan(prefs.sp.all, curFiles, d, replace)
+            val ed = prefs.sp.edit()
+            if (plan.removeOthers) for (k in prefs.sp.all.keys) if (!Backup.keepOnReplace(k) && k !in plan.prefs) ed.remove(k)
+            for ((k, v) in plan.prefs) when (v) {
+                is Boolean -> ed.putBoolean(k, v); is Int -> ed.putInt(k, v); is Long -> ed.putLong(k, v); is Float -> ed.putFloat(k, v)
+                is String -> ed.putString(k, v); is Set<*> -> ed.putStringSet(k, v.filterIsInstance<String>().toSet())
+            }
+            ed.apply()
+            for ((n, c) in plan.files) if (n in Backup.FILES) WordDict.writeAtomic(java.io.File(filesDir, n), c)
+            MatraKiIME.bn?.reloadUser(); MatraKiIME.en?.reloadUser(); MatraKiIME.mem?.reload()
+            prefs.dictStamp = System.currentTimeMillis(); prefs.aiStamp = System.currentTimeMillis()
+            toast(if (replace) L("রিস্টোর হয়েছে (পুরোটা)", "Restored (replaced)") else L("রিস্টোর হয়েছে (মিলিয়ে)", "Restored (merged)")); buildShell()
+        } catch (_: Exception) { toast(L("রিস্টোর করা যায়নি", "Couldn't restore")) }
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
@@ -1513,6 +1561,22 @@ class SettingsActivity : Activity() {
         row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
         row.addView(step(false, 5), LinearLayout.LayoutParams(dp(38), dp(38)))
         c.addView(row)
+    }
+
+    /**
+     * v3.21 keyboard height 80–130 % with a live drawn preview (the open keyboard follows too), and the split keyboard
+     * switch for wide screens. The keys themselves look the same at every height.
+     */
+    private fun heightControl(c: LinearLayout) {
+        val prev = HeightPreview(this, prefs.themeObj(this), prefs.uiEnglish).apply { pct = prefs.heightPct; split = prefs.splitKeys && resources.configuration.screenWidthDp >= SplitLayout.MIN_DP }
+        slider(c, L("কিবোর্ডের উচ্চতা", "Keyboard height"), 80, 130, prefs.heightPct, "%") { prefs.heightPct = it; prev.pct = it }
+        c.addView(prev, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        val wide = resources.configuration.screenWidthDp >= SplitLayout.MIN_DP
+        pill(c, L("চওড়া স্ক্রিনে ভাগ করা কিবোর্ড", "Split keyboard on wide screens"), prefs.splitKeys,
+            L("ট্যাবলেটে বা ফোন আড়াআড়ি রাখলে (চওড়া ৬০০ dp বা বেশি) কিবোর্ড দুই ভাগ হয়ে দুই পাশে যায়, দুই বুড়ো আঙুলে লেখা সহজ।" + (if (wide) " এখন এই স্ক্রিনে চালু হবে।" else " এই স্ক্রিন এখন সরু, তাই এখানে পুরো কিবোর্ডই থাকবে।"),
+              "On tablets or a phone held sideways (600 dp or wider) the keyboard splits into two halves for thumb typing." + (if (wide) " It applies on this screen now." else " This screen is narrow now, so the keyboard stays whole here."))) {
+            prefs.splitKeys = it; prev.split = it && wide
+        }
     }
 
     private fun slider(c: LinearLayout, t: String, min: Int, max: Int, v: Int, unit: String, on: (Int) -> Unit) {

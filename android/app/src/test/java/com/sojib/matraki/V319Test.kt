@@ -128,7 +128,7 @@ class V319Test {
         for (it in HelpTour.items) {
             assertTrue(it.id, HelpTour.search(it.title.bn, false).any { r -> r.id == it.id })
             assertTrue(it.id, HelpTour.search(it.title.en.lowercase(), true).any { r -> r.id == it.id })
-            assertTrue(it.target, Regex("^(tool:[0-5]|gest:[0-5]|smart:[0-9]+|page:(themes|layouts|layout|sub:(typing|voice)))$").matches(it.target))
+            assertTrue(it.target, Regex("^(tool:[0-5]|gest:[0-5]|smart:[0-9]+|page:(themes|layouts|layout|sub:(typing|voice|privacy|backup|smart)))$").matches(it.target))
         }
         assertTrue(HelpTour.search("মুছা", false).any { it.id == "gest_del" })
         assertTrue(HelpTour.search("delete", true).any { it.id == "gest_del" })
