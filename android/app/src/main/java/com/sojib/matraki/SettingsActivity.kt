@@ -133,6 +133,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun show(t: Int) {
+        closeSpot()
         tab = t; subPage = null
         nav.removeAllViews()
         listOf(Triple("keyboard", L("লেআউট", "Layouts"), 0), Triple("palette", L("থিম", "Themes"), 1), Triple("gear", L("সেটিংস", "Settings"), 2)).forEach { (ic, label, i) ->
@@ -155,6 +156,8 @@ class SettingsActivity : Activity() {
 
     override fun onBackPressed() {
         if (introOn) { prefs.introSeen = true; introOn = false; buildShell(); return }
+        if (spot != null) { closeSpot(); return }
+        if (subPage == "tips" && tour.tab == 3) { tour.tab = 0; tipsPage(); return }
         if (subPage != null) show(2) else if (tab != 0) show(0) else super.onBackPressed()
     }
 
@@ -500,6 +503,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun openSub(e: Entry) {
+        if (e.id == "tips") { tipsPage(); return }
         subPage = e.id
         val (sv, col) = scrollCol()
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(4), 0, dp(4)) }
@@ -671,30 +675,6 @@ class SettingsActivity : Activity() {
                     row.addView(TextView(this).apply { text = "$r → $w"; typeface = tiro; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f) }, LinearLayout.LayoutParams(0, -2, 1f))
                     row.addView(TextView(this).apply { text = "✕"; setTextColor(mut); setPadding(dp(14), dp(4), dp(6), dp(4)); setOnClickListener { write(fMem, read(fMem).filter { it.first != r }); openSub(e) } })
                     c.addView(row)
-                }
-            }
-            "tips" -> {
-                listOf(
-                    L("লেআউট বদলান", "Switch layout") to L("🌐 কী চাপুন বা স্পেসবারে ডানে-বামে টানুন। লং-প্রেস করলে সেটিংস।", "Tap 🌐 or swipe the space bar. Long-press for settings."),
-                    L("গ্লাইড টাইপিং", "Glide typing") to L("আঙুল না তুলে অক্ষরের উপর দিয়ে টানুন, পুরো শব্দ চলে আসবে।", "Slide across letters without lifting your finger."),
-                    L("ইমোজি খুঁজুন", "Search emoji") to L("ইমোজি প্যানেলে 🔍 চাপুন, লিখুন hasi বা heart।", "Tap 🔍 in the emoji panel and type hasi or heart."),
-                    L("অনুবাদ (বাংলা ⇄ English)", "Translate (Bangla ⇄ English)") to L("লেখা সিলেক্ট করুন বা লাইন লিখে টুলবারের অনুবাদ (文A) আইকনে চাপুন। «বসান» দিলে লেখাটা অনুবাদে বদলে যাবে, ⇄ চেপে দিক বদলান। ইন্টারনেট লাগে।", "Select text or type a line, then tap the translate (文A) icon. «বসান» replaces it; tap ⇄ to swap direction. Needs internet."),
-                    L("Banglish → বাংলা", "Banglish → Bangla") to L("ইংরেজি হরফে লিখে টুলবারের জাদুদণ্ড (🪄) আইকনে চাপুন, পুরো লাইন বাংলা হরফে হবে। ইন্টারনেট লাগে না।", "Type in Latin letters, then tap the wand (🪄) icon to turn the line into Bangla script. Works offline."),
-                    L("লেআউট বাছাই", "Pick a layout") to L("স্পেস চেপে ধরুন: সাজেশন বারে সব লেআউট আর «অন্য কিবোর্ড» আসবে।", "Long-press space: the suggestion bar lists your layouts and «other keyboard»."),
-                    L("উপরে টেনে সংখ্যা", "Swipe up for numbers") to L("কোনো কী থেকে আঙুল উপরে টানুন, কোণের সংখ্যা বা চিহ্নটা বসবে।", "Swipe up from a key to type the number or symbol in its corner."),
-                    L("এডিট প্যানেল", "Edit panel") to L("টুলবারের সিলেক্ট আইকনে: কেস বদল (Aa), ১২৩ ⇄ 123, শব্দ গণনা, তারিখ ও সময় এক ট্যাপে।", "From the select icon: change case (Aa), ১২৩ ⇄ 123, word count, date and time in one tap."),
-                    L("ক্যালকুলেটর", "Calculator") to L("টুলবারের ক্যালকুলেটর, অথবা লিখুন =500*15%।", "Toolbar calculator, or type =500*15%."),
-                    L("টাকা কথায়", "Amount in words") to L("=1250000 লিখলে «বারো লক্ষ পঞ্চাশ হাজার টাকা মাত্র» পাবেন।", "=1250000 gives the amount in Bangla words."),
-                    L("তারিখ", "Dates") to L("@today লিখলে বাংলা, বঙ্গাব্দ ও হিজরি তারিখ। @hijri শুধু হিজরি।", "@today gives Bangla, Bengali-calendar and Hijri dates."),
-                    L("নিজের শর্টকাট", "Shortcuts") to L("!salam লিখলে পুরো সালাম। সেটিংসে নিজের শর্টকাট বানান, ট্যাপ করে বদলান।", "!salam expands. Make your own in settings; tap one to edit it."),
-                    L("স্টাইল ফন্ট", "Fancy fonts") to L("টুলবারের T চাপুন, English লেখা 𝐁𝐨𝐥𝐝, 𝓢𝓬𝓻𝓲𝓹𝓽 ইত্যাদি হবে।", "Tap T in the toolbar for 𝐁𝐨𝐥𝐝, 𝓢𝓬𝓻𝓲𝓹𝓽 and more."),
-                    L("কার্সর ও মুছা", "Cursor & delete") to L("স্পেসবারে টেনে কার্সর সরান, ⌫ থেকে বামে টেনে অনেকটা মুছুন।", "Drag the space bar to move the cursor; swipe left from ⌫ to delete."),
-                    L("এক হাতে টাইপ", "One-handed") to L("টুলবারের হাত আইকন চাপুন।", "Tap the hand icon in the toolbar."),
-                    L("OTP কোড", "OTP codes") to L("মেসেজ থেকে কোড কপি করলে সাজেশন বারে 📋 কোড আসবে, এক ট্যাপে বসবে।", "Copy a code and it shows as 📋 in the suggestion bar."),
-                    L("সংখ্যার ঘর", "Number fields") to L("ফোন নম্বর বা সংখ্যার ঘরে বড় নম্বর প্যাড আসে, ইংরেজি সংখ্যায় লেখে।", "Phone and number fields get a big number pad with English digits.")
-                ).forEach { (t, d) ->
-                    c.addView(TextView(this).apply { text = t; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setPadding(0, dp(12), 0, dp(2)) })
-                    c.addView(small(d))
                 }
             }
             "stats" -> {
@@ -949,6 +929,102 @@ class SettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         c.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+    }
+
+    // =============================================================== v3.19 «কীভাবে ব্যবহার করবেন»: keyboard tour (design গ)
+    private val tour = HelpTour.State()
+    private val tourFind = HelpTour.SearchState()
+    private var tourOpenedAt = 0L
+    private var spot: SpotView? = null
+    private var tourView: TourView? = null
+
+    /** Tab 0-2 of the tour, or 3 = the search with «সব ফিচার». Drawn by [HelpTour] (the same code renders the previews). */
+    private fun tipsPage() {
+        subPage = "tips"
+        val en = prefs.uiEnglish
+        val tp = TourPal.of(pal)
+        val (sv, col) = scrollCol()
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(4), 0, dp(10)) }
+        head.addView(FrameLayout(this).apply {
+            background = Ui.bgStroke(surface, dp(22).toFloat(), line, dp(1)); elevation = dp(1).toFloat(); shadowTint(this)
+            contentDescription = L("ফিরে যান", "Back"); setOnClickListener { if (tour.tab == 3) { tour.tab = 0; tipsPage() } else show(2) }
+            addView(LuxIconView(this@SettingsActivity, "back", ink, weight = 2f), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        head.addView(TextView(this).apply {
+            text = if (tour.tab == 3) L("ট্যুর", "Tour") else L("সেটিংস", "Settings"); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(mut); setPadding(dp(12), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (tour.tab != 3) head.addView(iconBtn("search") { tour.tab = 3; tipsPage() }.apply { contentDescription = L("ফিচার খুঁজুন", "Search features") }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        col.addView(head)
+        if (tour.tab == 3) {
+            col.addView(TourView(this, tiro, { false }, { p, w, _, _, _ -> HelpTour.drawSearchHead(p, tp, w, en) }, {}).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+            lateinit var list: TourView
+            val field = EditText(this).apply {
+                hint = L("যেমন: লেখা, তারিখ, মুছা, ইমোজি", "e.g. date, delete, emoji, voice"); setHintTextColor(mut); setTextColor(ink); typeface = tiro; isSingleLine = true
+                background = Ui.bgStroke(surface, dp(26).toFloat(), line, dp(1)); setPadding(dp(18), dp(14), dp(18), dp(14))
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0); compoundDrawablePadding = dp(12)
+                compoundDrawablesRelative[0]?.setTint(mut)
+                elevation = dp(1).toFloat(); shadowTint(this)
+                setText(tourFind.query)
+                addTextChangedListener(object : TextWatcher {
+                    override fun afterTextChanged(s: Editable?) { tourFind.query = s?.toString() ?: ""; list.refresh() }
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                })
+            }
+            col.addView(field, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12); leftMargin = dp(2); rightMargin = dp(2) })
+            list = TourView(this, tiro, { false }, { p, w, _, _, hits -> HelpTour.drawSearch(p, tp, w, tourFind, en, hits) }) { a -> tourAction(a) }
+            list.contentDescription = HelpTour.items.joinToString(". ") { it.title.of(en) + ": " + HelpTour.howOf(it, en) }
+            col.addView(list)
+        } else {
+            tourOpenedAt = android.os.SystemClock.uptimeMillis()
+            val v = TourView(this, tiro, { true }, { p, w, t, m, hits ->
+                tour.opened = (android.os.SystemClock.uptimeMillis() - tourOpenedAt) / 1000f
+                HelpTour.drawTour(p, tp, w, tour, en, t, m, hits)
+            }) { a -> tourAction(a) }
+            v.contentDescription = HelpTour.describe(tour, en)
+            tourView = v
+            col.addView(v)
+        }
+        body.removeAllViews(); body.addView(sv)
+    }
+
+    private fun tourAction(a: String) {
+        val arg = a.substringAfter(':', "")
+        when {
+            a.startsWith("tab:") -> { tour.tab = arg.toIntOrNull() ?: 0; tipsPage() }
+            a.startsWith("spot:") -> openSpot(arg.toIntOrNull() ?: 0)
+            a == "search" -> { tour.tab = 3; tipsPage() }
+            a.startsWith("gest:") -> { val i = arg.toIntOrNull() ?: -1; tour.gest = if (tour.gest == i) -1 else i; tourView?.let { it.contentDescription = HelpTour.gestures.getOrNull(i)?.how?.of(prefs.uiEnglish) ?: HelpTour.describe(tour, prefs.uiEnglish); it.refresh() } }
+            a.startsWith("smart:") -> { tour.smart = arg.toIntOrNull() ?: 0; tourView?.let { it.contentDescription = HelpTour.smartHow(tour.smart, prefs.uiEnglish); it.refresh() } }
+            a.startsWith("group:") -> { val g = arg.toIntOrNull() ?: -1; tourFind.open = if (tourFind.open == g) -1 else g; (body.getChildAt(0) as? ScrollView)?.let { sv -> ((sv.getChildAt(0) as? LinearLayout)?.let { c -> c.getChildAt(c.childCount - 1) } as? TourView)?.refresh() } }
+            a.startsWith("go:") -> {
+                val it = HelpTour.items.firstOrNull { x -> x.id == arg } ?: return
+                val t = it.target; val n = t.substringAfter(':').toIntOrNull() ?: 0
+                when {
+                    t.startsWith("tool:") -> { tour.tab = 0; tipsPage(); openSpot(n) }
+                    t.startsWith("gest:") -> { tour.tab = 1; tour.gest = n; tipsPage() }
+                    t.startsWith("smart:") -> { tour.tab = 2; tour.smart = n; tipsPage() }
+                    t == "page:themes" -> show(1)
+                    t == "page:layouts" -> show(0)
+                    t == "page:layout" -> entries.firstOrNull { e -> e.id == "layout" }?.let { e -> openSub(e) }
+                }
+            }
+        }
+    }
+
+    private fun openSpot(step: Int) {
+        closeSpot()
+        val root = findViewById<FrameLayout>(android.R.id.content) ?: return
+        val v = SpotView(this, tiro, TourPal.of(pal), prefs.uiEnglish, step) { closeSpot() }
+        spot = v
+        root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        v.requestFocus()
+    }
+
+    private fun closeSpot() {
+        val v = spot ?: return
+        spot = null
+        (v.parent as? ViewGroup)?.removeView(v)
     }
 
     // =============================================================== updates
