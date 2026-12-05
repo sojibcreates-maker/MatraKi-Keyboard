@@ -1,3 +1,8 @@
+# MatraKi v3.22 (versionCode 35), 2026-12-05
+
+## v3.22
+- **Better on-device AI model** (`matraki_lm.lm`, same 5,230,012 B format, warm start from v3.18, more training on the 293 MB corpus). Same-tree eval top-3: chat next 18.4→19.5%, complete 41.8→42.8%; web next 18.8→19.2%, complete 43.6→44.1%; wiki next 24.6→25.3%; en next 25.2→26.0%. Latency unchanged. No code, UI or permission changes. Tests AiTest, TypingEngineTest pass.
+
 # MatraKi v3.21 (versionCode 34), 2026-12-04
 
 ## v3.21

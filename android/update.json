@@ -1,12 +1,12 @@
 {
-  "versionCode": 34,
-  "versionName": "3.21",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.21.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.21.apk",
+  "versionCode": 35,
+  "versionName": "3.22",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.22.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.22.apk",
   "minSdk": 24,
-  "date": "2026-12-04",
-  "notes_bn": "এআই রিরাইট: অনুবাদ বোতাম › «রিরাইট» ট্যাবে লেখা ভদ্র, ছোট, ফরমাল, বন্ধুসুলভ, বানান ঠিক বা English polish; আগে দেখায়, «বসান» চাপলে বদলায়, «বাতিল» চাপলে কিছু বদলায় না\nশব্দের পরে ইমোজি: খুশি 😊, ভালোবাসা ❤️, ঈদ 🌙, ধন্যবাদ 🙏, অভিনন্দন 🎉 … প্রায় ৪০০ বাংলা-ইংরেজি শব্দ, খুশিতে বা ঈদের মতো রূপেও, ইন্টারনেট ছাড়াই\nপ্রাইভেট মোড: পাসওয়ার্ড ও শেখা বারণ করা ঘরে নিজে চালু, বা স্পেস চেপে ধরে; কিছু শেখে না, ক্লিপবোর্ড সেভ হয় না, কিছুই বাইরে যায় না, লোগোর কোণে ছোট তালা\nব্যাকআপ ও রিস্টোর: সেটিংস, থিম, শর্টকাট, আমার তথ্য, শেখা শব্দ এক .matraki ফাইলে; কোনো অনুমতি লাগে না, রিস্টোরে «মিলিয়ে নিন» বা «পুরোটা বদলান»\nমুদ্রা রূপান্তর: =100 qar, =100qar to bdt, =50 dollar, =1000 taka in sar; ১২টি মুদ্রা, অফলাইনে শেষ হার আর তার তারিখ\nকিবোর্ডের উচ্চতা ৮০ থেকে ১৩০%, সাথে সাথে ছবিতে দেখায়; ট্যাবলেট বা আড়াআড়ি ফোনে ভাগ করা কিবোর্ড\nকার্সর ও এডিট: স্পেস চেপে ধরে; তীর, শুরু/শেষ, শব্দ বা সব বাছাই, কপি, কাট, পেস্ট, আনডু, রিডু\nঅফলাইন বাংলা ভয়েস: ফোনে Google-এর বাংলা অফলাইন প্যাক থাকলে ইন্টারনেট ছাড়াই; সেটিংস › ভয়েস থেকে প্যাক নামান",
-  "notes_en": "AI rewrite: translate button › «Rewrite» makes your text polite, shorter, formal, friendly, fixes spelling or polishes English; shown first, «Insert» replaces it, «Cancel» changes nothing\nEmoji after words: খুশি 😊, ভালোবাসা ❤️, ঈদ 🌙, thanks 🙏, congrats 🎉 … about 400 Bangla and English words, also inflected forms, works offline\nPrivate mode: on by itself in password and do-not-learn fields, or from long-press space; learns nothing, saves no clipboard, sends nothing out, a small lock on the logo\nBackup & restore: settings, theme, shortcuts, my details and learned words in one .matraki file; no permission needed, restore by «Merge» or «Replace all»\nCurrency: =100 qar, =100qar to bdt, =50 dollar, =1000 taka in sar; 12 currencies, offline uses the last rates and shows their date\nKeyboard height 80 to 130 % with a live preview; split keyboard on tablets and sideways phones\nCursor & edit: from long-press space; arrows, start/end, select word or all, copy, cut, paste, undo, redo\nOffline Bangla voice: with Google's Bangla offline pack on the phone, no internet needed; download it from Settings › Voice",
-  "sha256": "64afbcb1e90764f5d27dcdb5a7d4111e59510275c0f12e1f5a154ba26167e425",
+  "date": "2026-12-05",
+  "notes_bn": "নতুন এআই মডেল: ১০ ঘণ্টার বেশি বাড়তি ট্রেনিং — চ্যাট ও ওয়েবের বাংলায় পরের শব্দ ও শব্দ-সম্পূর্ণ সাজেশন আরও নির্ভুল। আকার ও গতি আগের মতোই।",
+  "notes_en": "Improved on-device AI model (10+ more hours of training): better next-word and word-completion suggestions for chat and web Bangla. Same size and speed.",
+  "sha256": "c7758e6daecb5c4f48ae21efacd639162f01153b44d6d19d7693bc9cd5e88ec4",
   "size": 9261194
 }
