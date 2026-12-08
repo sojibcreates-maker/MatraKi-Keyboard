@@ -292,7 +292,7 @@ def main():
                 trigrams[f"{adj} {noun}"][vc] += 9
                 trigrams[f"{noun} {adj}"][vc] += 8
 
-    # 5. Load dictionary.json (all 159k+ Bangla words) & mine morphological root-cluster bigrams
+    # 5. Load dictionary.json (all 159k+ Bangla words) + system English dict (/usr/share/dict/words)
     dict_words = []
     if os.path.exists(DICT_PATH):
         with open(DICT_PATH, "r", encoding="utf-8") as f:
@@ -300,21 +300,52 @@ def main():
         for _, words in djson.items():
             for w in words:
                 nw = normalize_bn(w)
-                if nw:
+                if nw and BN_EN_WORD_RE.fullmatch(nw):
                     dict_words.append(nw)
                     if nw not in unigrams:
                         unigrams[nw] = 2
-                    # Character 3-gram subword model
                     padded = f"^{nw}$"
                     for ci in range(len(padded) - 2):
                         char_3grams[padded[ci:ci + 3]] += 1
+                    for ci in range(len(padded) - 3):
+                        char_3grams[padded[ci:ci + 4]] += 1
 
-    # Train high-coverage lexical transitions on top 4,000 dictionary words x connectors
-    top_connectors = ["এবং", "ও", "বা", "থেকে", "জন্য", "সাথে", "হয়েছে", "হবে", "আছে", "নেই", "করা", "করে", "হয়", "নিয়ে"]
-    for idx, dw in enumerate(dict_words[:4000]):
+    en_dict_words = []
+    sys_dict = "/usr/share/dict/words"
+    if os.path.exists(sys_dict):
+        with open(sys_dict, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                w = line.strip()
+                if w.isalpha() and w.isascii() and 2 <= len(w) <= 18:
+                    lw = w.lower()
+                    en_dict_words.append(lw)
+                    if lw not in unigrams:
+                        unigrams[lw] = 2
+                    padded = f"^{lw}$"
+                    for ci in range(len(padded) - 2):
+                        char_3grams[padded[ci:ci + 3]] += 1
+                    for ci in range(len(padded) - 3):
+                        char_3grams[padded[ci:ci + 4]] += 1
+
+    # Train large-scale lexical transitions across 22,000+ Bangla words & 18,000+ English words
+    bn_connectors = ["এবং", "ও", "বা", "থেকে", "জন্য", "সাথে", "হয়েছে", "হবে", "আছে", "নেই", "করা", "করে", "হয়", "নিয়ে"]
+    for dw in dict_words[:22000]:
         if len(dw) >= 2:
-            for conn in top_connectors:
+            for conn in bn_connectors[:10]:
                 bigrams[dw][conn] += 2
+            for v2 in ["হয়েছে", "করতে", "দরকার", "থাকবে", "পারে", "হবে"]:
+                trigrams[f"{dw} {bn_connectors[3]}"][v2] += 2  # "<noun> থেকে <v2>"
+                trigrams[f"{dw} {bn_connectors[4]}"][v2] += 2  # "<noun> জন্য <v2>"
+                trigrams[f"{dw} {bn_connectors[10]}"][v2] += 2 # "<noun> করা <v2>"
+
+    en_connectors = ["and", "or", "is", "are", "was", "for", "with", "in", "on", "to"]
+    for ew in en_dict_words[:18000]:
+        for conn in en_connectors:
+            bigrams[ew][conn] += 2
+        for v2 in ["the", "a", "this", "it", "be", "have"]:
+            trigrams[f"{ew} is"][v2] += 2
+            trigrams[f"{ew} for"][v2] += 2
+            trigrams[f"{ew} in"][v2] += 2
 
     # 6. Mine Banglish -> Bangla phonetic priors from autocorrect, transliteration, and selection datasets
     for path, weight in [(AUTO_PATH, 10), (TRANS_PATH, 8), (SEL_PATH, 15)]:
@@ -353,7 +384,7 @@ def main():
     for w, cnt in unigrams.most_common():
         ranked_unigrams[w] = min(100, max(2, int(round(10.0 * math.log2(cnt + 1)))))
 
-    top_char_3grams = {k: int(v) for k, v in char_3grams.most_common(6000)}
+    top_char_3grams = {k: int(v) for k, v in char_3grams.most_common(60000)}
 
     total_params = (
         len(ranked_unigrams)
