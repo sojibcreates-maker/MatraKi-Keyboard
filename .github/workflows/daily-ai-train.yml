@@ -1,0 +1,32 @@
+name: Daily AI Self-Training
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  daily-ai-train:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install English dictionary for bilingual training
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y wamerican
+
+      - name: Run MatraKi Large-Scale Bilingual AI Training
+        run: |
+          python3 tools/train_matraki_ai.py
+
+      - name: Commit updated AI model if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/ai-language-model.json data/ai-language-model-shard2.json data/phonetic-next-word.json
+          git diff --cached --quiet || (git commit -m "chore(ai): daily automated bilingual AI self-training" && git push origin main)

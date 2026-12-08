@@ -44,10 +44,11 @@ public:
         for (const auto &d : dirs) {
             if (d.empty()) continue;
             if (bigrams_.empty()) {
-                loadNestedWeights(d + "/phonetic-next-word.json", bigrams_, 10);
+                loadNestedWeights(d + "/phonetic-next-word.json", bigrams_, 15);
             }
             if (trigrams_.empty() && unigrams_.empty()) {
                 loadAiModel(d + "/ai-language-model.json");
+                loadAiModel(d + "/ai-language-model-shard2.json");
             }
         }
 

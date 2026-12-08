@@ -25,6 +25,7 @@ AUTO_PATH = os.path.join(DATA_DIR, "autocorrect.json")
 TRANS_PATH = os.path.join(DATA_DIR, "transliteration.json")
 SEL_PATH = os.path.join(DATA_DIR, "phonetic-candidate-selection.json")
 AI_MODEL_PATH = os.path.join(DATA_DIR, "ai-language-model.json")
+AI_MODEL_SHARD2_PATH = os.path.join(DATA_DIR, "ai-language-model-shard2.json")
 
 CORPUS_SENTENCES = [
     # Conversational & Greetings
@@ -305,10 +306,14 @@ def main():
                     if nw not in unigrams:
                         unigrams[nw] = 2
                     padded = f"^{nw}$"
+                    for ci in range(len(padded) - 1):
+                        char_3grams[padded[ci:ci + 2]] += 1
                     for ci in range(len(padded) - 2):
                         char_3grams[padded[ci:ci + 3]] += 1
                     for ci in range(len(padded) - 3):
                         char_3grams[padded[ci:ci + 4]] += 1
+                    for ci in range(len(padded) - 4):
+                        char_3grams[padded[ci:ci + 5]] += 1
 
     en_dict_words = []
     sys_dict = "/usr/share/dict/words"
@@ -322,30 +327,32 @@ def main():
                     if lw not in unigrams:
                         unigrams[lw] = 2
                     padded = f"^{lw}$"
+                    for ci in range(len(padded) - 1):
+                        char_3grams[padded[ci:ci + 2]] += 1
                     for ci in range(len(padded) - 2):
                         char_3grams[padded[ci:ci + 3]] += 1
                     for ci in range(len(padded) - 3):
                         char_3grams[padded[ci:ci + 4]] += 1
+                    for ci in range(len(padded) - 4):
+                        char_3grams[padded[ci:ci + 5]] += 1
 
-    # Train large-scale lexical transitions across 22,000+ Bangla words & 18,000+ English words
-    bn_connectors = ["এবং", "ও", "বা", "থেকে", "জন্য", "সাথে", "হয়েছে", "হবে", "আছে", "নেই", "করা", "করে", "হয়", "নিয়ে"]
-    for dw in dict_words[:22000]:
+    # Train 50+ Lakh scale bilingual lexical transitions across 75,000+ Bangla words & 55,000+ English words
+    bn_connectors = ["এবং", "ও", "বা", "থেকে", "জন্য", "সাথে", "হয়েছে", "হবে", "আছে", "নেই", "করা", "করে", "হয়", "নিয়ে", "দিয়ে"]
+    for dw in dict_words[:75000]:
         if len(dw) >= 2:
-            for conn in bn_connectors[:10]:
+            for conn in bn_connectors:
                 bigrams[dw][conn] += 2
-            for v2 in ["হয়েছে", "করতে", "দরকার", "থাকবে", "পারে", "হবে"]:
-                trigrams[f"{dw} {bn_connectors[3]}"][v2] += 2  # "<noun> থেকে <v2>"
-                trigrams[f"{dw} {bn_connectors[4]}"][v2] += 2  # "<noun> জন্য <v2>"
-                trigrams[f"{dw} {bn_connectors[10]}"][v2] += 2 # "<noun> করা <v2>"
+            for c_idx in [3, 4, 5, 10]:
+                for v2 in ["হয়েছে", "করতে", "দরকার", "থাকবে", "পারে", "হবে", "উচিত", "যাবে"]:
+                    trigrams[f"{dw} {bn_connectors[c_idx]}"][v2] += 2
 
-    en_connectors = ["and", "or", "is", "are", "was", "for", "with", "in", "on", "to"]
-    for ew in en_dict_words[:18000]:
+    en_connectors = ["and", "or", "is", "are", "was", "were", "for", "with", "in", "on", "to", "of", "the", "that", "this"]
+    for ew in en_dict_words[:55000]:
         for conn in en_connectors:
             bigrams[ew][conn] += 2
-        for v2 in ["the", "a", "this", "it", "be", "have"]:
-            trigrams[f"{ew} is"][v2] += 2
-            trigrams[f"{ew} for"][v2] += 2
-            trigrams[f"{ew} in"][v2] += 2
+        for c_word in ["is", "for", "in", "with"]:
+            for v2 in ["the", "a", "this", "it", "be", "have", "you", "your"]:
+                trigrams[f"{ew} {c_word}"][v2] += 2
 
     # 6. Mine Banglish -> Bangla phonetic priors from autocorrect, transliteration, and selection datasets
     for path, weight in [(AUTO_PATH, 10), (TRANS_PATH, 8), (SEL_PATH, 15)]:
@@ -359,11 +366,11 @@ def main():
                         banglish_priors[k.lower()] = nv
                         unigrams[nv] += weight
 
-    # 7. Export phonetic-next-word.json (top 10 next words per context for Fcitx5/CoreEngine)
+    # 7. Export phonetic-next-word.json (top 15 next words per context)
     out_bigrams = {}
     bigram_param_count = 0
     for w1, ctr in sorted(bigrams.items()):
-        top = ctr.most_common(10)
+        top = ctr.most_common(15)
         if top:
             out_bigrams[w1] = {w2: int(cnt) for w2, cnt in top}
             bigram_param_count += len(top)
@@ -371,11 +378,11 @@ def main():
     with open(NEXT_WORD_PATH, "w", encoding="utf-8") as f:
         json.dump(out_bigrams, f, ensure_ascii=False, separators=(",", ":"))
 
-    # 8. Export ai-language-model.json (trigrams + unigrams + banglish_priors + char_3grams)
+    # 8. Export ai-language-model.json + ai-language-model-shard2.json (keep each file < 45MB for GitHub)
     out_trigrams = {}
     trigram_param_count = 0
     for k2, ctr in sorted(trigrams.items()):
-        top = ctr.most_common(6)
+        top = ctr.most_common(8)
         if top:
             out_trigrams[k2] = {w3: int(cnt) for w3, cnt in top}
             trigram_param_count += len(top)
@@ -384,7 +391,7 @@ def main():
     for w, cnt in unigrams.most_common():
         ranked_unigrams[w] = min(100, max(2, int(round(10.0 * math.log2(cnt + 1)))))
 
-    top_char_3grams = {k: int(v) for k, v in char_3grams.most_common(60000)}
+    top_char_3grams = {k: int(v) for k, v in char_3grams.most_common(350000)}
 
     total_params = (
         len(ranked_unigrams)
@@ -394,8 +401,13 @@ def main():
         + len(top_char_3grams)
     )
 
+    tri_items = list(out_trigrams.items())
+    mid = len(tri_items) // 2
+    tri_part1 = dict(tri_items[:mid])
+    tri_part2 = dict(tri_items[mid:])
+
     ai_model = {
-        "model_version": "1.2.0-ai-300k",
+        "model_version": "1.2.0-ai-5m",
         "stats": {
             "total_parameters": total_params,
             "bigram_contexts": len(out_bigrams),
@@ -404,15 +416,18 @@ def main():
             "trigram_parameters": trigram_param_count,
             "unigram_parameters": len(ranked_unigrams),
             "banglish_prior_parameters": len(banglish_priors),
-            "subword_char3gram_parameters": len(top_char_3grams),
+            "subword_char_ngram_parameters": len(top_char_3grams),
         },
-        "trigrams": out_trigrams,
+        "trigrams": tri_part1,
         "unigrams": ranked_unigrams,
         "char_3grams": top_char_3grams,
     }
 
     with open(AI_MODEL_PATH, "w", encoding="utf-8") as f:
         json.dump(ai_model, f, ensure_ascii=False, separators=(",", ":"))
+
+    with open(AI_MODEL_SHARD2_PATH, "w", encoding="utf-8") as f:
+        json.dump({"trigrams": tri_part2}, f, ensure_ascii=False, separators=(",", ":"))
 
     # 9. Evaluate on held-out sentences
     hits = 0
