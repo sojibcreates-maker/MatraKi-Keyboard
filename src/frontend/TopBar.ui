@@ -6,19 +6,19 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>384</width>
+    <width>434</width>
     <height>56</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>384</width>
+    <width>434</width>
     <height>56</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
-    <width>384</width>
+    <width>434</width>
     <height>56</height>
    </size>
   </property>
@@ -250,6 +250,34 @@
       </property>
       <property name="toolTip">
        <string>বর্তমান কীবোর্ড লেআউট দেখুন</string>
+      </property>
+      <property name="iconSize">
+       <size>
+        <width>20</width>
+        <height>20</height>
+       </size>
+      </property>
+      <property name="flat">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="QPushButton" name="buttonVoice">
+      <property name="minimumSize">
+       <size>
+        <width>46</width>
+        <height>40</height>
+       </size>
+      </property>
+      <property name="maximumSize">
+       <size>
+        <width>46</width>
+        <height>40</height>
+       </size>
+      </property>
+      <property name="toolTip">
+       <string>ভয়েস টাইপিং (কথা বলে বাংলা/ইংরেজি লিখুন)</string>
       </property>
       <property name="iconSize">
        <size>

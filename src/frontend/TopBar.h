@@ -97,6 +97,8 @@ private slots:
 
   void on_buttonViewLayout_clicked();
 
+  void on_buttonVoice_clicked();
+
   void on_buttonSettings_clicked();
 
   void applyTheme();

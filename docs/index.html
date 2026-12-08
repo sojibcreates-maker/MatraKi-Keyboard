@@ -1095,6 +1095,7 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       { k: '!', icon: '!', label: 'স্নিপেট', cls: 'fn', aria: 'Snippet !' },
       { k: '@', icon: '@', label: 'তারিখ', cls: 'fn', aria: 'Date @' },
       { k: ' ', label: 'Space', cls: 'space', aria: 'Space' },
+      { k: 'Voice', icon: '🎤', label: 'ভয়েস', cls: 'fn', aria: 'Voice Typing' },
       { k: '=', icon: '=', label: 'হিসাব', cls: 'fn', aria: 'Calculate =' },
       { k: 'Clear', icon: '✕', label: 'Clear', cls: 'fn', aria: 'Clear' }
     ]
@@ -1215,6 +1216,10 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
     if (def.k === 'Shift') {
       isShift = !isShift;
       updateShiftLabels();
+      return;
+    }
+    if (def.k === 'Voice') {
+      toggleWebVoice();
       return;
     }
     if (def.k === 'Clear') {

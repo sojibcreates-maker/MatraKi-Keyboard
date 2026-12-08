@@ -195,6 +195,7 @@ void TopBar::applyTheme() {
 
   /* Toolbar icons. */
   const QColor iconColor = p.icon;
+  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 21)));
   ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 22)));
   ui->buttonViewLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 22)));
   ui->buttonSetLayout->setIcon(QIcon(MatraKiIcons::combined(
@@ -531,6 +532,15 @@ void TopBar::on_buttonViewLayout_clicked() {
   layoutViewer->show();
   layoutViewer->raise();
   layoutViewer->activateWindow();
+}
+
+void TopBar::on_buttonVoice_clicked() {
+  if (!voiceDialog) {
+    voiceDialog = new VoiceTypingDialog(this);
+  }
+  voiceDialog->show();
+  voiceDialog->raise();
+  voiceDialog->activateWindow();
 }
 
 void TopBar::on_buttonSettings_clicked() {
