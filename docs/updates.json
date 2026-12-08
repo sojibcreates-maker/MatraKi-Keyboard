@@ -4,7 +4,7 @@
   "website_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/",
   "download_page_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
   "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/v1.2.0",
-  "changelog": "Onyx Design System Edition: Full cross-platform support for Linux, Windows (.exe/.zip) and macOS (.dmg InputMethodKit), vector icons (MatraKiIcons), refined brand mark (MatraKiLogo), frameless edge-to-edge window chrome, and one-click in-app updater.",
+  "changelog": "Onyx Design System Edition: 6.72M+ Parameter Bilingual Self-Training AI (Bangla & English), Bijoy <-> Unicode Converter, Full Linux/Windows/macOS Support, Vector Icons & One-Click In-App Updater.",
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
