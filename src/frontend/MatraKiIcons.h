@@ -59,7 +59,8 @@ public:
     Template,
     Clock,
     Wand,
-    Check
+    Check,
+    Mic
   };
 
   /* Render @glyph tinted with @color at @size device pixels. */

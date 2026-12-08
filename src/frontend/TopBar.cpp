@@ -36,6 +36,7 @@
 #include <QJsonObject>
 #include "FileSystem.h"
 #include "BijoyConverterDialog.h"
+#include "VoiceTypingDialog.h"
 #ifdef _WIN32
 #include "../engine/windows/WinInputEngine.h"
 #endif
@@ -282,6 +283,19 @@ void TopBar::SetupPopupMenus() {
     bijoyDialog->show();
     bijoyDialog->raise();
     bijoyDialog->activateWindow();
+  });
+
+  QAction *iconMenuVoice = iconMenu->addRow(
+      QStringLiteral("ভয়েস টাইপিং (Voice Typing)"),
+      MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18),
+      QStringLiteral("🎤 বাংলা/ইংরেজি"));
+  connect(iconMenuVoice, &QAction::triggered, this, [this]() {
+    if (!voiceDialog) {
+      voiceDialog = new VoiceTypingDialog(this);
+    }
+    voiceDialog->show();
+    voiceDialog->raise();
+    voiceDialog->activateWindow();
   });
 
   iconMenu->addSeparatorRow();

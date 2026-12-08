@@ -637,6 +637,7 @@
             <option value="borno">Borno</option>
             <option value="avro_easy">Avro Easy</option>
           </select>
+          <button id="voiceBtn" class="demo-btn" type="button" onclick="toggleWebVoice()">🎤 ভয়েস টাইপিং</button>
           <button id="demoToggleBtn" class="demo-btn" type="button" onclick="toggleAutoDemo()">⏸ অটো টাইপিং চলছে</button>
         </div>
       </div>
@@ -1461,6 +1462,51 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
   function toggleAutoDemo() {
     if (demoRunning) stopAutoDemo();
     else startAutoDemo();
+  }
+
+  /* ── Web Speech API Live Voice Typing ── */
+  const voiceBtn = document.getElementById('voiceBtn');
+  let voiceRec = null;
+  let voiceActive = false;
+
+  function toggleWebVoice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      alert('এই ব্রাউজারে Web Speech API সমর্থিত নয়। অনুগ্রহ করে Google Chrome বা Microsoft Edge ব্যবহার করুন।');
+      return;
+    }
+    if (voiceActive && voiceRec) {
+      voiceRec.stop();
+      return;
+    }
+    stopAutoDemo();
+    voiceRec = new SR();
+    voiceRec.lang = 'bn-BD';
+    voiceRec.interimResults = true;
+    voiceRec.continuous = true;
+
+    voiceRec.onstart = () => {
+      voiceActive = true;
+      if (voiceBtn) voiceBtn.textContent = '⏹ শুনছি... (থামান)';
+      liveOutput.textContent = '🎤 কথা বলুন...';
+    };
+    voiceRec.onresult = (ev) => {
+      let transcript = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        transcript += ev.results[i][0].transcript + ' ';
+      }
+      liveInput.value = transcript.trim();
+      liveOutput.textContent = transcript.trim() || '...';
+    };
+    voiceRec.onerror = () => {
+      voiceActive = false;
+      if (voiceBtn) voiceBtn.textContent = '🎤 ভয়েস টাইপিং';
+    };
+    voiceRec.onend = () => {
+      voiceActive = false;
+      if (voiceBtn) voiceBtn.textContent = '🎤 ভয়েস টাইপিং';
+    };
+    voiceRec.start();
   }
 
   renderKeyboard();

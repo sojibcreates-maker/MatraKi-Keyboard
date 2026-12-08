@@ -50,6 +50,8 @@ class HarperDialog;
 
 class BijoyConverterDialog;
 
+class VoiceTypingDialog;
+
 class QSimpleUpdater;
 
 class TopBar : public QMainWindow {
@@ -115,6 +117,7 @@ private:
   SettingsDialog *settingsDialog;
   HarperDialog *harperDialog;
   BijoyConverterDialog *bijoyDialog = nullptr;
+  VoiceTypingDialog *voiceDialog = nullptr;
 
   /* Layout Popup Menu */
   MatraKiMenu *layoutMenu;

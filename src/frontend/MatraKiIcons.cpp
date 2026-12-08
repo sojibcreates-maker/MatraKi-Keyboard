@@ -372,6 +372,14 @@ QPixmap MatraKiIcons::pixmap(Glyph glyph, const QColor &color, int size) {
     polyline(p, {QPointF(4.6, 12.6), QPointF(9.6, 17.6), QPointF(19.4, 6.6)});
     break;
 
+  case Mic:
+    strokePen(p, 1.8);
+    p.drawRoundedRect(QRectF(9.0, 3.0, 6.0, 10.5), 3.0, 3.0);
+    p.drawArc(QRectF(6.0, 7.5, 12.0, 9.5), 180 * 16, 180 * 16);
+    p.drawLine(QPointF(12.0, 17.0), QPointF(12.0, 21.0));
+    p.drawLine(QPointF(8.5, 21.0), QPointF(15.5, 21.0));
+    break;
+
   case None:
   default:
     break;
@@ -440,6 +448,7 @@ QString MatraKiIcons::name(Glyph glyph) {  switch (glyph) {
   case Clock: return QStringLiteral("Clock");
   case Wand: return QStringLiteral("Wizard");
   case Check: return QStringLiteral("Done");
+  case Mic: return QStringLiteral("Voice typing");
   case None:
   default: return QString();
   }
@@ -473,6 +482,7 @@ QString MatraKiIcons::bengaliName(Glyph glyph) {
   case Clock: return QStringLiteral("সময়");
   case Wand: return QStringLiteral("উইজার্ড");
   case Check: return QStringLiteral("সম্পন্ন");
+  case Mic: return QStringLiteral("ভয়েস টাইপিং");
   case None:
   default: return QString();
   }

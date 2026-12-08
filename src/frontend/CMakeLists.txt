@@ -22,6 +22,7 @@ set(SRC_GUI TopBar.cpp
         LayoutViewer.cpp
         SettingsDialog.cpp
         AutoCorrectDialog.cpp
+        VoiceTypingDialog.cpp
         images.qrc)
 
 set(SRC_MAIN main.cpp
