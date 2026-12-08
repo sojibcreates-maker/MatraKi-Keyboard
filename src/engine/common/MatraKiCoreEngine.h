@@ -14,6 +14,7 @@
 
 #include "riti.h"
 #include "RitiKeyMap.h"
+#include "MatraKiAI.h"
 #include "../fcitx/smart_features.h"
 #include "../fcitx/language_engine.h"
 
@@ -68,6 +69,7 @@ public:
             riti_context_free(ctx_);
         }
         ctx_ = riti_context_new();
+        MatraKi::BuiltinAI::instance().ensureLoaded(dataDir);
     }
 
     void updateLayout(const std::string &layoutFile) {
@@ -188,6 +190,10 @@ public:
                 committed = smartCands_[index].commitText;
             }
             reset();
+            if (!lastCommittedWord_.empty()) {
+                MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, committed);
+            }
+            prev2Word_ = lastCommittedWord_;
             lastCommittedWord_ = committed;
             return committed;
         }
@@ -196,6 +202,10 @@ public:
             riti_context_candidate_committed(ctx_, static_cast<uintptr_t>(index));
         }
         rawBuffer_.clear();
+        if (!lastCommittedWord_.empty()) {
+            MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, committed);
+        }
+        prev2Word_ = lastCommittedWord_;
         lastCommittedWord_ = committed;
         return committed;
     }
@@ -203,6 +213,8 @@ public:
     const std::string &lastCommittedWord() const { return lastCommittedWord_; }
 
     std::vector<std::string> getNextWordPredictions() const {
+        auto preds = MatraKi::BuiltinAI::instance().predictNext(prev2Word_, lastCommittedWord_);
+        if (!preds.empty()) return preds;
         return fcitx::LanguageEngine::getNextWordPredictions(lastCommittedWord_);
     }
 
@@ -252,6 +264,7 @@ private:
     std::string dataDir_;
     std::string layoutFile_;
     std::string rawBuffer_;
+    std::string prev2Word_;
     std::string lastCommittedWord_;
     std::vector<fcitx::SmartCandidate> smartCands_;
 };

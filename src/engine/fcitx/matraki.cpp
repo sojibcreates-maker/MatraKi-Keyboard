@@ -22,6 +22,7 @@
 #include "riti.h"
 #include "smart_features.h"
 #include "language_engine.h"
+#include "../common/MatraKiAI.h"
 #include <chrono>
 #include <cstdint>
 #include <fcitx-config/iniparser.h>
@@ -102,8 +103,13 @@ public:
         ic_->updatePreedit();
         ic_->commitString(commitText);
         if (commitText == "।" || commitText == "?" || commitText == "!" || commitText == ",") {
+          prev2Word_.clear();
           lastCommittedWord_.clear();
         } else {
+          if (!lastCommittedWord_.empty()) {
+            MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, commitText);
+          }
+          prev2Word_ = lastCommittedWord_;
           lastCommittedWord_ = commitText;
         }
       }
@@ -127,8 +133,13 @@ public:
         ic_->updatePreedit();
         ic_->commitString(commitStr);
         if (commitStr == "।" || commitStr == "?" || commitStr == "!" || commitStr == ",") {
+          prev2Word_.clear();
           lastCommittedWord_.clear();
         } else {
+          if (!lastCommittedWord_.empty()) {
+            MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, commitStr);
+          }
+          prev2Word_ = lastCommittedWord_;
           lastCommittedWord_ = commitStr;
         }
         riti_context_candidate_committed(ctx, index);
@@ -408,9 +419,12 @@ public:
         lastCharWasSpace_ = true;
         lastSpaceTime_ = std::chrono::steady_clock::now();
 
-        // Next Word Prediction
+        // Next Word Prediction (Built-in AI Trigram/Bigram + Personal Learning)
         if (!lastCommittedWord_.empty()) {
-          const auto &predictions = LanguageEngine::getNextWordPredictions(lastCommittedWord_);
+          auto predictions = MatraKi::BuiltinAI::instance().predictNext(prev2Word_, lastCommittedWord_);
+          if (predictions.empty()) {
+            predictions = LanguageEngine::getNextWordPredictions(lastCommittedWord_);
+          }
           if (!predictions.empty()) {
             auto candidateList = std::make_unique<MatraKiCandidateList>();
             for (const auto &pred : predictions) {
@@ -641,6 +655,7 @@ private:
   std::string rawInputBuffer_;
   bool lastCharWasSpace_ = false;
   std::chrono::steady_clock::time_point lastSpaceTime_;
+  std::string prev2Word_;
   std::string lastCommittedWord_;
 };
 
