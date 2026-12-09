@@ -1,10 +1,10 @@
-# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.22)
+# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.23)
 
 **MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy or Borno, write by hand, or speak with voice typing, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
 
 মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও বর্ণমালা লেআউটে, হাতে লিখে বা মুখে বলে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v3.22-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.22/MatraKi-Keyboard-v3.22.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v3.23-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install--ইনস্টল)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](../LICENSE)
 
@@ -12,7 +12,7 @@
 
 | Version | File | Requirement | Link |
 | :--- | :--- | :--- | :--- |
-| **v3.22** (latest) | `MatraKi-Keyboard-v3.22.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.22/MatraKi-Keyboard-v3.22.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.22) |
+| **v3.23** (latest) | `MatraKi-Keyboard-v3.23.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.23) |
 
 Free · open source (GPL-3.0).
 
@@ -43,6 +43,10 @@ Free · open source (GPL-3.0).
 - **Incognito mode**, **OTP chip**, **number pad** for phone/number fields
 - **Backup & restore**, and a bilingual **Bangla/English settings app**
 - **Offline:** everything except translate, handwriting and voice runs on the phone — অনুবাদ, হাতে লেখা ও ভয়েস ছাড়া সব অফলাইনে
+
+## What's new in v3.23
+- **আরও বড় ও স্মার্ট মাত্রাকি এআই / Bigger, smarter AI model:** about 2× larger (embedding 512, GRU 1024, 9.35 M parameters, 9.6 MB int8 asset), widened from the v3.22 model and trained 60 more hours. Next-word top-3: chat 19.5→23.5 %, web 19.2→22.6 %, Wikipedia 25.3→28.0 %, English 26.0→27.8 %; completion after 2 letters: chat 42.8→45.1 %, web 44.1→44.9 %, Wikipedia 44.0→45.6 %. Still offline and private; your learned words are kept. Suggestion time about 25–32 ms vs 14–16 ms on the test machine (runs on the background suggestion thread). APK about 13.7 MB (was 9.3 MB).
+- Unchanged: keyboard look, toolbar, permissions (same 6), blend weights. Not tested on a phone.
 
 ## What's new in v3.22
 - **Better AI model:** 10+ more hours of training; improved next-word and word-completion suggestions for chat and web Bangla (chat next top-3 18.4→19.5%, web 18.8→19.2%). Same 5.2 MB format, same speed.
@@ -171,7 +175,7 @@ Free · open source (GPL-3.0).
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install / ইনস্টল
-1. ফোনে `MatraKi-Keyboard-v3.22.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
+1. ফোনে `MatraKi-Keyboard-v3.23.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
 2. প্রয়োজনে “Install unknown apps” অনুমতি দিন। Play Protect সতর্কবার্তা দেখাতে পারে (Play Store-এর বাইরের অ্যাপ বলে) — “Install anyway” চাপুন।
    Allow “Install unknown apps” if asked. Play Protect may warn because the app is sideloaded — tap “Install anyway”.
 3. অ্যাপটি খুলে **MatraKi চালু করুন** → **কিবোর্ড বেছে নিন**। / Open the app, enable MatraKi, then select it as your keyboard.
@@ -183,11 +187,11 @@ The app checks this repository for new versions (since v3.6; since v3.6.1 it onl
 (fallback: `https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/update.json`):
 
 ```json
-{ "versionCode": 35, "versionName": "3.22",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.22/MatraKi-Keyboard-v3.22.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.22.apk",
+{ "versionCode": 36, "versionName": "3.23",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.23.apk",
   "minSdk": 24, "date": "2026-12-04", "notes_bn": "…", "notes_en": "…",
-  "sha256": "<sha256 of the APK>", "size": 9261194 }
+  "sha256": "<sha256 of the APK>", "size": 13669006 }
 ```
 
 A periodic JobScheduler job (~12 h, network required, kept across reboots) and the settings app (at most every 3 h, or

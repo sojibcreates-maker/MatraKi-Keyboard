@@ -1,4 +1,4 @@
-# «মাত্রাকি এআই» — MatraKi's on-device language model (v3.18; first shipped in v3.13)
+# «মাত্রাকি এআই» — MatraKi's on-device language model (v3.23; first shipped in v3.13)
 
 A tiny language model that runs **inside the keyboard, offline**. No network, no native code, no TFLite:
 pure Kotlin inference (`app/src/main/java/com/sojib/matraki/MatraAi.kt`). Nothing the user types ever leaves
@@ -17,18 +17,19 @@ the phone. The project stays open source (GPL-3.0); everything needed to rebuild
 
 All model work runs on the keyboard's suggestion worker thread; stale work is dropped when a newer key arrives.
 
-## Model (v3.18)
+## Model (v3.23)
 
 * **Tokenizer:** SentencePiece **BPE, 8,000 pieces** ("small tokens"), identity normalization (Bangla stays
   byte-exact), whitespace-split pieces, digits split, trained on the v3.18 corpus (`train_tokenizer.py`,
   `tokenizer/mtk.model` / `tokenizer/mtk.vocab`). The Kotlin encoder (`MtkTokenizer`) reproduces SentencePiece's
   merges (checked in `AiTest` against `lm_vectors.txt`).
-* **Network:** embedding 8000×320 (tied with the output layer) → GRU 320→704 → linear 704→320 → logits.
-  **4,960,512 parameters** (v3.13: 2,380,144).
+* **Network:** embedding 8000×512 (tied with the output layer) → GRU 512→1024 → linear 1024→512 → logits.
+  **9,353,536 parameters** (v3.18–v3.22: 4,960,512 with 320/704; v3.13: 2,380,144).
 * **Quantization:** symmetric int8 with one float scale per row for every matrix; biases float32. Int8 costs
   nothing measurable: token perplexity 93.1 float vs 93.1 int8 (fresh state per sentence, 6,000 validation tokens).
-* **Asset:** `app/src/main/assets/matraki_lm.lm`, **5,230,012 bytes** (same "MKLM" v1 format and loader as v3.13,
-  sizes read from the header), stored uncompressed in the APK and memory-mapped; APK 9.16 MB.
+* **Asset:** `app/src/main/assets/matraki_lm.lm`, **9,637,820 bytes** (v3.18–v3.22: 5,230,012; same "MKLM" v1
+  format and loader as v3.13, sizes read from the header, no app code change), stored uncompressed in the APK and
+  memory-mapped; APK grows by about 4.4 MB.
 
 ## Data and licenses
 
@@ -58,6 +59,13 @@ after sandbox restarts) → **15,136 steps ≈ 62 M tokens (≈ 2.3 epochs)**. F
 **92.0** (64-token windows, `train_log.txt`); 93.1 with a fresh state at every sentence start as the keyboard uses
 it. (Not comparable with v3.13's 61.9: different tokenizer and a much harder, mostly web validation set.)
 
+**v3.23 ("big") training:** the v3.22 model (same corpus: 33.7 M train tokens of the sources below) was widened
+net2wider-style to 512/1024 (old weights copied into the top-left block of every matrix, new rows/columns small noise,
+so step 0 predicts like the small model), then trained 60 hours on CPU: AdamW peak lr 1e-3, 500 warm-up steps,
+time-based cosine to 5 %, weight decay 0.01, dropout 0.1, batch 64 × 64 → **99,674 steps ≈ 408 M tokens**.
+Final validation token perplexity **59.2** (64-token windows; v3.18: 92.0 on its own validation split).
+The `AiBlend` weights are unchanged from v3.18.
+
 Rebuild (from `ai/`, outputs in a scratch dir):
 
 ```sh
@@ -79,21 +87,27 @@ python3 export.py out ../app/src/main/assets/matraki_lm.lm ../app/src/test/resou
 `AiEvalTest` (Kotlin, the code the keyboard runs), no personal learning, top-3 hit rate (top-1 in brackets).
 "v3.12 dictionary" = the bigram list / prefix completions without any model.
 
-| Test set | Task | v3.12 dictionary | v3.13 model | **v3.18 model** |
-|---|---|---|---|---|
-| Chat (Tatoeba, 400) | Bangla next word | 12.3 % | 11.4 % (6.6) | **18.4 %** (10.8) |
-| Chat | Bangla completion after 2 letters | 30.1 % | 33.4 % (16.9) | **41.8 %** (25.3) |
-| Web (FineWeb-2, 300) | Bangla next word | 15.0 % | 12.0 % (5.8) | **18.8 %** (10.6) |
-| Web | Bangla completion after 2 letters | 32.5 % | 35.0 % (17.2) | **43.6 %** (27.6) |
-| Wikipedia (v3.13 set) | Bangla next word | 13.3 % | **25.2 %** (16.8) | 24.6 % (15.5) |
-| Wikipedia | Bangla completion after 2 letters | 30.8 % | 40.6 % (25.1) | **43.3 %** (29.0) |
-| Wikipedia | English next word | 19.5 % | **26.0 %** (15.7) | 25.2 % (15.1) |
+| Test set | Task | v3.12 dictionary | v3.18 model | v3.22 model | **v3.23 model** |
+|---|---|---|---|---|---|
+| Chat (Tatoeba, 400) | Bangla next word | 12.3 % | 18.4 % (10.8) | 19.5 % (11.3) | **23.5 %** (13.7) |
+| Chat | Bangla completion after 2 letters | 30.1 % | 41.8 % (25.3) | 42.8 % (26.2) | **45.1 %** (29.0) |
+| Web (FineWeb-2, 300) | Bangla next word | 15.0 % | 18.8 % (10.6) | 19.2 % (11.0) | **22.6 %** (13.7) |
+| Web | Bangla completion after 2 letters | 32.5 % | 43.6 % (27.6) | 44.1 % (28.7) | **44.9 %** (31.5) |
+| Wikipedia (v3.13 set) | Bangla next word | 13.3 % | 24.6 % (15.5) | 25.3 % (15.6) | **28.0 %** (18.1) |
+| Wikipedia | Bangla completion after 2 letters | 30.8 % | 43.3 % (29.0) | 44.0 % (29.7) | **45.6 %** (31.4) |
+| Wikipedia | English next word | 19.5 % | 25.2 % (15.1) | 26.0 % (15.0) | **27.8 %** (17.1) |
+
+v3.13 model (Wikipedia-only training), same sets, top-3: chat next 11.4 %, chat completion 33.4 %, web next 12.0 %,
+web completion 35.0 %, Wikipedia next 25.2 %, Wikipedia completion 40.6 %, English next 26.0 %.
 
 The v3.13 model was trained on Wikipedia only, so it did well on the Wikipedia set and worse than the plain
 dictionary on everyday chat and web text. The v3.18 model gives up 0.6–0.8 points of next-word accuracy on
 Wikipedia in exchange for large gains on chat and web text (what people actually type) and better completions everywhere.
 
-Speed (JVM 17, one thread, x86 sandbox): one model step + full softmax **2.5 ms** (v3.13: 1.2 ms); next-word request
+Speed, v3.23 model (same eval): next-word request median **25–32 ms** (v3.18/v3.22: 14–16 ms), about 1.9× the
+smaller model, matching its 1.9× parameter count; still on the suggestion worker thread.
+
+Speed, v3.18 model (JVM 17, one thread, x86 sandbox): one model step + full softmax **2.5 ms** (v3.13: 1.2 ms); next-word request
 median **13.5–15.7 ms** in the eval (p95 23.5–31.8 ms), 15.3 ms in `AiTest`; re-scoring 6 completion candidates
 7.1 ms. ART on a phone is typically 2–3× slower; all model work stays on the suggestion worker thread and stale
 work is dropped when a newer key arrives.

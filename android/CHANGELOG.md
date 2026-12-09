@@ -1,3 +1,8 @@
+# MatraKi v3.23 (versionCode 36), 2026-12-09
+
+## v3.23
+- **Bigger, smarter on-device AI model** (`matraki_lm.lm`, same MKLM v1 format and loader, no app code change): embedding 8000×512 (tied) → GRU 512→1024 → linear 1024→512, **9,353,536 parameters** (v3.22: 4,960,512), int8 asset **9,637,820 B** (was 5,230,012 B). Widened net2wider-style from the v3.22 model and trained 60 h on the same corpus (99,674 steps ≈ 408 M tokens; valid token-ppl 59.2). Same-tree eval top-3 (top-1), v3.22 → v3.23: chat next 19.5→23.5% (11.3→13.7), chat complete 42.8→45.1%; web next 19.2→22.6%, complete 44.1→44.9%; wiki next 25.3→28.0%, complete 44.0→45.6%; en next 26.0→27.8%. Latency median 25–32 ms vs 14–16 ms (JVM, one thread). AiBlend weights unchanged. APK 13,669,006 B (was 9,261,194 B). No UI, toolbar or permission changes. Tests pass (AiTest parity vs new lm_vectors.txt). Not phone-tested.
+
 # MatraKi v3.22 (versionCode 35), 2026-12-05
 
 ## v3.22

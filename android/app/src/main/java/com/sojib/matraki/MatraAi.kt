@@ -12,7 +12,7 @@ import kotlin.math.max
  * Everything runs on the phone, offline: no network, no native code. See ai/MODEL.md for data, training and eval.
  *
  * Model: embedding 6000×256 (tied output) → GRU(256→384) → linear 384→256 → logits; int8 weights with one float
- * scale per row (asset matraki_lm.lm, ~2.6 MB, stored uncompressed and memory-mapped, then copied to ByteArrays).
+ * scale per row (asset matraki_lm.lm, ~9.6 MB, stored uncompressed and memory-mapped, then copied to ByteArrays).
  */
 
 /** SentencePiece-compatible BPE encoder: words are split on spaces, each gets the ▁ prefix, then the highest-scoring merges win. */
@@ -249,7 +249,7 @@ class MatraAi(private val load: () -> ByteBuffer, personalFile: File?) {
         }
     }
 
-    /** onTrimMemory: drops the weights (~2.6 MB) and every cached state; they come back on next use. */
+    /** onTrimMemory: drops the weights (~9.6 MB) and every cached state; they come back on next use. */
     fun release() { synchronized(lock) { saveIfDirty(); lm = null; root = null; rootKey = null; nodes.clear(); ctxState = null; ctxToks = IntArray(0) } }
 
     fun saveIfDirty() { val m = lm ?: return; if (personal.dirty) personal.save(m.tok) }
