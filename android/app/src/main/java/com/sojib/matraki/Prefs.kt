@@ -112,12 +112,19 @@ object Themes {
         "q_doha" to ("দোহার রাত" to art(0xFF0B1430, 0xFF1C0F2E, 0xFF1A2444, 0xFFF3F1FA, 0xFFA7ADC8, 0xFFE0B25A, 0xFF0B1430, true, ThemeArt.DOHA_SKYLINE, 0xFF222C52, 0xFFFFC870)),
         "q_dunes" to ("মরুভূমির সূর্যাস্ত" to art(0xFF3B1A2A, 0xFF8A3E22, 0xFF3A1E1A, 0xFFFFF3E6, 0xFFD9B8A4, 0xFFFFA64D, 0xFF2A140E, true, ThemeArt.DUNES, 0xFFFFB45C, 0xFFB8612E)),
         "q_national" to ("১৮ ডিসেম্বর · কাতার জাতীয় দিবস" to art(0xFF5A0E26, 0xFF2C0613, 0xFF6A1532, 0xFFFFFFFF, 0xFFE3B3C3, 0xFFFFFFFF, 0xFF8A1538, true, ThemeArt.QATAR_DAY, 0xFFFFFFFF, 0xFFD0436E)),
-        "q_pearl" to ("মুক্তা ও সাগর" to art(0xFFEAF4F6, 0xFFCFE5EC, 0xFFFFFFFF, 0xFF0E2A36, 0xFF4A6874, 0xFF8A1538, 0xFFFFFFFF, false, ThemeArt.PEARL_SEA, 0xFF3F8FA3, 0xFFFFFFFF))
+        "q_pearl" to ("মুক্তা ও সাগর" to art(0xFFEAF4F6, 0xFFCFE5EC, 0xFFFFFFFF, 0xFF0E2A36, 0xFF4A6874, 0xFF8A1538, 0xFFFFFFFF, false, ThemeArt.PEARL_SEA, 0xFF3F8FA3, 0xFFFFFFFF)),
+        // ---- v3.24 winter
+        "w_snow" to ("তুষারপাত" to art(0xFF0C1B33, 0xFF16304F, 0xFF1A2B45, 0xFFF2F7FF, 0xFF9DB0C9, 0xFF8FD3FF, 0xFF0C1B33, true, ThemeArt.SNOWFALL, 0xFF5FA8E8, 0xFFFFFFFF)),
+        "w_fog" to ("শীতের সকাল · কুয়াশা" to art(0xFFE9EDEF, 0xFFF6F1E6, 0xFFFFFFFF, 0xFF1F2A2E, 0xFF667378, 0xFFA85A12, 0xFFFFFFFF, false, ThemeArt.WINTER_FOG, 0xFFFFB86B, 0xFFFFFFFF)),
+        "w_khejur" to ("খেজুরের রস" to art(0xFF2B1E2E, 0xFF8C4A2F, 0xFF33242F, 0xFFFFF2E4, 0xFFD2B4A6, 0xFFFFA15C, 0xFF2B1E2E, true, ThemeArt.KHEJUR, 0xFFFFB066, 0xFF1A1014)),
+        "w_pitha" to ("পিঠা উৎসব" to art(0xFFFFF5E6, 0xFFF6E2C4, 0xFFFFFFFF, 0xFF3D2614, 0xFF8A6A4E, 0xFFB5651D, 0xFFFFFFFF, false, ThemeArt.PITHA, 0xFFFFFBF2, 0xFF8B4513)),
+        "w_pine" to ("শীতের রাত" to art(0xFF0A1424, 0xFF14253B, 0xFF16233A, 0xFFEEF4FB, 0xFF93A5BC, 0xFFBFD9F2, 0xFF0A1424, true, ThemeArt.PINE_NIGHT, 0xFFF3F6FF, 0xFF1F4A3A))
     )
     class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
     /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
     val groups = listOf(
         Group("modern", "মডার্ন", "Modern", listOf("auto", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
+        Group("winter", "শীতকাল", "Winter", listOf("w_snow", "w_fog", "w_khejur", "w_pitha", "w_pine")),
         Group("minimal", "মিনিমাল", "Minimal", listOf("kagoj", "mono", "mono_dark", "slate", "stone", "sage", "mist", "pure_black", "pure_white")),
         Group("color", "রঙিন", "Colourful", listOf("rose", "sky", "mint", "lavender", "sand", "plum", "coffee", "teal")),
         Group("love", "ভালোবাসা", "Love", listOf("l_hearts", "l_rose", "l_glow", "l_line")),
@@ -137,7 +144,8 @@ object Themes {
         "pure_black" to "Pure Black", "pure_white" to "Pure White",
         "l_hearts" to "Hearts", "l_rose" to "Roses", "l_glow" to "Pink Glow", "l_line" to "Love Line",
         "mukti71" to "Liberation War 1971", "shikha" to "Eternal Flame", "rayer" to "Martyred Intellectuals Memorial", "bijoy16" to "16 December · Victory",
-        "q_flag" to "Qatar Flag", "q_doha" to "Doha Nights", "q_dunes" to "Desert Sunset", "q_national" to "18 December · Qatar National Day", "q_pearl" to "Pearls & Sea")
+        "q_flag" to "Qatar Flag", "q_doha" to "Doha Nights", "q_dunes" to "Desert Sunset", "q_national" to "18 December · Qatar National Day", "q_pearl" to "Pearls & Sea",
+        "w_snow" to "Snowfall", "w_fog" to "Winter morning · Fog", "w_khejur" to "Date-palm sap", "w_pitha" to "Pitha festival", "w_pine" to "Winter night")
 }
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
@@ -215,7 +223,7 @@ class Prefs(ctx: Context) {
     var hapticLevel: Int get() = sp.getInt("haptic_level", 2); set(v) = sp.edit().putInt("haptic_level", v).apply()
     var soundVol: Int get() = sp.getInt("sound_vol", 50); set(v) = sp.edit().putInt("sound_vol", v).apply()
     var textScale: Int get() = sp.getInt("text_scale", 100); set(v) = sp.edit().putInt("text_scale", v).apply()
-    var keyRadius: Int get() = sp.getInt("key_radius", 9); set(v) = sp.edit().putInt("key_radius", v).apply()
+    var keyRadius: Int get() = sp.getInt("key_radius", 12); set(v) = sp.edit().putInt("key_radius", v).apply()
     /** v3.13 single spacing percentage (40-180), kept only to migrate into the v3.14 dp gaps. */
     private val keyGapOld: Int get() = sp.getInt("key_gap", 100)
     /**
@@ -254,6 +262,10 @@ class Prefs(ctx: Context) {
      * «অ্যানিমেশন স্কেল» 0 turns them all off.
      */
     var animOn: Boolean get() = sp.getBoolean("anim_on", true); set(v) = sp.edit().putBoolean("anim_on", v).apply()
+    /** v3.24 backlight ([Backlight] mode id) and its brightness 1..3; key style 0 classic, 1 modern. */
+    var backlight: Int get() = sp.getInt("backlight", 0); set(v) = sp.edit().putInt("backlight", v).apply()
+    var backlightLevel: Int get() = sp.getInt("backlight_lvl", 2).coerceIn(1, 3); set(v) = sp.edit().putInt("backlight_lvl", v).apply()
+    var keyStyle: Int get() = sp.getInt("key_style", 1); set(v) = sp.edit().putInt("key_style", v).apply()
     var keyAnim: Int get() = sp.getInt("key_anim", KeyAnim.RIPPLE); set(v) = sp.edit().putInt("key_anim", v).apply()
     var animOpen: Boolean get() = sp.getBoolean("anim_open", false); set(v) = sp.edit().putBoolean("anim_open", v).apply()
     /** v3.15 first-open intro slideshow shown */

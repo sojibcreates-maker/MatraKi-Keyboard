@@ -69,7 +69,39 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         h = h * 31 + (if (showHints) 1 else 0)
         h = h * 31 + textScale.toBits(); h = h * 31 + radiusDp.toBits()
         h = h * 31 + gapHdp.toBits(); h = h * 31 + gapVdp.toBits(); h = h * 31 + keyHeightPx.toBits()
+        h = h * 31 + backlight; h = h * 31 + backlightLevel; h = h * 31 + keyStyle
         if (h != lookSig) { lookSig = h; invalidateBase() }
+    }
+    /** v3.24 «ব্যাকলাইট» ([Backlight] id), its brightness 1..3, and the key style (0 classic, 1 modern). */
+    var backlight = Backlight.OFF
+    var backlightLevel = 2
+    var keyStyle = 1
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var glowBlur = -1f
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val blRect = RectF()
+    private fun keyBox(k: Key, out: RectF): Float {
+        val mx = minOf(dp(gapHdp) / 2f, k.w * 0.3f); val my = minOf(dp(gapVdp) / 2f, k.h * 0.3f)
+        out.set(k.x + mx, k.y + my, k.x + k.w - mx, k.y + k.h - my)
+        return minOf(dp(radiusDp), (k.h - 2 * my) / 2f)
+    }
+    /** Soft light spilling out around every key (under the keys; cached in the idle bitmap). */
+    private fun drawGlow(c: Canvas) {
+        val bl = dp(5f + backlightLevel * 2f)
+        if (bl != glowBlur) { glowBlur = bl; glowPaint.maskFilter = BlurMaskFilter(bl, BlurMaskFilter.Blur.NORMAL) }
+        val w = width.coerceAtLeast(1).toFloat(); val a = Backlight.glowAlpha(backlightLevel)
+        for (row in rows) for (k in row) {
+            val r = keyBox(k, blRect); blRect.inset(-dp(1.5f), -dp(1.5f))
+            glowPaint.color = Backlight.withAlpha(Backlight.colorAt(backlight, (k.x + k.w / 2) / w, 0), a)
+            c.drawRoundRect(blRect, r, r, glowPaint)
+        }
+    }
+    /** Thin lit rim on a key's edge; [tMs] moves the rainbow wave. */
+    private fun drawRim(c: Canvas, k: Key, tMs: Long) {
+        val r = keyBox(k, blRect); blRect.inset(dp(0.6f), dp(0.6f))
+        rimPaint.strokeWidth = dp(1.3f)
+        rimPaint.color = Backlight.withAlpha(Backlight.colorAt(backlight, (k.x + k.w / 2) / width.coerceAtLeast(1), tMs), Backlight.rimAlpha(backlightLevel))
+        c.drawRoundRect(blRect, r, r, rimPaint)
     }
     var swipeDelete = true
     var showHints = true
@@ -187,7 +219,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         else -> k.label
     }
 
-    private fun faceFor(s: String): Typeface? = if (banglaFace != null && s.any { it in '\u0980'..'\u09FF' }) banglaFace else if (boldDigits) sansBold else sansFace
+    private val sansMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private fun faceFor(s: String): Typeface? = if (banglaFace != null && s.any { it in '\u0980'..'\u09FF' }) banglaFace else if (boldDigits) sansBold else if (keyStyle == 1) sansMedium else sansFace
 
     /** Vowel signs / hasanta drawn on a no-break space so no dotted circle appears (display only; output is untouched). */
     private val dispCache = HashMap<String, String>()
@@ -264,7 +297,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             isSpecial(k) -> theme.special
             else -> theme.key
         }
-        if (theme.shadow != 0) { paint.color = theme.shadow; rect.offset(0f, dp(1.2f)); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -dp(1.2f)) }
+        val modern = keyStyle == 1
+        if (theme.shadow != 0) { val o = if (modern) dp(1.6f) else dp(1.2f); paint.color = theme.shadow; rect.offset(0f, o); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -o) }
         if (k.type == KType.ENTER || k.type == KType.SHIFT || k.type == KType.DELETE) {
             val brass1 = theme.accent; val brass2 = blend(theme.accent, 0xFF000000.toInt(), 0.24f)
             val sp1 = blend(theme.special, 0xFFFFFFFF.toInt(), 0.06f); val sp2 = blend(theme.special, 0xFF000000.toInt(), 0.10f)
@@ -298,7 +332,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             boldDigits = false; text.isFakeBoldText = false
             return
         }
-        paint.color = fill; c.drawRoundRect(rect, r, r, paint)
+        // v3.24 modern keys: a soft top-lit gradient instead of a flat fill, medium-weight Latin letters
+        if (modern && !accentKey && (fill ushr 24) == 0xFF) gradKey(c, rect, r, if (isPressed) fill else Themes.lift(fill, theme.text, theme.dark), fill, false, 0)
+        else { paint.color = fill; c.drawRoundRect(rect, r, r, paint) }
         if (borders && theme.border != 0 && !accentKey) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
         val lbl = labelFor(k)
         text.color = if (accentKey) theme.accentText else theme.text
@@ -348,7 +384,9 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun drawBase(c: Canvas) {
         c.drawColor(theme.bg)
         stroke.strokeWidth = dp(1f)
+        if (backlight != Backlight.OFF) drawGlow(c)
         for (ri in rows.indices) { val row = rows[ri]; for (ki in row.indices) drawKey(c, row[ki], ri, false) }
+        if (backlight != Backlight.OFF && !Backlight.animated(backlight)) for (row in rows) for (k in row) drawRim(c, k, 0)
         if (oneHand != 0) {
             paint.color = theme.special; c.drawRect(sidePanel, paint)
             text.color = theme.accent; text.textSize = sp(22f)
@@ -389,6 +427,11 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 if (popK != null && popK !== live) drawCell(c, popK, false, popS)
                 if (live != null) drawCell(c, live, true, if (live === popK) popS else 1f)
             }
+        }
+        if (Backlight.animated(backlight)) {
+            val tm = android.os.SystemClock.uptimeMillis()
+            for (row in rows) for (k in row) drawRim(c, k, tm)
+            postInvalidateDelayed(40)
         }
         if (ak != null) {
             if (animUp != 0L && at >= 1f) animKey = null
@@ -443,6 +486,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         c.save()
         if (scale != 1f) c.scale(scale, scale, cellRect.centerX(), cellRect.centerY())
         drawKey(c, k, rowOf(k), isPressed)
+        if (backlight != Backlight.OFF && !Backlight.animated(backlight)) drawRim(c, k, 0)
         c.restore()
     }
     /** Ripple / glow / sparkle over key [k] at progress [t] (0..1); preallocated paints only ([KeyAnimPainter]). */

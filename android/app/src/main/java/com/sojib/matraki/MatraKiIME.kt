@@ -245,6 +245,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.swipeDelete = prefs.swipeDelete
         v.showHints = prefs.showHints
         v.swipeUp = prefs.swipeUp
+        v.backlight = prefs.backlight; v.backlightLevel = prefs.backlightLevel; v.keyStyle = prefs.keyStyle
         // v3.21 split keyboard on wide screens (tablets, landscape)
         v.split = SplitLayout.active(prefs.splitKeys, resources.configuration.screenWidthDp, prefs.oneHand, prefs.floating)
         val sc = animScale()

@@ -357,8 +357,39 @@ class SettingsActivity : Activity() {
             if (animDemo) { animDemo = false; pv.post { pv.demo() } }
             pill(ca, L("খোলার সময় নিচ থেকে উঠে আসবে", "Slide up when the keyboard opens"), prefs.animOpen) { prefs.animOpen = it }
         }
+        // ---- v3.24 «ব্যাকলাইট»: coloured light around the keys
+        val cb = card(col)
+        cb.addView(title(L("ব্যাকলাইট", "Backlight"), 18f))
+        cb.addView(small(L("কী-এর চারপাশে রঙিন আলো। একটা রং বেছে নিন, বা রংধনু। «রংধনু ঢেউ» চলমান, তাই একটু বেশি ব্যাটারি লাগে।",
+            "A coloured light around the keys. Pick a colour or rainbow. «Rainbow wave» moves, so it uses a little more battery.")))
+        val br = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        Backlight.ids.forEach { id ->
+            val sel = prefs.backlight == id
+            val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), 0, dp(4), 0)
+                setOnClickListener { prefs.backlight = id; tab = 1; buildShell() } }
+            val dot = View(this).apply {
+                background = when (id) {
+                    Backlight.OFF -> Ui.bgStroke(surface2, dp(20).toFloat(), line, dp(1))
+                    Backlight.RAINBOW, Backlight.WAVE -> android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0xFFFF3B4E.toInt(), 0xFFFFC857.toInt(), 0xFF39FF88.toInt(), 0xFF3D8BFF.toInt(), 0xFFB45CFF.toInt())).apply { cornerRadius = dp(20).toFloat() }
+                    else -> android.graphics.drawable.GradientDrawable().apply { setColor(Backlight.swatch(id)); cornerRadius = dp(20).toFloat(); setStroke(dp(1), line) }
+                }
+                if (sel) { foreground = Ui.bgStroke(0, dp(20).toFloat(), brass, dp(3)) }
+            }
+            cell.addView(dot, LinearLayout.LayoutParams(dp(40), dp(40)))
+            cell.addView(TextView(this).apply { text = Backlight.label(id, prefs.uiEnglish); typeface = Typeface.create(tiro, if (sel) Typeface.BOLD else Typeface.NORMAL)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); setTextColor(if (sel) ink else mut); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }, LinearLayout.LayoutParams(dp(58), -2))
+            br.addView(cell)
+        }
+        cb.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(br) })
+        if (prefs.backlight != Backlight.OFF) {
+            cb.addView(small(L("উজ্জ্বলতা", "Brightness")).apply { setTextColor(ink); setPadding(0, dp(10), 0, dp(6)) })
+            segmented(cb, listOf(L("হালকা", "Soft") to 1, L("মাঝারি", "Medium") to 2, L("উজ্জ্বল", "Bright") to 3), prefs.backlightLevel) { prefs.backlightLevel = it; tab = 1; buildShell() }
+        }
         val c2 = card(col)
         c2.addView(title(L("কিবোর্ডের চেহারা", "Keyboard look"), 18f))
+        c2.addView(small(L("কী-এর ধরন", "Key style")).apply { setTextColor(ink); setPadding(0, dp(6), 0, dp(6)) })
+        segmented(c2, listOf(L("মডার্ন", "Modern") to 1, L("ক্লাসিক", "Classic") to 0), prefs.keyStyle) { prefs.keyStyle = it; tab = 1; buildShell() }
         pill(c2, L("কী-এর বর্ডার", "Key borders"), prefs.keyBorders) { prefs.keyBorders = it }
         pill(c2, L("বিশেষ বাংলা ফন্টে কী দেখান", "Custom Bangla font on keys"), prefs.banglaFont) { prefs.banglaFont = it; tab = 1; buildShell() }
         if (prefs.banglaFont) {

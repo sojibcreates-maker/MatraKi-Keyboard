@@ -333,7 +333,7 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
         orientation = HORIZONTAL; setBackgroundColor(th.strip); gravity = Gravity.CENTER_VERTICAL
         if (showLogo) {
             // MatraKi brand mark on the left edge (decorative, not clickable)
-            val logo = ImageView(ctx).apply {
+            val logo = LogoView(ctx).apply {
                 setImageResource(R.drawable.logo); scaleType = ImageView.ScaleType.FIT_CENTER
                 val p = Ui.dp(ctx, 7f); setPadding(Ui.dp(ctx, 9f), p, Ui.dp(ctx, 3f), p)
                 contentDescription = "MatraKi"; isClickable = false; isFocusable = false

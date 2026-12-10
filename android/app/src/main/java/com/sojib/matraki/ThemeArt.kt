@@ -75,7 +75,14 @@ object ThemeArt {
     const val DUNES = 52
     const val QATAR_DAY = 53
     const val PEARL_SEA = 54
-    val all = intArrayOf(BLOBS, WAVES, NEON_GRID, SHAHEED_MINAR, SMRITI_SOUDHO, VICTORY, ALPONA, MARIGOLD, PADDY, RAIN, KITES,
+    // v3.24 winter (snow, fog, date-palm sap, pitha, pine night; no people)
+    const val SNOWFALL = 60
+    const val WINTER_FOG = 61
+    const val KHEJUR = 62
+    const val PITHA = 63
+    const val PINE_NIGHT = 64
+    val winter = intArrayOf(SNOWFALL, WINTER_FOG, KHEJUR, PITHA, PINE_NIGHT)
+    val all = intArrayOf(SNOWFALL, WINTER_FOG, KHEJUR, PITHA, PINE_NIGHT, BLOBS, WAVES, NEON_GRID, SHAHEED_MINAR, SMRITI_SOUDHO, VICTORY, ALPONA, MARIGOLD, PADDY, RAIN, KITES,
         CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES, MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP, HEARTS, ROSES, LOVE_LINE,
         QATAR_FLAG, DOHA_SKYLINE, DUNES, QATAR_DAY, PEARL_SEA)
     /** v3.17 Qatar motifs. */
@@ -152,7 +159,115 @@ object ThemeArt {
             DUNES -> dunes(p, w, h, m, i1, i2)
             QATAR_DAY -> qatarDay(p, w, h, m, i1, i2)
             PEARL_SEA -> pearlSea(p, w, h, m, i1, i2)
+            SNOWFALL -> snowfall(p, w, h, m, i1, i2)
+            WINTER_FOG -> winterFog(p, w, h, m, i1, i2)
+            KHEJUR -> khejur(p, w, h, m, i1, i2)
+            PITHA -> pitha(p, w, h, m, i1, i2)
+            PINE_NIGHT -> pineNight(p, w, h, m, i1, i2)
         }
+    }
+
+    // ------------------------------------------------------------------ v3.24 winter
+    /** Six-armed snowflake outline with side twigs. */
+    private fun flake(p: Pen, cx: Float, cy: Float, r: Float, lw: Float) {
+        for (k in 0 until 6) {
+            val ang = k * PI / 3; val ca = cos(ang).toFloat(); val sa = sin(ang).toFloat()
+            p.line(cx, cy, cx + r * ca, cy + r * sa, lw)
+            val bx = cx + r * 0.55f * ca; val by = cy + r * 0.55f * sa
+            for (s in intArrayOf(-1, 1)) {
+                val a2 = ang + s * PI / 4
+                p.line(bx, by, bx + r * 0.3f * cos(a2).toFloat(), by + r * 0.3f * sin(a2).toFloat(), lw)
+            }
+        }
+    }
+    private fun snowfall(p: Pen, w: Float, h: Float, m: Float, ice: Int, snow: Int) {
+        seed = 60
+        p.glow(w * 0.2f, h * 0.1f, m * 0.9f, a(ice, 0x40))
+        p.glow(w * 0.85f, h * 0.9f, m * 0.8f, a(ice, 0x30))
+        for (i in 0 until 70) { p.fill(a(snow, 0x50 + (rnd() * 0x80).toInt())); p.circle(rnd() * w, rnd() * h, m * (0.004f + rnd() * 0.01f)) }
+        val lw = max(1f, m * 0.006f)
+        for (i in 0 until 9) {
+            val r = m * (0.035f + rnd() * 0.07f)
+            p.fill(a(snow, 0x60 + (rnd() * 0x70).toInt())); flake(p, rnd() * w, rnd() * h, r, lw)
+        }
+        // drifts along the bottom
+        p.fill(a(snow, 0x2E)); p.moveTo(0f, h * 0.9f); p.quadTo(w * 0.25f, h * 0.8f, w * 0.5f, h * 0.9f); p.quadTo(w * 0.75f, h * 0.98f, w, h * 0.86f); p.lineTo(w, h); p.lineTo(0f, h); p.closeFill()
+    }
+    /** Foggy winter morning: a pale low sun, mist bands, a line of village trees. */
+    private fun winterFog(p: Pen, w: Float, h: Float, m: Float, sun: Int, mist: Int) {
+        seed = 61
+        p.glow(w * 0.72f, h * 0.3f, m * 0.7f, a(sun, 0x70))
+        p.fill(a(sun, 0xB0)); p.circle(w * 0.72f, h * 0.3f, m * 0.09f)
+        // tree line
+        val base = h * 0.72f
+        p.fill(a(0xFF4E5E58.toInt(), 0x60))
+        var x = -m * 0.05f
+        while (x < w + m * 0.1f) {
+            val tw = m * (0.06f + rnd() * 0.08f); val th = m * (0.1f + rnd() * 0.2f)
+            p.oval(x, base - th, x + tw * 2f, base + m * 0.04f); x += tw * 1.4f
+        }
+        p.rect(0f, base, w, h)
+        // palm silhouette
+        p.fill(a(0xFF3E4B46.toInt(), 0x70)); val px = w * 0.16f
+        p.line(px, base, px + m * 0.02f, base - m * 0.38f, m * 0.012f)
+        for (k in 0 until 7) { val ang = PI + k * PI / 6; p.line(px + m * 0.02f, base - m * 0.38f, px + m * 0.02f + m * 0.14f * cos(ang).toFloat(), base - m * 0.38f + m * 0.07f * sin(ang).toFloat() + m * 0.04f, m * 0.008f) }
+        for (i in 0 until 5) { p.fill(a(mist, 0x48 - i * 4)); val y = h * (0.42f + i * 0.12f); p.rrect(-m * 0.2f + i * m * 0.15f, y, w * (0.7f + i * 0.08f), y + m * 0.05f, m * 0.025f) }
+        p.vGrad(0f, h * 0.55f, w, h, a(mist, 0x00), a(mist, 0x90))
+    }
+    /** Date-palm sap season: a khejur tree with its clay pot (hari) at dawn, fog at the foot. */
+    private fun khejur(p: Pen, w: Float, h: Float, m: Float, sun: Int, trunk: Int) {
+        p.glow(w * 0.82f, h * 0.78f, m * 0.9f, a(sun, 0x70))
+        p.fill(a(sun, 0xC0)); p.circle(w * 0.82f, h * 0.8f, m * 0.11f)
+        fun tree(tx: Float, sc: Float, al: Int) {
+            val top = h * 0.95f - m * 0.75f * sc
+            p.fill(a(trunk, al))
+            p.moveTo(tx - m * 0.03f * sc, h); p.quadTo(tx - m * 0.05f * sc, (top + h) / 2f, tx - m * 0.012f * sc, top)
+            p.lineTo(tx + m * 0.012f * sc, top); p.quadTo(tx + m * 0.0f, (top + h) / 2f, tx + m * 0.03f * sc, h); p.closeFill()
+            for (k in 0 until 9) {
+                val ang = PI + k * PI / 8 - PI / 16; val L = m * 0.2f * sc
+                val ex = tx + L * cos(ang).toFloat(); val ey = top + L * 0.55f * sin(ang).toFloat() + L * 0.18f
+                p.moveTo(tx, top); p.quadTo((tx + ex) / 2f, min(top, ey) - L * 0.18f, ex, ey); p.strokePath(m * 0.012f * sc)
+            }
+            // the clay pot tied under the crown
+            val py = top + m * 0.07f * sc
+            p.fill(a(0xFFB5652E.toInt(), al)); p.circle(tx + m * 0.035f * sc, py, m * 0.032f * sc)
+            p.rect(tx + m * 0.02f * sc, py - m * 0.045f * sc, tx + m * 0.05f * sc, py - m * 0.025f * sc)
+        }
+        tree(w * 0.2f, 1f, 0xE0); tree(w * 0.45f, 0.7f, 0x90)
+        p.vGrad(0f, h * 0.75f, w, h, a(0xFFFFFFFF.toInt(), 0x00), a(0xFFFFFFFF.toInt(), 0x50))
+    }
+    /** Pitha festival: round bhapa pitha with jaggery tops, steam curls, scattered sesame. */
+    private fun pitha(p: Pen, w: Float, h: Float, m: Float, cake: Int, gur: Int) {
+        seed = 63
+        p.glow(w * 0.5f, h * 1.0f, m * 0.9f, a(gur, 0x30))
+        for (i in 0 until 40) { p.fill(a(gur, 0x30)); val x = rnd() * w; val y = rnd() * h; p.oval(x, y, x + m * 0.012f, y + m * 0.006f) }
+        fun cakeAt(cx: Float, cy: Float, r: Float) {
+            p.fill(a(0xFF000000.toInt(), 0x18)); p.oval(cx - r, cy - r * 0.2f, cx + r, cy + r * 0.62f)
+            p.fill(a(cake, 0xF0)); p.oval(cx - r, cy - r * 0.55f, cx + r, cy + r * 0.45f)
+            p.fill(a(gur, 0xC0)); p.oval(cx - r * 0.45f, cy - r * 0.35f, cx + r * 0.45f, cy - r * 0.02f)
+            p.fill(a(cake, 0x80)); val lw = max(1f, r * 0.05f)
+            for (s in 0 until 2) { val sx = cx - r * 0.25f + s * r * 0.5f; p.moveTo(sx, cy - r * 0.6f)
+                p.quadTo(sx - r * 0.2f, cy - r * 0.85f, sx, cy - r * 1.05f); p.quadTo(sx + r * 0.2f, cy - r * 1.25f, sx, cy - r * 1.45f); p.strokePath(lw) }
+        }
+        cakeAt(w * 0.82f, h * 0.7f, m * 0.13f); cakeAt(w * 0.15f, h * 0.82f, m * 0.1f); cakeAt(w * 0.55f, h * 0.9f, m * 0.08f)
+    }
+    /** Winter night: snow-tipped pines on a hill, a full moon, stars, falling snow. */
+    private fun pineNight(p: Pen, w: Float, h: Float, m: Float, moonC: Int, pine: Int) {
+        seed = 64
+        for (i in 0 until 40) { p.fill(a(moonC, 0x40 + (rnd() * 0x90).toInt())); p.circle(rnd() * w, rnd() * h * 0.6f, m * (0.003f + rnd() * 0.005f)) }
+        p.glow(w * 0.8f, h * 0.22f, m * 0.5f, a(moonC, 0x50)); p.fill(a(moonC, 0xE8)); p.circle(w * 0.8f, h * 0.22f, m * 0.08f)
+        p.fill(a(0xFFFFFFFF.toInt(), 0x30)); p.moveTo(0f, h * 0.8f); p.quadTo(w * 0.4f, h * 0.66f, w, h * 0.82f); p.lineTo(w, h); p.lineTo(0f, h); p.closeFill()
+        fun pineAt(cx: Float, by: Float, s: Float, al: Int) {
+            p.fill(a(pine, al))
+            for (t in 0 until 3) { val ty = by - s * (0.35f + t * 0.3f); val hw = s * (0.32f - t * 0.08f)
+                p.moveTo(cx, ty - s * 0.4f); p.lineTo(cx + hw, ty); p.lineTo(cx - hw, ty); p.closeFill() }
+            p.rect(cx - s * 0.04f, by - s * 0.36f, cx + s * 0.04f, by)
+            p.fill(a(0xFFFFFFFF.toInt(), al * 3 / 4))
+            for (t in 0 until 3) { val ty = by - s * (0.35f + t * 0.3f); val hw = s * (0.32f - t * 0.08f)
+                p.moveTo(cx, ty - s * 0.4f); p.lineTo(cx + hw * 0.35f, ty - s * 0.26f); p.lineTo(cx - hw * 0.35f, ty - s * 0.26f); p.closeFill() }
+        }
+        pineAt(w * 0.1f, h * 0.86f, m * 0.55f, 0xE0); pineAt(w * 0.26f, h * 0.8f, m * 0.4f, 0xB0); pineAt(w * 0.62f, h * 0.84f, m * 0.32f, 0x90); pineAt(w * 0.93f, h * 0.88f, m * 0.5f, 0xD0)
+        for (i in 0 until 30) { p.fill(a(0xFFFFFFFF.toInt(), 0x70 + (rnd() * 0x60).toInt())); p.circle(rnd() * w, rnd() * h, m * (0.004f + rnd() * 0.007f)) }
     }
 
     // ------------------------------------------------------------------ v3.17 Qatar
