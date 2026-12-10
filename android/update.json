@@ -1,12 +1,12 @@
 {
-  "versionCode": 36,
-  "versionName": "3.23",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.23.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.23.apk",
+  "versionCode": 37,
+  "versionName": "3.24",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/raw/main/android/release/MatraKi-Keyboard-v3.24.apk",
+  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.24.apk",
   "minSdk": 24,
-  "date": "2026-12-09",
-  "notes_bn": "আরও বড় ও স্মার্ট অফলাইন এআই মডেল: পরের শব্দ ও শব্দ-সম্পূর্ণ সাজেশন আগের চেয়ে অনেক বেশি নির্ভুল, চ্যাট, ওয়েব ও ইংরেজি সব লেখায়। সবকিছু ফোনেই চলে, কিছুই বাইরে যায় না। অ্যাপের আকার প্রায় ৪ এমবি বেড়েছে।",
-  "notes_en": "Bigger, smarter on-device AI model (about 2x larger): noticeably more accurate next-word and word-completion suggestions for chat, web and English text. Still fully offline. The app is about 4 MB larger.",
-  "sha256": "5aa375f70d7f25f34b48d277d767a4863df4c19b74630c6689e15ead3861d944",
-  "size": 13669006
+  "date": "2026-12-10",
+  "notes_bn": "মাত্রাকি v3.24\n• শীতকালের ৫টি নতুন থিম: তুষারপাত, শীতের সকাল · কুয়াশা, খেজুরের রস, পিঠা উৎসব, শীতের রাত (সেটিংস › থিম › শীতকাল)\n• টুলবারের লোগো এখন সবসময় হালকা অ্যানিমেশনে চলে (ধীরে শ্বাস নেওয়ার মতো, মাঝে মাঝে সোনালি আলো)\n• নতুন «ব্যাকলাইট»: কী-এর চারপাশে রঙিন আলো। ৯টি রং, রংধনু আর চলমান রংধনু ঢেউ; উজ্জ্বলতা হালকা/মাঝারি/উজ্জ্বল (সেটিংস › থিম › ব্যাকলাইট)\n• মডার্ন কী-ডিজাইন: ওপর থেকে আলো পড়া নরম গ্রেডিয়েন্ট, বেশি গোল কোণ, নতুন অক্ষর-ফন্ট। পুরোনোটা চাইলে সেটিংস › থিম › কী-এর ধরন › ক্লাসিক",
+  "notes_en": "MatraKi v3.24\n• 5 new winter themes: Snowfall, Winter morning · Fog, Date-palm sap, Pitha festival, Winter night\n• The toolbar logo is always gently animated (slow breath, an occasional gold sweep)\n• New Backlight: coloured light around the keys. 9 colours, rainbow and a moving rainbow wave; soft/medium/bright\n• Modern key design: soft top-lit gradient, rounder corners, medium-weight letters. Classic style stays in Settings › Themes › Key style",
+  "sha256": "8acf2785927127717117bd86c00c89638895b10a4244ef5dd9ee3b0db089e4e0",
+  "size": 13675230
 }
