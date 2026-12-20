@@ -1474,10 +1474,15 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
   let voiceRec = null;
   let voiceActive = false;
 
+  function setVoiceKeyActive(on) {
+    const btns = keyElements.get('voice');
+    if (btns) btns.forEach(b => b.classList.toggle('shift-on', on));
+  }
+
   function toggleWebVoice() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      alert('এই ব্রাউজারে Web Speech API সমর্থিত নয়। অনুগ্রহ করে Google Chrome বা Microsoft Edge ব্যবহার করুন।');
+      liveOutput.textContent = 'এই ব্রাউজারে Web Speech API সমর্থিত নয়। অনুগ্রহ করে Google Chrome বা Edge ব্যবহার করুন।';
       return;
     }
     if (voiceActive && voiceRec) {
@@ -1492,8 +1497,9 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
 
     voiceRec.onstart = () => {
       voiceActive = true;
+      setVoiceKeyActive(true);
       if (voiceBtn) voiceBtn.textContent = '⏹ শুনছি... (থামান)';
-      liveOutput.textContent = '🎤 কথা বলুন...';
+      liveOutput.textContent = '🎤 শুনছি... এখন বাংলায় কথা বলুন';
     };
     voiceRec.onresult = (ev) => {
       let transcript = '';
@@ -1503,15 +1509,29 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       liveInput.value = transcript.trim();
       liveOutput.textContent = transcript.trim() || '...';
     };
-    voiceRec.onerror = () => {
+    voiceRec.onerror = (ev) => {
       voiceActive = false;
+      setVoiceKeyActive(false);
       if (voiceBtn) voiceBtn.textContent = '🎤 ভয়েস টাইপিং';
+      const errMap = {
+        'not-allowed': 'মাইক্রোফোন পারমিশন ব্লক করা আছে — ব্রাউজারের অ্যাড্রেস বার থেকে Mic Allow করুন।',
+        'service-not-allowed': 'মাইক্রোফোন পারমিশন পাওয়া যায়নি।',
+        'no-speech': 'কোনো কথা শোনা যায়নি — আবার মাইক বাটনে চাপ দিয়ে বলুন।',
+        'audio-capture': 'কোনো মাইক্রোফোন পাওয়া যায়নি।',
+        'network': 'ভয়েস সার্ভারে সংযোগ পাওয়া যায়নি — ইন্টারনেট পরীক্ষা করুন।'
+      };
+      liveOutput.textContent = errMap[ev.error] || ('ভয়েস ত্রুটি: ' + ev.error);
     };
     voiceRec.onend = () => {
       voiceActive = false;
+      setVoiceKeyActive(false);
       if (voiceBtn) voiceBtn.textContent = '🎤 ভয়েস টাইপিং';
     };
-    voiceRec.start();
+    try {
+      voiceRec.start();
+    } catch (e) {
+      liveOutput.textContent = 'মাইক্রোফোন চালু করতে সমস্যা হয়েছে: ' + e.message;
+    }
   }
 
   renderKeyboard();

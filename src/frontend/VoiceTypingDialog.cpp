@@ -22,13 +22,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLabel>
 #include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -208,14 +203,16 @@ void VoiceTypingDialog::startRecording() {
                      QStringLiteral("-c"), QStringLiteral("1"),
                      QStringLiteral("-t"), QStringLiteral("wav"), wavPath_});
   } else {
-    recProc_->start(QStringLiteral("parecord"),
-                    {QStringLiteral("--format=s16le"), QStringLiteral("--rate=16000"),
-                     QStringLiteral("--channels=1"), QStringLiteral("--file-format=wav"), wavPath_});
+    recProc_->start(QStringLiteral("ffmpeg"),
+                    {QStringLiteral("-y"), QStringLiteral("-f"), QStringLiteral("pulse"),
+                     QStringLiteral("-i"), QStringLiteral("default"),
+                     QStringLiteral("-ar"), QStringLiteral("16000"),
+                     QStringLiteral("-ac"), QStringLiteral("1"), wavPath_});
   }
 #endif
 
   if (!recProc_->waitForStarted(1200)) {
-    lblStatus_->setText(QStringLiteral("মাইক্রোফোন চালু করা যায়নি (arecord/parecord/ffmpeg প্রয়োজন)।"));
+    lblStatus_->setText(QStringLiteral("মাইক্রোফোন চালু করা যায়নি (arecord/ffmpeg প্রয়োজন)।"));
     return;
   }
 
@@ -240,18 +237,19 @@ void VoiceTypingDialog::stopRecording() {
 
   if (recProc_ && recProc_->state() != QProcess::NotRunning) {
     recProc_->terminate();
-    if (!recProc_->waitForFinished(1200)) {
+    if (!recProc_->waitForFinished(1500)) {
       recProc_->kill();
       recProc_->waitForFinished(500);
     }
   }
 
-  if (!QFileInfo::exists(wavPath_) || QFileInfo(wavPath_).size() < 1024) {
+  if (!QFileInfo::exists(wavPath_) || QFileInfo(wavPath_).size() < 2048) {
     lblStatus_->setText(QStringLiteral("কোনো অডিও রেকর্ড হয়নি, অনুগ্রহ করে আবার চেষ্টা করুন।"));
     return;
   }
 
   lblStatus_->setText(QStringLiteral("ভয়েস প্রসেস করা হচ্ছে..."));
+  btnRecord_->setEnabled(false);
   transcribeAudio(wavPath_);
 }
 
@@ -283,41 +281,69 @@ void VoiceTypingDialog::transcribeAudio(const QString &wavPath) {
   const QString whisperBin = findWhisperBinary();
   const QString whisperModel = findWhisperModel();
   if (!whisperBin.isEmpty() && !whisperModel.isEmpty()) {
-    QProcess proc;
-    proc.start(whisperBin, {QStringLiteral("-m"), whisperModel, QStringLiteral("-l"), shortLang,
-                            QStringLiteral("-nt"), QStringLiteral("-f"), wavPath});
-    if (proc.waitForFinished(15000) && proc.exitCode() == 0) {
-      const QString text = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-      if (!text.isEmpty()) {
-        if (!editResult_->toPlainText().isEmpty()) editResult_->appendPlainText(text);
-        else editResult_->setPlainText(text);
-        if (QClipboard *cb = QApplication::clipboard()) cb->setText(editResult_->toPlainText());
-        lblStatus_->setText(QStringLiteral("✓ অফলাইন Whisper AI দিয়ে রূপান্তর সম্পন্ন ও কপি হয়েছে!"));
-        return;
-      }
-    }
+    auto *proc = new QProcess(this);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, proc](int exitCode, QProcess::ExitStatus) {
+              btnRecord_->setEnabled(true);
+              const QString text = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+              proc->deleteLater();
+              if (exitCode == 0 && !text.isEmpty()) {
+                if (!editResult_->toPlainText().isEmpty()) editResult_->appendPlainText(text);
+                else editResult_->setPlainText(text);
+                if (QClipboard *cb = QApplication::clipboard()) cb->setText(editResult_->toPlainText());
+                lblStatus_->setText(QStringLiteral("✓ অফলাইন Whisper AI দিয়ে রূপান্তর সম্পন্ন ও কপি হয়েছে!"));
+              } else {
+                lblStatus_->setText(QStringLiteral("Whisper কথাটি বুঝতে পারেনি, আবার চেষ্টা করুন।"));
+              }
+            });
+    proc->start(whisperBin, {QStringLiteral("-m"), whisperModel, QStringLiteral("-l"), shortLang,
+                             QStringLiteral("-nt"), QStringLiteral("-f"), wavPath});
+    return;
   }
 
-  // 2. Python SpeechRecognition fallback if installed
-  QProcess pyCheck;
-  pyCheck.start(QStringLiteral("python3"),
-                {QStringLiteral("-c"),
-                 QStringLiteral("import speech_recognition as sr; r=sr.Recognizer(); "
-                                "with sr.AudioFile('%1') as s: a=r.record(s); "
-                                "print(r.recognize_google(a, language='%2'))")
-                     .arg(wavPath, lang)});
-  if (pyCheck.waitForFinished(10000) && pyCheck.exitCode() == 0) {
-    const QString text = QString::fromUtf8(pyCheck.readAllStandardOutput()).trimmed();
-    if (!text.isEmpty()) {
-      if (!editResult_->toPlainText().isEmpty()) editResult_->appendPlainText(text);
-      else editResult_->setPlainText(text);
-      if (QClipboard *cb = QApplication::clipboard()) cb->setText(editResult_->toPlainText());
-      lblStatus_->setText(QStringLiteral("✓ ভয়েস রূপান্তর সম্পন্ন ও ক্লিপবোর্ডে কপি হয়েছে!"));
-      return;
-    }
-  }
+  // 2. Async Python SpeechRecognition (non-blocking UI)
+  const QString pyScript = QStringLiteral(
+      "import sys\n"
+      "try:\n"
+      "    import speech_recognition as sr\n"
+      "except ImportError:\n"
+      "    print('ERR:NO_SR'); sys.exit(2)\n"
+      "r = sr.Recognizer()\n"
+      "try:\n"
+      "    with sr.AudioFile(sys.argv[1]) as s:\n"
+      "        a = r.record(s)\n"
+      "    print(r.recognize_google(a, language=sys.argv[2]))\n"
+      "except sr.UnknownValueError:\n"
+      "    print('ERR:UNKNOWN'); sys.exit(3)\n"
+      "except sr.RequestError as e:\n"
+      "    print('ERR:NET:' + str(e)); sys.exit(4)\n"
+      "except Exception as e:\n"
+      "    print('ERR:OTHER:' + str(e)); sys.exit(5)\n");
 
-  lblStatus_->setText(QStringLiteral("অফলাইন Whisper মডেল পাওয়া যায়নি। ব্রাউজারে তাৎক্ষণিক ভয়েস টাইপিংয়ের জন্য 'ওয়েব ভয়েস' চাপুন।"));
+  auto *pyProc = new QProcess(this);
+  connect(pyProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+          [this, pyProc](int exitCode, QProcess::ExitStatus) {
+            btnRecord_->setEnabled(true);
+            const QString out = QString::fromUtf8(pyProc->readAllStandardOutput()).trimmed();
+            const QString err = QString::fromUtf8(pyProc->readAllStandardError()).trimmed();
+            pyProc->deleteLater();
+
+            if (exitCode == 0 && !out.isEmpty() && !out.startsWith(QStringLiteral("ERR:"))) {
+              if (!editResult_->toPlainText().isEmpty()) editResult_->appendPlainText(out);
+              else editResult_->setPlainText(out);
+              if (QClipboard *cb = QApplication::clipboard()) cb->setText(editResult_->toPlainText());
+              lblStatus_->setText(QStringLiteral("✓ ভয়েস রূপান্তর সম্পন্ন ও ক্লিপবোর্ডে কপি হয়েছে!"));
+            } else if (out.startsWith(QStringLiteral("ERR:UNKNOWN"))) {
+              lblStatus_->setText(QStringLiteral("কথা পরিষ্কার বোঝা যায়নি — মাইক্রোফোনের কাছে স্পষ্টভাবে বলুন।"));
+            } else if (out.startsWith(QStringLiteral("ERR:NET:"))) {
+              lblStatus_->setText(QStringLiteral("ইন্টারনেট/স্পিচ সার্ভারে সংযোগ সমস্যা — নেট চেক করুন।"));
+            } else if (out.startsWith(QStringLiteral("ERR:NO_SR"))) {
+              lblStatus_->setText(QStringLiteral("SpeechRecognition ইনস্টল নেই — 'ওয়েব ভয়েস' ব্যবহার করুন।"));
+            } else {
+              lblStatus_->setText(QStringLiteral("ভয়েস রূপান্তর ব্যর্থ হয়েছে (%1)").arg(err.isEmpty() ? out : err));
+            }
+          });
+  pyProc->start(QStringLiteral("python3"), {QStringLiteral("-c"), pyScript, wavPath, lang});
 }
 
 void VoiceTypingDialog::copyResult() {
