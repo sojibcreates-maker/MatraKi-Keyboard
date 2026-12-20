@@ -1499,15 +1499,19 @@ cd MatraKi-Keyboard &amp;&amp; chmod +x install.sh &amp;&amp; ./install.sh</div>
       voiceActive = true;
       setVoiceKeyActive(true);
       if (voiceBtn) voiceBtn.textContent = '⏹ শুনছি... (থামান)';
-      liveOutput.textContent = '🎤 শুনছি... এখন বাংলায় কথা বলুন';
+      liveOutput.textContent = '🎤 লাইভ শুনছি... এখন বাংলায় কথা বলুন';
     };
     voiceRec.onresult = (ev) => {
-      let transcript = '';
+      let finalTxt = '';
+      let interimTxt = '';
       for (let i = 0; i < ev.results.length; i++) {
-        transcript += ev.results[i][0].transcript + ' ';
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) finalTxt += t + ' ';
+        else interimTxt += t;
       }
-      liveInput.value = transcript.trim();
-      liveOutput.textContent = transcript.trim() || '...';
+      const combined = (finalTxt + interimTxt).trim();
+      liveInput.value = combined;
+      liveOutput.textContent = combined || '🎤 শুনছি...';
     };
     voiceRec.onerror = (ev) => {
       voiceActive = false;

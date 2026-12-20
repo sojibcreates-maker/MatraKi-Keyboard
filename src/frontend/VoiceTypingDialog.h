@@ -1,6 +1,6 @@
 /*
- *  MatraKi Keyboard — Voice Typing Dialog (Onyx Design System)
- *  Supports Bangla (bn-BD) & English (en-US) via Offline Whisper or Cloud STT
+ *  MatraKi Keyboard — Real-Time Live Voice Typing Dialog (Onyx Design System)
+ *  Supports continuous VAD-segmented live Bangla (bn-BD) & English (en-US)
  *  Copyright (C) 2026 Md Sojib Hossain
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -14,9 +14,9 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
-class QNetworkAccessManager;
 class QPlainTextEdit;
 class QProcess;
 class QPushButton;
@@ -33,16 +33,16 @@ private slots:
   void applyTheme();
   void toggleRecording();
   void onTimerTick();
+  void onStreamOutput();
+  void onStreamFinished(int exitCode);
   void copyResult();
   void pasteToActiveApp();
   void clearText();
 
 private:
-  void startRecording();
-  void stopRecording();
-  void transcribeAudio(const QString &wavPath);
-  QString findWhisperBinary() const;
-  QString findWhisperModel() const;
+  void startLiveStream();
+  void stopLiveStream();
+  void appendRecognizedText(const QString &text);
 
   QWidget *card_ = nullptr;
   MatraKiLogo *logo_ = nullptr;
@@ -52,6 +52,7 @@ private:
 
   QComboBox *comboLang_ = nullptr;
   QPushButton *btnRecord_ = nullptr;
+  QCheckBox *chkAutoType_ = nullptr;
   QLabel *lblStatus_ = nullptr;
   QPlainTextEdit *editResult_ = nullptr;
 
@@ -59,12 +60,11 @@ private:
   QPushButton *btnCopy_ = nullptr;
   QPushButton *btnClear_ = nullptr;
 
-  QProcess *recProc_ = nullptr;
+  QProcess *streamProc_ = nullptr;
   QTimer *elapsedTimer_ = nullptr;
-  QNetworkAccessManager *nam_ = nullptr;
   int elapsedSec_ = 0;
   bool recording_ = false;
-  QString wavPath_;
+  QString stdoutBuf_;
 };
 
 #endif // VOICETYPINGDIALOG_H
