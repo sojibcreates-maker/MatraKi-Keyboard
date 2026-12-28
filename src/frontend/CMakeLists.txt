@@ -23,6 +23,8 @@ set(SRC_GUI TopBar.cpp
         SettingsDialog.cpp
         AutoCorrectDialog.cpp
         VoiceTypingDialog.cpp
+        WinIntegration.cpp
+        ScreenFit.cpp
         images.qrc)
 
 set(SRC_MAIN main.cpp
@@ -40,6 +42,11 @@ endif()
 add_executable(matraki-gui ${SRC_MAIN} ${SRC_GUI})
 target_link_libraries(matraki-gui libShared 3rdParty Qt5::Widgets Qt5::Network ${ZSTD_LIBRARIES})
 
+if(Qt5Multimedia_FOUND)
+    target_link_libraries(matraki-gui Qt5::Multimedia)
+    target_compile_definitions(matraki-gui PRIVATE MATRAKI_HAVE_QTMULTIMEDIA)
+endif()
+
 if(WIN32)
     target_link_libraries(matraki-gui riti user32 ws2_32 userenv bcrypt ntdll advapi32 synchronization)
     set_target_properties(matraki-gui PROPERTIES
@@ -52,6 +59,7 @@ elseif(APPLE)
         OUTPUT_NAME "MatraKi"
         MACOSX_BUNDLE_BUNDLE_NAME "MatraKi"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.matraki.keyboard"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/MatraKiInfo.plist.in"
     )
 endif()
 

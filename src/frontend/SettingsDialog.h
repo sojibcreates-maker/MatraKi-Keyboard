@@ -77,6 +77,7 @@ private:
   MatraKiToggle *m_oldReph = nullptr;
   MatraKiToggle *m_karJoining = nullptr;
   MatraKiToggle *m_numberpad = nullptr;
+  MatraKiToggle *m_autoStart = nullptr;  // Windows only
 
   /* Build the switch widgets and drop them into their placeholders. */
   void buildToggles();

@@ -1,5 +1,32 @@
 # Change Log
 
+## [1.3.0] - 2026-12-28 — Native Voice Typing for Windows / উইন্ডোজে নেটিভ ভয়েস টাইপিং
+
+### বাংলা
+* **ভয়েস টাইপিং এখন সত্যিই কাজ করে (Windows)**: আর Python বা ffmpeg লাগবে না। মাইক্রোফোন সরাসরি Qt Multimedia দিয়ে ধরা হয়, কথা থামলেই সেই অংশ লেখায় রূপান্তর হয় — বাংলা (bn-BD) ও ইংরেজি (en-US)। সব কাজ ব্যাকগ্রাউন্ডে, উইন্ডো কখনো আটকে যায় না; লেখা বলার ক্রমেই যুক্ত হয়।
+* **যেকোনো অ্যাপে অটো-পেস্ট**: যে অ্যাপে লিখছিলেন (Word, Chrome, Notepad...) মাত্রা-কী সেটি মনে রাখে এবং Ctrl+V দিয়ে সেখানেই লেখা বসিয়ে দেয়।
+* **গ্লোবাল শর্টকাট Ctrl+Shift+Space**: যেকোনো অ্যাপ থেকে ভয়েস টাইপিং চালু/বন্ধ করুন — ফোকাস না সরিয়েই।
+* **পরিষ্কার বাংলা ত্রুটি বার্তা**: মাইক্রোফোন নেই, ইন্টারনেট নেই বা Windows Privacy-তে মাইক্রোফোন অনুমতি বন্ধ থাকলে স্পষ্ট বার্তা ও "মাইক্রোফোন সেটিংস" বাটন। শব্দের মাত্রা দেখার লেভেল মিটারও যোগ হয়েছে।
+* **সিস্টেম ট্রে আইকন**: টুলবার দেখান/লুকান, বাংলা/English টগল, ভয়েস টাইপিং, সেটিংস, Windows-এর সাথে চালু ও বন্ধ করার অপশন।
+* **Windows চালু হলে মাত্রা-কী চালু করুন**: সেটিংস, ট্রে মেনু ও ইনস্টলার থেকে চালু করা যায়।
+* **জায়গা মনে রাখে**: টুলবার সরানোর সাথে সাথেই অবস্থান সংরক্ষিত হয়; ভয়েস টাইপিং উইন্ডোর অবস্থান, ভাষা ও অটো-পেস্ট পছন্দও মনে থাকে।
+* **আবার চালু করলে**: "already running" বার্তার বদলে চলমান মাত্রা-কী-এর টুলবার সামনে চলে আসে।
+* **হাই-DPI ও রেসপন্সিভ**: 125%–200% স্কেলিং-এ ঝকঝকে ইন্টারফেস; ছোট স্ক্রিনে কোনো ডায়ালগ আর স্ক্রিনের বাইরে কাটা পড়ে না।
+* **দ্রুততর**: ভারী ডায়ালগ প্রথম ব্যবহারে তৈরি হয় (দ্রুত চালু), হার্পার যাচাই ব্যাকগ্রাউন্ডে চলে, MSVC রিলিজ বিল্ড /O2 + LTCG দিয়ে অপ্টিমাইজড।
+
+### English
+* **Voice typing that really works on Windows**: no Python or ffmpeg any more. The microphone is captured natively with Qt Multimedia (any device format is converted to 16 kHz mono), an adaptive voice-activity detector cuts speech into utterances and each one is recognised asynchronously (Bangla bn-BD / English en-US). The UI never blocks and text is appended in the order it was spoken.
+* **Auto-paste into the app you were using**: MatraKi tracks the last foreground application and pastes there with Ctrl+V (SendInput), restoring focus when needed. The Linux xdotool path is kept; Linux builds without Qt Multimedia fall back to `arecord`.
+* **Global hotkey Ctrl+Shift+Space** starts/stops voice typing from any application without stealing focus (Ctrl+Space still toggles Bangla/English).
+* **Clear Bangla error messages** for no microphone, no internet and blocked microphone privacy (with a button that opens Windows Settings → Privacy → Microphone), plus a live input level meter.
+* **System tray icon** with show/hide toolbar, Bangla/English toggle, voice typing, settings, start-with-Windows and quit.
+* **Start with Windows** option (HKCU Run key) in Settings, the tray menu and as an optional installer task.
+* **Remembers positions**: the toolbar position is saved as soon as it is dragged; the voice window remembers its position, language and auto-paste choice.
+* **Single instance**: launching MatraKi again brings the running toolbar back instead of an error box.
+* **High-DPI & responsive**: exact fractional scaling (PassThrough), high-DPI pixmaps, and every dialog is clamped to the visible screen so nothing clips at 125–200 % scaling or on small screens.
+* **Faster**: About/Settings/Layout Viewer are created on first use, Harper checks run asynchronously, the single-instance probe no longer can stall start-up, cheaper global event filters, and MSVC Release builds use /O2 /Gy /Gw + /GL /LTCG with /OPT:REF /OPT:ICF.
+* macOS: the app bundle now declares NSMicrophoneUsageDescription for voice typing.
+
 ## [1.2.0] - 2026-11-27 — Onyx Design System
 * **Complete Interface Redesign**: Every surface of the desktop application now follows a single, hand-drawn "Onyx" design language — the floating toolbar, the logo menu, the layout picker, the settings page, the About page, the "About current layout" dialog, the layout viewer, the auto-correct dictionary and the Harper grammar dialog.
 * **Vector Icon Set**: All icons are now drawn as resolution independent vector art (`MatraKiIcons`) instead of raster PNGs, so they stay crisp on every display and always follow the active theme colour.

@@ -16,6 +16,19 @@ include(CMakeCargo)
 
 find_package(Qt5 COMPONENTS Widgets Network REQUIRED)
 
+# Native microphone capture for voice typing. Required on Windows and macOS;
+# optional on Linux, where voice typing falls back to ALSA's `arecord`.
+if (WIN32 OR APPLE)
+    find_package(Qt5Multimedia REQUIRED)
+else ()
+    find_package(Qt5Multimedia QUIET)
+endif ()
+if (Qt5Multimedia_FOUND)
+    message(STATUS "Voice typing: Qt Multimedia capture enabled")
+else ()
+    message(STATUS "Voice typing: Qt Multimedia not found, using arecord fallback")
+endif ()
+
 # Get system information. WIN32 and APPLE are defined by CMake
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(OS_LINUX 1)
@@ -32,6 +45,19 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG -pipe -fomit-frame-pointer")
 elseif (MSVC)
     add_compile_options(/utf-8)
+    # Release: full speed optimisation, function-level linking and dead code
+    # removal; whole program optimisation (LTCG) can be turned off with
+    # -DMATRAKI_MSVC_LTCG=OFF.
+    option(MATRAKI_MSVC_LTCG "Use /GL + /LTCG for MSVC release builds" ON)
+    set(CMAKE_CXX_FLAGS_RELEASE "/O2 /Ob2 /Oi /Gy /Gw /DNDEBUG")
+    set(CMAKE_C_FLAGS_RELEASE "/O2 /Ob2 /Oi /Gy /Gw /DNDEBUG")
+    set(MATRAKI_MSVC_LINK_RELEASE "/OPT:REF /OPT:ICF")
+    if (MATRAKI_MSVC_LTCG)
+        string(APPEND CMAKE_CXX_FLAGS_RELEASE " /GL")
+        string(APPEND CMAKE_C_FLAGS_RELEASE " /GL")
+        string(APPEND MATRAKI_MSVC_LINK_RELEASE " /LTCG")
+    endif ()
+    string(APPEND CMAKE_EXE_LINKER_FLAGS_RELEASE " ${MATRAKI_MSVC_LINK_RELEASE}")
 endif ()
 
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")

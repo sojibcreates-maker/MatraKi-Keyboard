@@ -6,6 +6,17 @@
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
+ *
+ *  How it works
+ *  ------------
+ *  1. The default microphone is captured natively with QAudioInput and
+ *     converted to 16 kHz / mono / 16-bit PCM (any device format works).
+ *  2. A light RMS voice-activity detector with an adaptive noise floor cuts
+ *     the stream into utterances (speech followed by ~0.8 s of silence).
+ *  3. Each utterance is POSTed asynchronously to Google's speech endpoint
+ *     (the one used by the SpeechRecognition library). Replies may come back
+ *     in any order; text is appended strictly in the order it was spoken.
+ *  Nothing here blocks the UI thread.
  */
 
 #include "VoiceTypingDialog.h"
@@ -13,31 +24,86 @@
 #include "MatraKiLogo.h"
 #include "MatraKiWindowChrome.h"
 #include "ThemeManager.h"
+#include "WinIntegration.h"
 
 #include <QApplication>
+#ifdef MATRAKI_HAVE_QTMULTIMEDIA
+#include <QAudioDeviceInfo>
+#include <QAudioInput>
+#endif
 #include <QCheckBox>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QFile>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
+#include <QMoveEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QStandardPaths>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QScreen>
+#include <QSettings>
 #include <QTimer>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
+#include <QtEndian>
+
+#include <cmath>
+#include <memory>
+#include <cstring>
+
+namespace {
+constexpr int kRate = 16000;
+constexpr int kFrameSamples = 3200;          // 0.2 s
+constexpr int kQuietFramesToEnd = 4;          // 0.8 s of silence ends an utterance
+constexpr int kMaxUtteranceFrames = 60;       // 12 s hard cap per request
+constexpr int kMinUtteranceFrames = 2;        // ignore clicks shorter than 0.4 s
+constexpr double kMinThreshold = 220.0;       // same floor as the old script
+constexpr double kMaxThreshold = 2200.0;
+
+const char *kSpeechUrl = "http://www.google.com/speech-api/v2/recognize";
+const char *kSpeechKey = "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
+
+QString hotkeyHint() {
+#ifdef _WIN32
+  return QStringLiteral("শর্টকাট: Ctrl+Shift+Space — যেকোনো অ্যাপ থেকে ভয়েস টাইপিং চালু/বন্ধ করুন");
+#else
+  return QString();
+#endif
+}
+
+QSettings &store() {
+  static QSettings s(QStringLiteral("MatraKi"), QStringLiteral("Keyboard"));
+  return s;
+}
+} // namespace
 
 VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
-  setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
+  setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
   setAttribute(Qt::WA_TranslucentBackground);
   setWindowTitle(QStringLiteral("MatraKi · লাইভ ভয়েস টাইপিং"));
+  setMinimumSize(420, 340);
   resize(580, 460);
   new MatraKiWindowDrag(this);
 
   elapsedTimer_ = new QTimer(this);
   elapsedTimer_->setInterval(1000);
   connect(elapsedTimer_, &QTimer::timeout, this, &VoiceTypingDialog::onTimerTick);
+
+  nam_ = new QNetworkAccessManager(this);
+  connect(nam_, &QNetworkAccessManager::finished, this, &VoiceTypingDialog::onReplyFinished);
 
   auto *outer = new QVBoxLayout(this);
   outer->setContentsMargins(10, 10, 10, 10);
@@ -48,7 +114,7 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
 
   auto *root = new QVBoxLayout(card_);
   root->setContentsMargins(22, 18, 22, 18);
-  root->setSpacing(12);
+  root->setSpacing(10);
 
   /* Header */
   auto *header = new QHBoxLayout();
@@ -61,6 +127,7 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
   titleCol->setSpacing(2);
   lblTitle_ = new QLabel(QStringLiteral("লাইভ ভয়েস টাইপিং (Real-Time)"), card_);
   lblSub_ = new QLabel(QStringLiteral("কথা বলার সাথে সাথেই লাইভ বাংলা ও ইংরেজি টেক্সট হবে"), card_);
+  lblSub_->setWordWrap(true);
   titleCol->addWidget(lblTitle_);
   titleCol->addWidget(lblSub_);
   header->addLayout(titleCol, 1);
@@ -69,6 +136,7 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
   btnClose_->setObjectName(QStringLiteral("btnClose"));
   btnClose_->setFixedSize(30, 30);
   btnClose_->setCursor(Qt::PointingHandCursor);
+  btnClose_->setToolTip(QStringLiteral("বন্ধ করুন"));
   connect(btnClose_, &QPushButton::clicked, this, &QDialog::close);
   header->addWidget(btnClose_);
   root->addLayout(header);
@@ -80,10 +148,13 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
   comboLang_ = new QComboBox(card_);
   comboLang_->addItem(QStringLiteral("বাংলা (bn-BD)"), QStringLiteral("bn-BD"));
   comboLang_->addItem(QStringLiteral("English (en-US)"), QStringLiteral("en-US"));
+  comboLang_->setToolTip(QStringLiteral("কোন ভাষায় কথা বলবেন"));
+  connect(comboLang_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { saveState(); });
 
   btnRecord_ = new QPushButton(QStringLiteral("লাইভ বলা শুরু করুন"), card_);
   btnRecord_->setObjectName(QStringLiteral("btnPrimary"));
   btnRecord_->setCursor(Qt::PointingHandCursor);
+  btnRecord_->setMinimumWidth(150);
   connect(btnRecord_, &QPushButton::clicked, this, &VoiceTypingDialog::toggleRecording);
 
   auto *btnWebVoice = new QPushButton(QStringLiteral("ওয়েব ভয়েস"), card_);
@@ -100,14 +171,40 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
 
   chkAutoType_ = new QCheckBox(QStringLiteral("বলার সাথে সাথে সক্রিয় অ্যাপে অটো-পেস্ট করুন"), card_);
   chkAutoType_->setChecked(false);
+  connect(chkAutoType_, &QCheckBox::toggled, this, [this](bool) { saveState(); });
   root->addWidget(chkAutoType_);
 
+  levelBar_ = new QProgressBar(card_);
+  levelBar_->setObjectName(QStringLiteral("levelBar"));
+  levelBar_->setRange(0, 100);
+  levelBar_->setValue(0);
+  levelBar_->setTextVisible(false);
+  levelBar_->setFixedHeight(6);
+  levelBar_->setToolTip(QStringLiteral("মাইক্রোফোনের শব্দের মাত্রা"));
+  root->addWidget(levelBar_);
+
+  auto *statusRow = new QHBoxLayout();
+  statusRow->setSpacing(8);
   lblStatus_ = new QLabel(QStringLiteral("প্রস্তুত — বাটনে ক্লিক করে কথা বলুন, সাথে সাথেই লেখা হবে"), card_);
-  root->addWidget(lblStatus_);
+  lblStatus_->setWordWrap(true);
+  statusRow->addWidget(lblStatus_, 1);
+  btnPrivacy_ = new QPushButton(QStringLiteral("মাইক্রোফোন সেটিংস"), card_);
+  btnPrivacy_->setCursor(Qt::PointingHandCursor);
+  btnPrivacy_->setToolTip(QStringLiteral("Windows Settings → Privacy → Microphone খুলুন"));
+  btnPrivacy_->setVisible(false);
+  connect(btnPrivacy_, &QPushButton::clicked, this, []() { WinIntegration::openMicrophonePrivacySettings(); });
+  statusRow->addWidget(btnPrivacy_, 0, Qt::AlignTop);
+  root->addLayout(statusRow);
 
   editResult_ = new QPlainTextEdit(card_);
   editResult_->setPlaceholderText(QStringLiteral("আপনি কথা বলার সাথে সাথেই লাইভ টেক্সট এখানে যুক্ত হতে থাকবে..."));
+  editResult_->setMinimumHeight(90);
   root->addWidget(editResult_, 1);
+
+  lblHotkey_ = new QLabel(hotkeyHint(), card_);
+  lblHotkey_->setWordWrap(true);
+  lblHotkey_->setVisible(!lblHotkey_->text().isEmpty());
+  root->addWidget(lblHotkey_);
 
   /* Footer */
   auto *footer = new QHBoxLayout();
@@ -130,13 +227,32 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
   footer->addWidget(btnPaste_);
   root->addLayout(footer);
 
+  /* Restore the last language, auto-paste choice and window position. */
+  {
+    const QSignalBlocker b1(comboLang_);
+    const QSignalBlocker b2(chkAutoType_);
+    setLanguage(store().value(QStringLiteral("voice/language"), QStringLiteral("bn-BD")).toString());
+    chkAutoType_->setChecked(store().value(QStringLiteral("voice/autoPaste"), false).toBool());
+  }
+  const QPoint savedPos = store().value(QStringLiteral("voice/position")).toPoint();
+  if (!savedPos.isNull()) {
+    const QScreen *scr = QGuiApplication::screenAt(savedPos + QPoint(40, 40));
+    if (scr) move(savedPos);
+  }
+
   connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &VoiceTypingDialog::applyTheme);
   applyTheme();
 }
 
 VoiceTypingDialog::~VoiceTypingDialog() {
-  stopLiveStream();
+  /* No signals while being destroyed: listeners may already be gone. */
+  blockSignals(true);
+  stopRecording();
 }
+
+/* ------------------------------------------------------------------ */
+/*  Appearance & state                                                */
+/* ------------------------------------------------------------------ */
 
 void VoiceTypingDialog::applyTheme() {
   const MatraKiPalette p = ThemeManager::instance().palette();
@@ -151,223 +267,630 @@ void VoiceTypingDialog::applyTheme() {
       "QPushButton#btnPrimary { background:%7; color:%8; border:1px solid %7; }"
       "QPushButton#btnPrimary:hover { background:%9; }"
       "QPushButton#btnClose { background:transparent; border:1px solid transparent; border-radius:15px; padding:0; }"
-      "QPushButton#btnClose:hover { background:%6; border-color:%2; }")
+      "QPushButton#btnClose:hover { background:%6; border-color:%2; }"
+      "QProgressBar#levelBar { background:%4; border:none; border-radius:3px; }"
+      "QProgressBar#levelBar::chunk { background:%5; border-radius:3px; }")
       .arg(p.surface, p.border, p.text, p.bg, p.accent, p.surfaceAlt, p.brand, p.onBrand, p.brandHover));
 
   lblTitle_->setStyleSheet(QStringLiteral("color:%1; font-size:16px; font-weight:700;").arg(p.text));
   lblSub_->setStyleSheet(QStringLiteral("color:%1; font-size:12px;").arg(p.textMuted));
+  lblHotkey_->setStyleSheet(QStringLiteral("color:%1; font-size:11.5px;").arg(p.textMuted));
   lblStatus_->setStyleSheet(QStringLiteral("color:%1; font-size:12.5px; font-weight:600;").arg(p.accent));
   btnClose_->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, p.icon, 16)));
   btnRecord_->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.onBrand, 16)));
 }
 
-void VoiceTypingDialog::toggleRecording() {
+QString VoiceTypingDialog::language() const {
+  return comboLang_->currentData().toString();
+}
+
+void VoiceTypingDialog::setLanguage(const QString &code) {
+  const int idx = comboLang_->findData(code);
+  if (idx >= 0) comboLang_->setCurrentIndex(idx);
+}
+
+void VoiceTypingDialog::saveState() {
+  store().setValue(QStringLiteral("voice/language"), language());
+  store().setValue(QStringLiteral("voice/autoPaste"), chkAutoType_->isChecked());
+}
+
+void VoiceTypingDialog::setStatus(const QString &text, bool error) {
+  const MatraKiPalette p = ThemeManager::instance().palette();
+  lblStatus_->setStyleSheet(QStringLiteral("color:%1; font-size:12.5px; font-weight:600;")
+                                .arg(error ? p.danger : p.accent));
+  lblStatus_->setText(text);
+  if (!error) btnPrivacy_->setVisible(false);
+}
+
+void VoiceTypingDialog::showError(const QString &text, bool offerPrivacySettings) {
+  setStatus(text, true);
+#ifdef _WIN32
+  btnPrivacy_->setVisible(offerPrivacySettings);
+#else
+  Q_UNUSED(offerPrivacySettings);
+  btnPrivacy_->setVisible(false);
+#endif
+}
+
+void VoiceTypingDialog::updateRecordButton() {
   if (recording_) {
-    stopLiveStream();
+    btnRecord_->setText(QStringLiteral("থামান  %1:%2")
+                            .arg(elapsedSec_ / 60, 2, 10, QLatin1Char('0'))
+                            .arg(elapsedSec_ % 60, 2, 10, QLatin1Char('0')));
   } else {
-    startLiveStream();
+    btnRecord_->setText(QStringLiteral("লাইভ বলা শুরু করুন"));
   }
 }
 
-void VoiceTypingDialog::startLiveStream() {
-  stopLiveStream();
-  stdoutBuf_.clear();
+void VoiceTypingDialog::closeEvent(QCloseEvent *event) {
+  /* Never keep the microphone open behind a closed window. */
+  stopRecording();
+  store().setValue(QStringLiteral("voice/position"), pos());
+  QDialog::closeEvent(event);
+}
 
-  const QString lang = comboLang_->currentData().toString();
+void VoiceTypingDialog::moveEvent(QMoveEvent *event) {
+  QDialog::moveEvent(event);
+  if (isVisible()) store().setValue(QStringLiteral("voice/position"), pos());
+}
 
-  // Real-time VAD-segmented streaming speech recognition worker
-  const QString workerPy = QStringLiteral(
-      "import array, concurrent.futures, math, signal, subprocess, sys\n"
-      "try:\n"
-      "    import speech_recognition as sr\n"
-      "except ImportError:\n"
-      "    print('ERR:NO_SR', flush=True); sys.exit(2)\n"
-      "lang = sys.argv[1]\n"
-      "r = sr.Recognizer()\n"
-      "pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)\n"
-      "if sys.platform.startswith('win'):\n"
-      "    cmd = ['ffmpeg', '-loglevel', 'quiet', '-f', 'dshow', '-i', 'audio=default', '-ar', '16000', '-ac', '1', '-f', 's16le', '-']\n"
-      "elif sys.platform == 'darwin':\n"
-      "    cmd = ['ffmpeg', '-loglevel', 'quiet', '-f', 'avfoundation', '-i', ':0', '-ar', '16000', '-ac', '1', '-f', 's16le', '-']\n"
-      "else:\n"
-      "    cmd = ['arecord', '-q', '-f', 'S16_LE', '-r', '16000', '-c', '1', '-t', 'raw']\n"
-      "try:\n"
-      "    cap = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)\n"
-      "except Exception as e:\n"
-      "    print('ERR:MIC:' + str(e), flush=True); sys.exit(3)\n"
-      "running = True\n"
-      "def stop_handler(*_): \n"
-      "    global running\n"
-      "    running = False\n"
-      "    try: cap.terminate()\n"
-      "    except Exception: pass\n"
-      "signal.signal(signal.SIGTERM, stop_handler)\n"
-      "signal.signal(signal.SIGINT, stop_handler)\n"
-      "def recognize_chunk(pcm_bytes):\n"
-      "    try:\n"
-      "        audio = sr.AudioData(pcm_bytes, 16000, 2)\n"
-      "        txt = r.recognize_google(audio, language=lang)\n"
-      "        if txt and txt.strip():\n"
-      "            print('TEXT:' + txt.strip(), flush=True)\n"
-      "    except sr.UnknownValueError:\n"
-      "        pass\n"
-      "    except sr.RequestError as e:\n"
-      "        print('STATUS:নেটওয়ার্ক সমস্যা — ' + str(e), flush=True)\n"
-      "    except Exception:\n"
-      "        pass\n"
-      "FRAME_BYTES = 6400  # 0.2s @ 16kHz 16-bit mono\n"
-      "buf = bytearray()\n"
-      "speaking = False\n"
-      "quiet_frames = 0\n"
-      "print('STATUS:● লাইভ শুনছি... কথা বলুন', flush=True)\n"
-      "while running:\n"
-      "    chunk = cap.stdout.read(FRAME_BYTES)\n"
-      "    if not chunk:\n"
-      "        break\n"
-      "    samples = array.array('h')\n"
-      "    samples.frombytes(chunk[:len(chunk) - (len(chunk) % 2)])\n"
-      "    rms = math.sqrt(sum(s * s for s in samples) / max(1, len(samples)))\n"
-      "    if rms > 220:\n"
-      "        if not speaking:\n"
-      "            speaking = True\n"
-      "            print('STATUS:● কথা শনাক্ত হচ্ছে...', flush=True)\n"
-      "        buf.extend(chunk)\n"
-      "        quiet_frames = 0\n"
-      "    elif speaking:\n"
-      "        buf.extend(chunk)\n"
-      "        quiet_frames += 1\n"
-      "    if speaking and (quiet_frames >= 3 or len(buf) >= FRAME_BYTES * 20):\n"
-      "        pcm = bytes(buf)\n"
-      "        buf.clear()\n"
-      "        speaking = False\n"
-      "        quiet_frames = 0\n"
-      "        pool.submit(recognize_chunk, pcm)\n"
-      "if len(buf) >= FRAME_BYTES * 2:\n"
-      "    pool.submit(recognize_chunk, bytes(buf))\n"
-      "pool.shutdown(wait=True)\n");
+void VoiceTypingDialog::setTargetWindow(quintptr hwnd) {
+  if (hwnd && !WinIntegration::isOwnWindow(hwnd)) targetHwnd_ = hwnd;
+}
 
-  streamProc_ = new QProcess(this);
-  connect(streamProc_, &QProcess::readyReadStandardOutput, this, &VoiceTypingDialog::onStreamOutput);
-  connect(streamProc_, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-          this, &VoiceTypingDialog::onStreamFinished);
-  streamProc_->start(QStringLiteral("python3"), {QStringLiteral("-u"), QStringLiteral("-c"), workerPy, lang});
-
-  if (!streamProc_->waitForStarted(1200)) {
-    lblStatus_->setText(QStringLiteral("লাইভ ভয়েস ইঞ্জিন চালু করা যায়নি।"));
+void VoiceTypingDialog::toggleHotkeySession(quintptr targetHwnd) {
+  if (recording_) {
+    stopRecording();
     return;
   }
+  setTargetWindow(targetHwnd);
+  hotkeySession_ = true;
+  chkAutoType_->setChecked(true);
+  if (!isVisible()) {
+    /* Show the panel but leave keyboard focus in the user's app. */
+    setAttribute(Qt::WA_ShowWithoutActivating, true);
+    show();
+    setAttribute(Qt::WA_ShowWithoutActivating, false);
+  }
+  raise();
+  startRecording();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Capture                                                           */
+/* ------------------------------------------------------------------ */
+
+void VoiceTypingDialog::toggleRecording() {
+  if (recording_) {
+    stopRecording();
+  } else {
+    hotkeySession_ = false;
+    startRecording();
+  }
+}
+
+void VoiceTypingDialog::startRecording() {
+  if (recording_) return;
+  networkErrorShown_ = false;
+
+  monoIn_.clear();
+  resamplePos_ = 0.0;
+  pcm16_.clear();
+  utterance_.clear();
+  preRoll_.clear();
+  speaking_ = false;
+  quietFrames_ = 0;
+  utterFrames_ = 0;
+  noiseFloor_ = 120.0;
+  capturedSamples_ = 0;
+  peakSinceStart_ = 0;
+
+  /* Developer hook: MATRAKI_VOICE_TEST_PCM=/path/to/16k-mono-s16le.raw feeds a
+     recording through the whole pipeline (VAD, recognition, paste) in real
+     time, without a microphone. */
+  const QString testPcm = qEnvironmentVariable("MATRAKI_VOICE_TEST_PCM");
+  if (!testPcm.isEmpty()) {
+    QFile f(testPcm);
+    if (f.open(QIODevice::ReadOnly)) {
+      auto data = std::make_shared<QByteArray>(f.readAll() + QByteArray(kRate * 2 * 2, '\0'));
+      auto offset = std::make_shared<int>(0);
+      inRate_ = kRate; inChannels_ = 1; inKind_ = S16; inBigEndian_ = false; fastPath_ = true;
+      auto *feeder = new QTimer(this);
+      feeder->setInterval(100);
+      connect(feeder, &QTimer::timeout, this, [this, feeder, data, offset]() {
+        if (!recording_ || *offset >= data->size()) { feeder->deleteLater(); return; }
+        const QByteArray chunk = data->mid(*offset, kRate / 10 * 2);
+        *offset += chunk.size();
+        convertAndProcess(chunk);
+      });
+      feeder->start();
+      recording_ = true;
+      elapsedSec_ = 0;
+      elapsedTimer_->start();
+      updateRecordButton();
+      setStatus(QStringLiteral("● পরীক্ষামূলক অডিও চালানো হচ্ছে..."));
+      emit recordingChanged(true);
+      return;
+    }
+  }
+
+#ifdef MATRAKI_HAVE_QTMULTIMEDIA
+  const QAudioDeviceInfo dev = QAudioDeviceInfo::defaultInputDevice();
+  if (dev.isNull()) {
+    showError(QStringLiteral("কোনো মাইক্রোফোন পাওয়া যায়নি। মাইক্রোফোন/হেডসেট সংযুক্ত করে আবার চেষ্টা করুন।"), true);
+    return;
+  }
+
+  QAudioFormat want;
+  want.setSampleRate(kRate);
+  want.setChannelCount(1);
+  want.setSampleSize(16);
+  want.setSampleType(QAudioFormat::SignedInt);
+  want.setByteOrder(QAudioFormat::LittleEndian);
+  want.setCodec(QStringLiteral("audio/pcm"));
+
+  const QAudioFormat fmt = dev.isFormatSupported(want) ? want : dev.nearestFormat(want);
+  bool usable = fmt.isValid() && fmt.channelCount() > 0 && fmt.sampleRate() > 0;
+  if (fmt.sampleType() == QAudioFormat::SignedInt && fmt.sampleSize() == 16) inKind_ = S16;
+  else if (fmt.sampleType() == QAudioFormat::SignedInt && fmt.sampleSize() == 32) inKind_ = S32;
+  else if (fmt.sampleType() == QAudioFormat::Float && fmt.sampleSize() == 32) inKind_ = F32;
+  else if (fmt.sampleType() == QAudioFormat::UnSignedInt && fmt.sampleSize() == 8) inKind_ = U8;
+  else usable = false;
+  if (!usable) {
+    showError(QStringLiteral("এই মাইক্রোফোনের অডিও ফরম্যাট সমর্থিত নয়। অন্য মাইক্রোফোন বেছে নিন।"), true);
+    return;
+  }
+  inRate_ = fmt.sampleRate();
+  inChannels_ = fmt.channelCount();
+  inBigEndian_ = fmt.byteOrder() == QAudioFormat::BigEndian;
+  fastPath_ = inRate_ == kRate && inChannels_ == 1 && inKind_ == S16 && !inBigEndian_;
+
+  audio_ = new QAudioInput(dev, fmt, this);
+  audio_->setBufferSize(fmt.bytesForDuration(200000));
+  connect(audio_, &QAudioInput::stateChanged, this, [this](QAudio::State state) {
+    if (!audio_ || !recording_) return;
+    if (state == QAudio::StoppedState && audio_->error() != QAudio::NoError) {
+      onAudioFailure(audio_->error() == QAudio::OpenError);
+    }
+  });
+  audioDev_ = audio_->start();
+  if (!audioDev_ || audio_->error() != QAudio::NoError) {
+    const QAudio::Error err = audio_->error();
+    audio_->deleteLater();
+    audio_ = nullptr;
+    audioDev_ = nullptr;
+    if (err == QAudio::OpenError) {
+      showError(QStringLiteral("মাইক্রোফোন চালু করা যায়নি — অন্য কোনো অ্যাপ হয়তো এটি ব্যবহার করছে, অথবা "
+                               "Windows Settings → Privacy → Microphone-এ অনুমতি বন্ধ আছে।"),
+                true);
+    } else {
+      showError(QStringLiteral("মাইক্রোফোন চালু করা যায়নি। মাইক্রোফোন সংযোগ পরীক্ষা করুন।"), true);
+    }
+    return;
+  }
+#else
+  /* Linux build without Qt Multimedia: stream raw PCM from ALSA's arecord
+     asynchronously (no waitFor* calls). */
+  const QString arecord = QStandardPaths::findExecutable(QStringLiteral("arecord"));
+  if (arecord.isEmpty()) {
+    showError(QStringLiteral("মাইক্রোফোন রেকর্ডার (arecord / alsa-utils) পাওয়া যায়নি। alsa-utils ইনস্টল করুন।"), false);
+    return;
+  }
+  inRate_ = kRate;
+  inChannels_ = 1;
+  inKind_ = S16;
+  inBigEndian_ = false;
+  fastPath_ = true;
+  recorder_ = new QProcess(this);
+  recorder_->setReadChannel(QProcess::StandardOutput);
+  connect(recorder_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    if (recording_ && e == QProcess::FailedToStart) onAudioFailure(false);
+  });
+  connect(recorder_, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+          [this](int, QProcess::ExitStatus) {
+            if (recording_) onAudioFailure(false);
+          });
+  recorder_->start(arecord, {QStringLiteral("-q"), QStringLiteral("-f"), QStringLiteral("S16_LE"),
+                             QStringLiteral("-r"), QString::number(kRate), QStringLiteral("-c"),
+                             QStringLiteral("1"), QStringLiteral("-t"), QStringLiteral("raw")});
+  audioDev_ = recorder_;
+#endif
+  connect(audioDev_, &QIODevice::readyRead, this, &VoiceTypingDialog::onAudioReady);
 
   recording_ = true;
   elapsedSec_ = 0;
   elapsedTimer_->start();
-  btnRecord_->setText(QStringLiteral("লাইভ থামান (00:00)"));
-  lblStatus_->setText(QStringLiteral("● লাইভ শুনছি... কথা বলুন"));
+  updateRecordButton();
+  setStatus(hotkeySession_ ? QStringLiteral("● লাইভ শুনছি... কথা বলুন — লেখা আপনার অ্যাপে চলে যাবে")
+                           : QStringLiteral("● লাইভ শুনছি... কথা বলুন"));
+  if (WinIntegration::microphoneBlockedByPrivacy()) {
+    /* Windows still opens the device but feeds silence; tell the user why. */
+    showError(QStringLiteral("মাইক্রোফোন ব্যবহারের অনুমতি বন্ধ আছে। Windows Settings → Privacy & security → "
+                             "Microphone থেকে \"Let desktop apps access your microphone\" চালু করুন।"),
+              true);
+  }
+  emit recordingChanged(true);
+}
+
+void VoiceTypingDialog::stopRecording() {
+  const bool wasRecording = recording_;
+  recording_ = false;
+  if (elapsedTimer_) elapsedTimer_->stop();
+
+  if (audioDev_) {
+    /* Drain what is already buffered so the last words are not lost. */
+    disconnect(audioDev_, nullptr, this, nullptr);
+    const QByteArray tail = audioDev_->readAll();
+    if (!tail.isEmpty()) convertAndProcess(tail);
+    audioDev_ = nullptr;
+  }
+#ifdef MATRAKI_HAVE_QTMULTIMEDIA
+  if (audio_) {
+    disconnect(audio_, nullptr, this, nullptr);
+    audio_->stop();
+    audio_->deleteLater();
+    audio_ = nullptr;
+  }
+#endif
+  if (recorder_) {
+    disconnect(recorder_, nullptr, this, nullptr);
+    recorder_->kill();  // asynchronous; the process object reaps itself
+    connect(recorder_, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), recorder_,
+            &QObject::deleteLater);
+    recorder_ = nullptr;
+  }
+
+  if (speaking_ && utterFrames_ >= kMinUtteranceFrames) {
+    submitUtterance();
+  }
+  speaking_ = false;
+  utterance_.clear();
+  if (levelBar_) levelBar_->setValue(0);
+
+  if (btnRecord_) updateRecordButton();
+  if (wasRecording) {
+    if (lblStatus_ && !lblStatus_->text().startsWith(QStringLiteral("✓")) && pending_ == 0) {
+      setStatus(QStringLiteral("থামানো হয়েছে।"));
+    } else if (pending_ > 0) {
+      setStatus(QStringLiteral("শেষ অংশটি লেখায় রূপান্তর হচ্ছে..."));
+    }
+    hotkeySession_ = false;
+    emit recordingChanged(false);
+  }
+}
+
+void VoiceTypingDialog::onAudioFailure(bool permissionLike) {
+  stopRecording();
+  if (permissionLike) {
+    showError(QStringLiteral("মাইক্রোফোন ব্যবহারের অনুমতি পাওয়া যায়নি। Windows Settings → Privacy → Microphone "
+                             "থেকে অনুমতি দিন।"),
+              true);
+  } else {
+    showError(QStringLiteral("মাইক্রোফোন বিচ্ছিন্ন হয়ে গেছে বা কাজ করছে না। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"), true);
+  }
 }
 
 void VoiceTypingDialog::onTimerTick() {
   ++elapsedSec_;
-  btnRecord_->setText(QStringLiteral("লাইভ থামান (%1:%2)")
-                          .arg(elapsedSec_ / 60, 2, 10, QLatin1Char('0'))
-                          .arg(elapsedSec_ % 60, 2, 10, QLatin1Char('0')));
+  updateRecordButton();
+
+  /* A device that delivers only digital silence for a few seconds is almost
+     always blocked by the privacy switch (Windows feeds zeros then). */
+  if (recording_ && elapsedSec_ == 4 && capturedSamples_ > kRate && peakSinceStart_ == 0) {
+    showError(QStringLiteral("মাইক্রোফোন থেকে কোনো শব্দ আসছে না। মাইক মিউট আছে কি না দেখুন, অথবা "
+                             "Windows Settings → Privacy → Microphone-এ অনুমতি দিন।"),
+              true);
+  }
 }
 
-void VoiceTypingDialog::stopLiveStream() {
-  recording_ = false;
-  elapsedTimer_->stop();
-  btnRecord_->setText(QStringLiteral("লাইভ বলা শুরু করুন"));
+void VoiceTypingDialog::onAudioReady() {
+  if (!audioDev_) return;
+  const QByteArray raw = audioDev_->readAll();
+  if (!raw.isEmpty()) convertAndProcess(raw);
+}
 
-  if (streamProc_) {
-    if (streamProc_->state() != QProcess::NotRunning) {
-      streamProc_->terminate();
-      if (!streamProc_->waitForFinished(1200)) {
-        streamProc_->kill();
-        streamProc_->waitForFinished(400);
+void VoiceTypingDialog::convertAndProcess(const QByteArray &raw) {
+  if (fastPath_) {
+    const int count = raw.size() / 2;
+    QVector<qint16> tmp(count);
+    std::memcpy(tmp.data(), raw.constData(), size_t(count) * 2);
+    processPcm16(tmp.constData(), count);
+    return;
+  }
+
+  /* Generic path: decode -> downmix to mono float -> linear resample. */
+  const int ch = inChannels_;
+  const int bytesPerSample = (inKind_ == S16) ? 2 : (inKind_ == U8 ? 1 : 4);
+  const int frameBytes = bytesPerSample * ch;
+  if (frameBytes <= 0) return;
+  const int frames = raw.size() / frameBytes;
+  const bool be = inBigEndian_;
+  const uchar *src = reinterpret_cast<const uchar *>(raw.constData());
+
+  monoIn_.reserve(monoIn_.size() + frames);
+  for (int f = 0; f < frames; ++f) {
+    double acc = 0.0;
+    for (int c = 0; c < ch; ++c) {
+      const uchar *s = src + (f * ch + c) * bytesPerSample;
+      double v = 0.0;
+      if (inKind_ == S16) {
+        v = be ? qFromBigEndian<qint16>(s) : qFromLittleEndian<qint16>(s);
+      } else if (inKind_ == S32) {
+        v = (be ? qFromBigEndian<qint32>(s) : qFromLittleEndian<qint32>(s)) / 65536.0;
+      } else if (inKind_ == F32) {
+        quint32 bits = be ? qFromBigEndian<quint32>(s) : qFromLittleEndian<quint32>(s);
+        float fv;
+        std::memcpy(&fv, &bits, sizeof(fv));
+        v = double(fv) * 32767.0;
+      } else if (inKind_ == U8) {
+        v = (int(*s) - 128) * 256.0;
+      }
+      acc += v;
+    }
+    monoIn_.append(float(acc / ch));
+  }
+
+  const double ratio = double(inRate_) / kRate;
+  QVector<qint16> out;
+  out.reserve(int(monoIn_.size() / ratio) + 2);
+  while (resamplePos_ + 1.0 < monoIn_.size()) {
+    const int i = int(resamplePos_);
+    const double frac = resamplePos_ - i;
+    const double v = monoIn_[i] * (1.0 - frac) + monoIn_[i + 1] * frac;
+    out.append(qint16(qBound(-32768.0, v, 32767.0)));
+    resamplePos_ += ratio;
+  }
+  const int consumed = qMin(int(resamplePos_), monoIn_.size());
+  if (consumed > 0) {
+    monoIn_.remove(0, consumed);
+    resamplePos_ -= consumed;
+  }
+  if (!out.isEmpty()) processPcm16(out.constData(), out.size());
+}
+
+void VoiceTypingDialog::processPcm16(const qint16 *samples, int count) {
+  capturedSamples_ += count;
+  pcm16_.reserve(pcm16_.size() + count);
+  for (int i = 0; i < count; ++i) pcm16_.append(samples[i]);
+
+  int offset = 0;
+  while (pcm16_.size() - offset >= kFrameSamples) {
+    handleFrame(pcm16_.constData() + offset, kFrameSamples);
+    offset += kFrameSamples;
+  }
+  if (offset > 0) pcm16_.remove(0, offset);
+}
+
+void VoiceTypingDialog::handleFrame(const qint16 *frame, int count) {
+  double sum = 0.0;
+  int peak = 0;
+  for (int i = 0; i < count; ++i) {
+    const int s = frame[i];
+    sum += double(s) * s;
+    peak = qMax(peak, qAbs(s));
+  }
+  const double rms = std::sqrt(sum / qMax(1, count));
+  peakSinceStart_ = qMax(peakSinceStart_, peak);
+
+  /* Level meter: roughly logarithmic so quiet speech still moves it. */
+  if (levelBar_) {
+    const double db = rms > 1.0 ? 20.0 * std::log10(rms / 32768.0) : -90.0; // -90..0
+    levelBar_->setValue(qBound(0, int((db + 60.0) * 100.0 / 60.0), 100));
+  }
+
+  const double threshold = qBound(kMinThreshold, noiseFloor_ * 2.5, kMaxThreshold);
+  const QByteArray bytes(reinterpret_cast<const char *>(frame), count * int(sizeof(qint16)));
+
+  if (rms > threshold) {
+    if (!speaking_) {
+      speaking_ = true;
+      utterance_ = preRoll_;  // keep the syllable that triggered detection
+      utterFrames_ = preRoll_.isEmpty() ? 0 : 1;
+      setStatus(QStringLiteral("● কথা শনাক্ত হচ্ছে..."));
+    }
+    utterance_.append(bytes);
+    ++utterFrames_;
+    quietFrames_ = 0;
+  } else {
+    if (speaking_) {
+      utterance_.append(bytes);
+      ++utterFrames_;
+      ++quietFrames_;
+    } else {
+      noiseFloor_ = noiseFloor_ * 0.92 + rms * 0.08;
+    }
+    preRoll_ = bytes;
+  }
+
+  if (speaking_ && (quietFrames_ >= kQuietFramesToEnd || utterFrames_ >= kMaxUtteranceFrames)) {
+    if (utterFrames_ - quietFrames_ >= kMinUtteranceFrames || utterFrames_ >= kMaxUtteranceFrames) {
+      submitUtterance();
+    }
+    speaking_ = false;
+    quietFrames_ = 0;
+    utterFrames_ = 0;
+    utterance_.clear();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Recognition                                                       */
+/* ------------------------------------------------------------------ */
+
+void VoiceTypingDialog::submitUtterance() {
+  if (utterance_.isEmpty()) return;
+
+  QUrl url(QString::fromLatin1(kSpeechUrl));
+  QUrlQuery q;
+  q.addQueryItem(QStringLiteral("client"), QStringLiteral("chromium"));
+  q.addQueryItem(QStringLiteral("lang"), language());
+  q.addQueryItem(QStringLiteral("key"), QString::fromLatin1(kSpeechKey));
+  url.setQuery(q);
+
+  QNetworkRequest req(url);
+  req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("audio/l16; rate=16000"));
+  req.setHeader(QNetworkRequest::UserAgentHeader,
+                QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) MatraKi/%1").arg(QStringLiteral(PROJECT_VERSION)));
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+  req.setTransferTimeout(20000);
+#endif
+  const int seq = nextSeq_++;
+  req.setAttribute(QNetworkRequest::User, seq);
+  ++pending_;
+  nam_->post(req, utterance_);
+  utterance_.clear();
+}
+
+void VoiceTypingDialog::onReplyFinished(QNetworkReply *reply) {
+  reply->deleteLater();
+  --pending_;
+  const int seq = reply->request().attribute(QNetworkRequest::User).toInt();
+  QString text;
+
+  if (reply->error() != QNetworkReply::NoError) {
+    const QNetworkReply::NetworkError e = reply->error();
+    const bool offline = e == QNetworkReply::HostNotFoundError || e == QNetworkReply::ConnectionRefusedError ||
+                         e == QNetworkReply::TimeoutError || e == QNetworkReply::TemporaryNetworkFailureError ||
+                         e == QNetworkReply::NetworkSessionFailedError || e == QNetworkReply::UnknownNetworkError ||
+                         e == QNetworkReply::OperationCanceledError;
+    if (!networkErrorShown_) {
+      networkErrorShown_ = true;
+      if (offline) {
+        showError(QStringLiteral("ইন্টারনেট সংযোগ নেই — ভয়েস টাইপিংয়ের জন্য ইন্টারনেট প্রয়োজন। সংযোগ ঠিক করে আবার বলুন।"),
+                  false);
+      } else {
+        const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        showError(QStringLiteral("স্পিচ সার্ভার সাড়া দেয়নি (কোড %1)। একটু পরে আবার চেষ্টা করুন।").arg(http), false);
       }
     }
-    streamProc_->deleteLater();
-    streamProc_ = nullptr;
-  }
-}
-
-void VoiceTypingDialog::onStreamOutput() {
-  if (!streamProc_) return;
-  stdoutBuf_ += QString::fromUtf8(streamProc_->readAllStandardOutput());
-  int nl = -1;
-  while ((nl = stdoutBuf_.indexOf(QLatin1Char('\n'))) != -1) {
-    const QString line = stdoutBuf_.left(nl).trimmed();
-    stdoutBuf_.remove(0, nl + 1);
-    if (line.startsWith(QStringLiteral("TEXT:"))) {
-      appendRecognizedText(line.mid(5).trimmed());
-    } else if (line.startsWith(QStringLiteral("STATUS:"))) {
-      lblStatus_->setText(line.mid(7).trimmed());
-    } else if (line.startsWith(QStringLiteral("ERR:NO_SR"))) {
-      lblStatus_->setText(QStringLiteral("SpeechRecognition ইনস্টল নেই — 'ওয়েব ভয়েস' ব্যবহার করুন।"));
-      stopLiveStream();
-    } else if (line.startsWith(QStringLiteral("ERR:MIC:"))) {
-      lblStatus_->setText(QStringLiteral("মাইক্রোফোন চালু করা যায়নি: %1").arg(line.mid(8)));
-      stopLiveStream();
+  } else {
+    networkErrorShown_ = false;
+    /* The endpoint answers with one JSON object per line; the first lines
+       are usually {"result":[]}. Take the first real transcript. */
+    const QList<QByteArray> lines = reply->readAll().split('\n');
+    for (const QByteArray &line : lines) {
+      const QByteArray trimmed = line.trimmed();
+      if (trimmed.isEmpty()) continue;
+      const QJsonDocument doc = QJsonDocument::fromJson(trimmed);
+      const QJsonArray result = doc.object().value(QStringLiteral("result")).toArray();
+      if (result.isEmpty()) continue;
+      const QJsonArray alts = result.at(0).toObject().value(QStringLiteral("alternative")).toArray();
+      if (alts.isEmpty()) continue;
+      text = alts.at(0).toObject().value(QStringLiteral("transcript")).toString().trimmed();
+      if (!text.isEmpty()) break;
     }
   }
+
+  results_.insert(seq, text);
+  flushResultsInOrder();
+
+  if (!recording_ && pending_ == 0 && !lblStatus_->text().startsWith(QStringLiteral("✓")) &&
+      !btnPrivacy_->isVisible() && !networkErrorShown_) {
+    setStatus(QStringLiteral("থামানো হয়েছে।"));
+  }
 }
 
-void VoiceTypingDialog::onStreamFinished(int) {
-  if (recording_) {
-    recording_ = false;
-    elapsedTimer_->stop();
-    btnRecord_->setText(QStringLiteral("লাইভ বলা শুরু করুন"));
+void VoiceTypingDialog::flushResultsInOrder() {
+  while (results_.contains(nextToEmit_)) {
+    const QString text = results_.take(nextToEmit_);
+    ++nextToEmit_;
+    if (!text.isEmpty()) appendRecognizedText(text);
   }
 }
 
 void VoiceTypingDialog::appendRecognizedText(const QString &text) {
   if (text.isEmpty()) return;
-  const QString cur = editResult_->toPlainText();
-  const QString next = cur.isEmpty() ? text : (cur + QLatin1Char(' ') + text);
-  editResult_->setPlainText(next);
-  QTextCursor c = editResult_->textCursor();
-  c.movePosition(QTextCursor::End);
-  editResult_->setTextCursor(c);
+  editResult_->moveCursor(QTextCursor::End);
+  if (!editResult_->document()->isEmpty()) editResult_->insertPlainText(QStringLiteral(" "));
+  editResult_->insertPlainText(text);
+  editResult_->ensureCursorVisible();
 
-  if (QClipboard *cb = QApplication::clipboard()) {
-    cb->setText(chkAutoType_->isChecked() ? (text + QLatin1Char(' ')) : next);
-  }
-  lblStatus_->setText(QStringLiteral("✓ লাইভ যুক্ত হয়েছে: \"%1\"").arg(text.left(32)));
+  setStatus(QStringLiteral("✓ লাইভ যুক্ত হয়েছে: \"%1\"").arg(text.left(32)));
 
-#ifndef _WIN32
   if (chkAutoType_->isChecked()) {
-    QProcess::startDetached(QStringLiteral("xdotool"),
-                            {QStringLiteral("key"), QStringLiteral("--clearmodifiers"), QStringLiteral("ctrl+v")});
+    pasteQueue_.append(text + QLatin1Char(' '));
+    pumpPasteQueue();
+  } else if (QClipboard *cb = QApplication::clipboard()) {
+    cb->setText(editResult_->toPlainText());
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Pasting into the user's app                                       */
+/* ------------------------------------------------------------------ */
+
+void VoiceTypingDialog::pumpPasteQueue() {
+  if (pasteBusy_ || pasteQueue_.isEmpty()) return;
+  pasteBusy_ = true;
+  const QString chunk = pasteQueue_.takeFirst();
+  if (QClipboard *cb = QApplication::clipboard()) cb->setText(chunk);
+
+  int delay = 60;
+#ifdef _WIN32
+  const quintptr fg = WinIntegration::foregroundWindow();
+  if (WinIntegration::isOwnWindow(fg) || !fg) {
+    /* Our own window has focus: hand it back to the app the user came from. */
+    if (WinIntegration::isValidWindow(WinIntegration::lastExternalWindow())) targetHwnd_ = WinIntegration::lastExternalWindow();
+    if (WinIntegration::isValidWindow(targetHwnd_)) {
+      WinIntegration::activateWindow(targetHwnd_);
+      delay = 160;
+    } else {
+      setStatus(QStringLiteral("✓ লেখা ক্লিপবোর্ডে আছে — যে অ্যাপে লিখতে চান সেখানে ক্লিক করে Ctrl+V চাপুন"));
+      pasteBusy_ = false;
+      QTimer::singleShot(0, this, &VoiceTypingDialog::pumpPasteQueue);
+      return;
+    }
+  } else {
+    targetHwnd_ = fg;  // the user moved to another app: follow them
   }
 #endif
+
+  QTimer::singleShot(delay, this, [this]() {
+    if (!WinIntegration::sendPasteShortcut()) {
+#ifndef _WIN32
+      setStatus(QStringLiteral("✓ লেখা ক্লিপবোর্ডে আছে — অটো-পেস্টের জন্য xdotool ইনস্টল করুন, অথবা Ctrl+V চাপুন"));
+#endif
+    }
+    /* Give the target app time to read the clipboard before the next chunk. */
+    QTimer::singleShot(180, this, [this]() {
+      pasteBusy_ = false;
+      pumpPasteQueue();
+    });
+  });
 }
 
 void VoiceTypingDialog::copyResult() {
   const QString txt = editResult_->toPlainText().trimmed();
   if (txt.isEmpty()) {
-    lblStatus_->setText(QStringLiteral("কপি করার মতো কোনো টেক্সট নেই।"));
+    setStatus(QStringLiteral("কপি করার মতো কোনো টেক্সট নেই।"));
     return;
   }
   if (QClipboard *cb = QApplication::clipboard()) {
     cb->setText(txt);
-    lblStatus_->setText(QStringLiteral("✓ টেক্সট ক্লিপবোর্ডে কপি হয়েছে!"));
+    setStatus(QStringLiteral("✓ টেক্সট ক্লিপবোর্ডে কপি হয়েছে!"));
   }
 }
 
 void VoiceTypingDialog::pasteToActiveApp() {
   const QString txt = editResult_->toPlainText().trimmed();
-  if (txt.isEmpty()) return;
+  if (txt.isEmpty()) {
+    setStatus(QStringLiteral("পেস্ট করার মতো কোনো টেক্সট নেই।"));
+    return;
+  }
   if (QClipboard *cb = QApplication::clipboard()) {
     cb->setText(txt);
   }
   hide();
-#ifndef _WIN32
-  QTimer::singleShot(180, this, []() {
-    QProcess::startDetached(QStringLiteral("xdotool"),
-                            {QStringLiteral("key"), QStringLiteral("--clearmodifiers"), QStringLiteral("ctrl+v")});
-  });
+#ifdef _WIN32
+  if (WinIntegration::isValidWindow(WinIntegration::lastExternalWindow())) targetHwnd_ = WinIntegration::lastExternalWindow();
+  if (WinIntegration::isValidWindow(targetHwnd_)) {
+    WinIntegration::activateWindow(targetHwnd_);
+  }
 #endif
+  QTimer::singleShot(200, this, []() { WinIntegration::sendPasteShortcut(); });
 }
 
 void VoiceTypingDialog::clearText() {
   editResult_->clear();
-  lblStatus_->setText(QStringLiteral("পরিষ্কার করা হয়েছে।"));
+  setStatus(QStringLiteral("পরিষ্কার করা হয়েছে।"));
 }

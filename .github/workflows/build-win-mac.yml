@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag to attach builds to (e.g. v1.2.0)"
+        description: "GitHub Release tag to attach builds to (e.g. v1.3.0)"
         required: false
-        default: "v1.2.0"
+        default: "v1.3.0"
   release:
     types: [published]
 
@@ -89,6 +89,8 @@ jobs:
           AppVersion=$ver
           AppPublisher=Md Sojib Hossain
           AppPublisherURL=https://sojibcreates-maker.github.io/MatraKi-Keyboard/
+          UninstallDisplayIcon={app}\MatraKi.exe
+          CloseApplications=yes
           DefaultDirName={autopf}\MatraKi-Keyboard
           DefaultGroupName=MatraKi Keyboard
           OutputDir=$PWD\artifacts
@@ -97,8 +99,14 @@ jobs:
           SolidCompression=yes
           ArchitecturesInstallIn64BitMode=x64compatible
 
+          [Tasks]
+          Name: "autostart"; Description: "Start MatraKi Keyboard when Windows starts"; Flags: unchecked
+
           [Files]
           Source: "$stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Registry]
+          Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MatraKi Keyboard"; ValueData: """{app}\MatraKi.exe"" --autostart"; Flags: uninsdeletevalue; Tasks: autostart
 
           [Icons]
           Name: "{group}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"
@@ -113,7 +121,7 @@ jobs:
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.2.0' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.0' }}
         shell: pwsh
         run: |
           gh release upload "$env:TAG" artifacts/* --clobber
@@ -178,6 +186,6 @@ jobs:
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.2.0' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.0' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber

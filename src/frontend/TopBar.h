@@ -54,6 +54,8 @@ class VoiceTypingDialog;
 
 class QSimpleUpdater;
 
+class GlobalHotkey;
+
 class TopBar : public QMainWindow {
 Q_OBJECT
 
@@ -61,6 +63,14 @@ public:
   explicit TopBar(QWidget *parent = nullptr);
 
   ~TopBar() override;
+
+public slots:
+  /* Show the toolbar again (tray click, second launch). */
+  void restoreFromTray();
+
+  /* Open the voice typing panel / start-stop it from the global hotkey. */
+  void openVoiceTyping();
+  void toggleVoiceTypingHotkey();
 
 protected:
   void closeEvent(QCloseEvent *event) override;
@@ -110,14 +120,15 @@ private:
   int pressedMouseX, pressedMouseY;
   QPoint dragStartGlobal;
   QPoint dragWindowStart;
-  QSystemTrayIcon *tray;
+  QSystemTrayIcon *tray = nullptr;
   QSimpleUpdater *updater;
+  GlobalHotkey *voiceHotkey = nullptr;
 
-  /* Dialogs */
-  AboutDialog *aboutDialog;
-  LayoutViewer *layoutViewer;
-  SettingsDialog *settingsDialog;
-  HarperDialog *harperDialog;
+  /* Dialogs (heavy ones are created on first use) */
+  AboutDialog *aboutDialog = nullptr;
+  LayoutViewer *layoutViewer = nullptr;
+  SettingsDialog *settingsDialog = nullptr;
+  HarperDialog *harperDialog = nullptr;
   BijoyConverterDialog *bijoyDialog = nullptr;
   VoiceTypingDialog *voiceDialog = nullptr;
 
@@ -135,8 +146,16 @@ private:
   MatraKiToggle *harperToggle;
 
   /* Tray Popup Menu */
-  QMenu *trayMenu;
-  QAction *trayMenuRestore;
+  QMenu *trayMenu = nullptr;
+  QAction *trayMenuRestore = nullptr;
+  QAction *trayMenuBangla = nullptr;
+  QAction *trayMenuVoice = nullptr;
+  QAction *trayMenuAutoStart = nullptr;
+
+  LayoutViewer *ensureLayoutViewer();
+  VoiceTypingDialog *ensureVoiceDialog();
+  void updateTrayState();
+  void showDialog(QWidget *dialog);
 
   void SetupTopBar();
 

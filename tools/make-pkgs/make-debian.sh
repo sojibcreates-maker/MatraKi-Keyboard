@@ -16,7 +16,7 @@ log_debug "$0"
 #update the system and install builddeps
 {
     sudo apt update -y && sudo apt upgrade -y
-    sudo apt-get install -y build-essential file rustc cargo cmake meson ninja-build libibus-1.0-dev libfcitx5core-dev fcitx5 qtbase5-dev qtbase5-dev-tools libzstd-dev git
+    sudo apt-get install -y build-essential file rustc cargo cmake meson ninja-build libibus-1.0-dev libfcitx5core-dev fcitx5 qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev libzstd-dev git
 } || { echo "Error: could not install packages. Exiting..." && exit 1 ;}
 
 #call buildscript

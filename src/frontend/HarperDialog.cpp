@@ -22,6 +22,7 @@
 #include <QTemporaryFile>
 #include <QTextEdit>
 #include <QTextStream>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -117,37 +118,68 @@ void HarperDialog::runCheck() {
     return;
   }
 
-  QTemporaryFile tempFile;
-  if (!tempFile.open()) {
+  /* Run harper-cli asynchronously so the window never freezes. */
+  if (m_proc) {
+    m_proc->disconnect(this);
+    m_proc->kill();
+    m_proc->deleteLater();
+    m_proc = nullptr;
+  }
+
+  QProcess *proc = new QProcess(this);
+  QTemporaryFile *tempFile = new QTemporaryFile(proc);  // lives as long as the process
+  if (!tempFile->open()) {
     ui->txtOutput->setPlainText(QStringLiteral("অস্থায়ী ফাইল তৈরি করা যায়নি।"));
+    proc->deleteLater();
     return;
   }
   {
-    QTextStream out(&tempFile);
+    QTextStream out(tempFile);
+    out.setCodec("UTF-8");
     out << text << "\n";
   }
-  tempFile.close();
+  tempFile->close();
+  m_proc = proc;
+  ui->txtOutput->setPlainText(QStringLiteral("যাচাই চলছে..."));
 
-  QProcess proc;
-  proc.start(QStringLiteral("harper-cli"),
-             QStringList() << QStringLiteral("--no-color") << QStringLiteral("lint")
-                           << tempFile.fileName());
-  proc.waitForFinished(5000);
+  QTimer::singleShot(15000, proc, [proc]() {
+    if (proc->state() != QProcess::NotRunning) proc->kill();
+  });
 
-  const QString output = QString::fromUtf8(proc.readAllStandardOutput());
-  const QString errOutput = QString::fromUtf8(proc.readAllStandardError());
-  const QString combined = (output + QStringLiteral("\n") + errOutput).trimmed();
+  connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+    if (err != QProcess::FailedToStart || m_proc != proc) return;
+    m_proc = nullptr;
+    proc->deleteLater();
+    ui->txtOutput->setPlainText(QStringLiteral("harper-cli পাওয়া যায়নি। হার্পার ব্যাকরণ যাচাইয়ের জন্য "
+                                               "harper-cli ইনস্টল করে PATH-এ রাখুন।"));
+  });
 
-  if (proc.exitCode() == 0 && !combined.contains(QStringLiteral("Advice:"))) {
-    ui->txtOutput->setHtml(
-        QStringLiteral("<p style='color:%1; font-weight:600; font-size:13px;'>"
-                       "✓ কোনো ব্যাকরণ বা বানান ভুল পাওয়া যায়নি!</p>"
-                       "<p style='color:%2;'>আপনার লেখাটি সম্পূর্ণ সঠিক এবং সব হার্পার নিয়ম "
-                       "পাস করেছে।</p>")
-            .arg(p.accent, p.textMuted));
-  } else {
-    ui->txtOutput->setPlainText(combined);
-  }
+  connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+          [this, proc](int exitCode, QProcess::ExitStatus) {
+            if (m_proc != proc) return;
+            m_proc = nullptr;
+            proc->deleteLater();
+
+            const MatraKiPalette pal = ThemeManager::instance().palette();
+            const QString output = QString::fromUtf8(proc->readAllStandardOutput());
+            const QString errOutput = QString::fromUtf8(proc->readAllStandardError());
+            const QString combined = (output + QStringLiteral("\n") + errOutput).trimmed();
+
+            if (exitCode == 0 && !combined.contains(QStringLiteral("Advice:"))) {
+              ui->txtOutput->setHtml(
+                  QStringLiteral("<p style='color:%1; font-weight:600; font-size:13px;'>"
+                                 "✓ কোনো ব্যাকরণ বা বানান ভুল পাওয়া যায়নি!</p>"
+                                 "<p style='color:%2;'>আপনার লেখাটি সম্পূর্ণ সঠিক এবং সব হার্পার নিয়ম "
+                                 "পাস করেছে।</p>")
+                      .arg(pal.accent, pal.textMuted));
+            } else {
+              ui->txtOutput->setPlainText(combined);
+            }
+          });
+
+  proc->start(QStringLiteral("harper-cli"),
+              QStringList() << QStringLiteral("--no-color") << QStringLiteral("lint")
+                            << tempFile->fileName());
 }
 
 void HarperDialog::on_btnCloseIcon_clicked() {

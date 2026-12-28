@@ -40,6 +40,7 @@
 #include "MatraKiMenu.h"
 #include "MatraKiToggle.h"
 #include "ThemeManager.h"
+#include "ScreenFit.h"
 
 namespace {
 
@@ -139,7 +140,19 @@ void renderUiPreviews(const QString &dirPath) {
 } // namespace
 
 int main(int argc, char *argv[]) {
+  /* High-DPI: must be configured before the QApplication exists. Scale by
+     the exact factor (125 %, 150 %, 175 % …) instead of rounding, so the
+     interface is neither tiny nor blurry on modern laptops. */
+  QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+  QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+  QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+#endif
+  QCoreApplication::setAttribute(Qt::AA_DisableWindowContextHelpButton);
+
   QApplication app(argc, argv);
+  /* The toolbar may live in the system tray with no window open. */
+  app.setQuitOnLastWindowClosed(false);
   app.setApplicationName("MatraKi");
   app.setApplicationVersion(PROJECT_VERSION);
 
@@ -168,17 +181,20 @@ int main(int argc, char *argv[]) {
   QString name = "com.matraki.keyboard";
   SingleInstance instance;
   if (instance.hasPrevious(name)) {
-    QMessageBox msgBox(QMessageBox::Information,
-                       "MatraKi",
-                       "MatraKi is already running on this system.",
-                       QMessageBox::Ok);
-    msgBox.exec();
+    /* The running copy has been asked to show its toolbar. */
     return 0;
   }
 
   instance.listen(name);
 
+  /* Keep every dialog inside the visible screen area at any scaling. */
+  ScreenFit::install();
+
   TopBar w;
   w.show();
+
+  /* Launching MatraKi again brings the running toolbar back instead of
+     showing an error. */
+  QObject::connect(&instance, &SingleInstance::newInstance, &w, &TopBar::restoreFromTray);
   return app.exec();
 }

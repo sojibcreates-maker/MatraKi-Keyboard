@@ -39,6 +39,10 @@
 #include "MatraKiUpdater.h"
 #include "MatraKiWindowChrome.h"
 #include "ThemeManager.h"
+#include "WinIntegration.h"
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
 
 SettingsDialog::SettingsDialog(QWidget *parent) :
     QDialog(parent),
@@ -133,6 +137,26 @@ void SettingsDialog::buildToggles() {
   m_oldReph = installToggle(ui->toggleSlotOldReph, gSettings->getOldReph());
   m_karJoining = installToggle(ui->toggleSlotKarJoining, gSettings->getTraditionalKarFixed());
   m_numberpad = installToggle(ui->toggleSlotNumberpad, gSettings->getNumberPadFixed());
+
+  /* Windows: start with Windows + voice typing shortcut, appended to the
+     General card. */
+  if (WinIntegration::autoStartSupported()) {
+    const int row = ui->gridLayout->rowCount();
+    QLabel *lbl = new QLabel(QStringLiteral("Windows চালু হলে মাত্রা-কী চালু করুন (Start with Windows)"), this);
+    lbl->setWordWrap(true);
+    QWidget *slot = new QWidget(this);
+    slot->setMinimumSize(38, 22);
+    auto *slotLayout = new QHBoxLayout(slot);
+    slotLayout->setContentsMargins(0, 0, 0, 0);
+    m_autoStart = installToggle(slot, WinIntegration::isAutoStartEnabled());
+    ui->gridLayout->addWidget(lbl, row, 0);
+    ui->gridLayout->addWidget(slot, row, 1);
+
+    QLabel *hk = new QLabel(QStringLiteral("ভয়েস টাইপিং: Ctrl+Shift+Space  ·  বাংলা/English: Ctrl+Space"), this);
+    hk->setWordWrap(true);
+    hk->setEnabled(false);
+    ui->gridLayout->addWidget(hk, row + 1, 0, 1, 2);
+  }
 
   /* The English suggestion switch only makes sense while suggestions are
      shown at all. */
@@ -262,6 +286,7 @@ void SettingsDialog::updateSettings() {
   syncToggle(m_numberpad, gSettings->getNumberPadFixed());
 
   syncToggle(m_updateCheck, gSettings->getUpdateCheck());
+  if (m_autoStart) syncToggle(m_autoStart, WinIntegration::isAutoStartEnabled());
 
   m_includeEnglish->setEnabled(m_suggestionPhonetic->isChecked());
   ui->btnACUpdate->setEnabled(m_suggestionPhonetic->isChecked());
@@ -293,6 +318,9 @@ void SettingsDialog::saveSettings() {
   gSettings->setNumberPadFixed(m_numberpad->isChecked());
 
   gSettings->setUpdateCheck(m_updateCheck->isChecked());
+  if (m_autoStart && m_autoStart->isChecked() != WinIntegration::isAutoStartEnabled()) {
+    WinIntegration::setAutoStart(m_autoStart->isChecked());
+  }
 
   int tIndex = ui->cmbThemeMode->currentIndex();
   QString mode = (tIndex == 1) ? "dark" : (tIndex == 2 ? "light" : "auto");

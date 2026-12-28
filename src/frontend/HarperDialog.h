@@ -19,6 +19,8 @@
 
 #include <QDialog>
 
+class QProcess;
+
 class QLabel;
 class QPushButton;
 class QTextEdit;
@@ -58,6 +60,7 @@ protected:
 private:
   Ui::HarperDialog *ui;
   bool m_enabled = true;
+  QProcess *m_proc = nullptr;  // running harper-cli check (async)
 
   void applyTheme();
 };

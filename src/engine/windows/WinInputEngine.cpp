@@ -209,7 +209,8 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
     const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
 
     // Global shortcut: Ctrl + Space toggles Bangla/English
-    if (ctrlDown && !altDown && vkCode == VK_SPACE) {
+    // (Ctrl+Shift+Space is left alone: it is the voice typing hotkey.)
+    if (ctrlDown && !altDown && !shiftDown && vkCode == VK_SPACE) {
         setBanglaMode(!isBanglaMode());
         return true;
     }

@@ -43,7 +43,13 @@ public:
 
 protected:
   bool eventFilter(QObject *watched, QEvent *event) override {
-    QWidget *widget = qobject_cast<QWidget *>(watched);
+    /* This filter sees every event of the application: bail out on the
+       cheap type test before any casting. */
+    const QEvent::Type type = event->type();
+    if (type != QEvent::MouseButtonPress && type != QEvent::MouseMove && type != QEvent::MouseButtonRelease)
+      return false;
+    if (!watched->isWidgetType()) return false;
+    QWidget *widget = static_cast<QWidget *>(watched);
     if (!widget || widget->window() != m_dialog) return false;
 
     switch (event->type()) {

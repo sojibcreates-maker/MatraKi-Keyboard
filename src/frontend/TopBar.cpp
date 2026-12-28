@@ -37,6 +37,9 @@
 #include "FileSystem.h"
 #include "BijoyConverterDialog.h"
 #include "VoiceTypingDialog.h"
+#include "WinIntegration.h"
+#include <QCloseEvent>
+#include <QApplication>
 #ifdef _WIN32
 #include "../engine/windows/WinInputEngine.h"
 #endif
@@ -93,10 +96,9 @@ TopBar::TopBar(QWidget *parent) :
   gSettings = new Settings();
   updater = QSimpleUpdater::getInstance();
 
-  /* Dialogs */
-  aboutDialog = new AboutDialog(Q_NULLPTR);
-  layoutViewer = new LayoutViewer(Q_NULLPTR);
-  settingsDialog = new SettingsDialog(Q_NULLPTR);
+  /* Dialogs. Only the Harper dialog (it owns the grammar on/off state) is
+     created up front; About, Settings and the Layout Viewer are built on
+     first use, which keeps start-up fast and memory low. */
   harperDialog = new HarperDialog(Q_NULLPTR);
 
   harperToggle = new MatraKiToggle(this);
@@ -118,7 +120,19 @@ TopBar::TopBar(QWidget *parent) :
 #ifdef _WIN32
   WinInputEngine::instance().start(DatabasePath(), gSettings->getLayoutPath());
   WinInputEngine::instance().setBanglaMode(true);
+  connect(&WinInputEngine::instance(), &WinInputEngine::modeChanged, this, [this](bool) { updateTrayState(); });
+
+  /* Remember which app the user is typing in, for voice typing auto-paste. */
+  WinIntegration::startForegroundTracking();
+
+  /* Ctrl+Shift+Space: start / stop voice typing from any application. */
+  voiceHotkey = new GlobalHotkey(this);
+  connect(voiceHotkey, &GlobalHotkey::activated, this, &TopBar::toggleVoiceTypingHotkey);
+  if (!voiceHotkey->registerHotkey(GlobalHotkey::Control | GlobalHotkey::Shift, 0x20 /* VK_SPACE */)) {
+    qWarning("MatraKi: Ctrl+Shift+Space is already used by another application");
+  }
 #endif
+  updateTrayState();
 
   // Automatic background update check linked with GitHub Releases & GitHub Pages
   QTimer::singleShot(3500, this, [=]() {
@@ -136,6 +150,11 @@ TopBar::TopBar(QWidget *parent) :
 }
 
 TopBar::~TopBar() {
+#ifdef _WIN32
+  WinIntegration::stopForegroundTracking();
+#endif
+  if (tray) tray->hide();
+
   /* Dialogs */
   delete harperDialog;
   delete layoutViewer;
@@ -290,14 +309,13 @@ void TopBar::SetupPopupMenus() {
       QStringLiteral("ভয়েস টাইপিং (Voice Typing)"),
       MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18),
       QStringLiteral("🎤 বাংলা/ইংরেজি"));
-  connect(iconMenuVoice, &QAction::triggered, this, [this]() {
-    if (!voiceDialog) {
-      voiceDialog = new VoiceTypingDialog(this);
-    }
-    voiceDialog->show();
-    voiceDialog->raise();
-    voiceDialog->activateWindow();
-  });
+  connect(iconMenuVoice, &QAction::triggered, this, &TopBar::openVoiceTyping);
+
+  iconMenuOnTray = iconMenu->addRow(
+      QStringLiteral("সিস্টেম ট্রেতে লুকান"),
+      MatraKiIcons::pixmap(MatraKiIcons::ChevronDown, p.icon, 18),
+      QStringLiteral("Hide to tray"));
+  connect(iconMenuOnTray, &QAction::triggered, this, &TopBar::iconMenuOnTray_clicked);
 
   iconMenu->addSeparatorRow();
 
@@ -317,23 +335,130 @@ void TopBar::SetupPopupMenus() {
 }
 
 void TopBar::SetupTrayIcon() {
-#if 0
-  /* TODO: Fix Crash... */
-  tray = new QSystemTrayIcon(QIcon(":/images/keyboard_layout_viewer.png"), this);
-  tray->setToolTip("MatraKi");
+  if (!QSystemTrayIcon::isSystemTrayAvailable()) {
+    return;
+  }
 
-  /* Tray Menu */
-  trayMenuRestore = new QAction("Restore TopBar", this);
-  connect(trayMenuRestore, SIGNAL(triggered()), this, SLOT(trayMenuRestore_clicked()));
+  tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/images/MatraKi.png")), this);
+  tray->setToolTip(QStringLiteral("MatraKi Keyboard"));
 
   trayMenu = new QMenu(this);
-  trayMenu->addAction(trayMenuRestore);
-  trayMenu->addMenu(layoutMenu); // Layout Menu
+
+  trayMenuRestore = trayMenu->addAction(QStringLiteral("টুলবার দেখান / লুকান"));
+  connect(trayMenuRestore, &QAction::triggered, this, [this]() {
+    if (isVisible()) iconMenuOnTray_clicked();
+    else restoreFromTray();
+  });
+
+#ifdef _WIN32
+  trayMenuBangla = trayMenu->addAction(QStringLiteral("বাংলা টাইপিং (Ctrl+Space)"));
+  trayMenuBangla->setCheckable(true);
+  connect(trayMenuBangla, &QAction::triggered, this, [](bool on) {
+    WinInputEngine::instance().setBanglaMode(on);
+  });
+#endif
+
+  trayMenuVoice = trayMenu->addAction(QStringLiteral("ভয়েস টাইপিং"));
+#ifdef _WIN32
+  trayMenuVoice->setText(QStringLiteral("ভয়েস টাইপিং (Ctrl+Shift+Space)"));
+#endif
+  connect(trayMenuVoice, &QAction::triggered, this, &TopBar::openVoiceTyping);
+
+  QAction *traySettings = trayMenu->addAction(QStringLiteral("সেটিংস"));
+  connect(traySettings, &QAction::triggered, this, &TopBar::on_buttonSettings_clicked);
+
+#ifdef _WIN32
+  trayMenuAutoStart = trayMenu->addAction(QStringLiteral("Windows চালু হলে মাত্রা-কী চালু করুন"));
+  trayMenuAutoStart->setCheckable(true);
+  connect(trayMenuAutoStart, &QAction::triggered, this, [this](bool on) {
+    WinIntegration::setAutoStart(on);
+    updateTrayState();
+  });
+#endif
+
   trayMenu->addSeparator();
-  trayMenu->addAction(iconMenuQuit);
+  QAction *trayQuit = trayMenu->addAction(QStringLiteral("বন্ধ করুন (Quit)"));
+  connect(trayQuit, &QAction::triggered, this, &TopBar::on_buttonShutdown_clicked);
+
+  /* Refresh check marks right before the menu opens. */
+  connect(trayMenu, &QMenu::aboutToShow, this, &TopBar::updateTrayState);
 
   tray->setContextMenu(trayMenu);
+  connect(tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+    if (reason == QSystemTrayIcon::Trigger) {
+      if (isVisible()) iconMenuOnTray_clicked();
+      else restoreFromTray();
+    } else if (reason == QSystemTrayIcon::DoubleClick) {
+      openVoiceTyping();
+    }
+  });
+  tray->show();
+}
+
+void TopBar::updateTrayState() {
+  QString mode;
+#ifdef _WIN32
+  const bool bangla = WinInputEngine::instance().isBanglaMode();
+  mode = bangla ? QStringLiteral("বাংলা") : QStringLiteral("English");
+  if (trayMenuBangla) trayMenuBangla->setChecked(bangla);
+  if (trayMenuAutoStart) trayMenuAutoStart->setChecked(WinIntegration::isAutoStartEnabled());
 #endif
+  const bool listening = voiceDialog && voiceDialog->isRecording();
+  if (trayMenuVoice) {
+    QString label = listening ? QStringLiteral("ভয়েস টাইপিং থামান") : QStringLiteral("ভয়েস টাইপিং");
+#ifdef _WIN32
+    label += QStringLiteral(" (Ctrl+Shift+Space)");
+#endif
+    trayMenuVoice->setText(label);
+  }
+  if (tray) {
+    QString tip = QStringLiteral("MatraKi Keyboard v%1").arg(QStringLiteral(PROJECT_VERSION));
+    if (!mode.isEmpty()) tip += QStringLiteral("\n") + mode;
+    if (listening) tip += QStringLiteral("\n● ভয়েস টাইপিং চলছে");
+    tray->setToolTip(tip);
+  }
+}
+
+void TopBar::showDialog(QWidget *dialog) {
+  if (!dialog) return;
+  dialog->show();
+  dialog->raise();
+  dialog->activateWindow();
+}
+
+LayoutViewer *TopBar::ensureLayoutViewer() {
+  if (!layoutViewer) {
+    layoutViewer = new LayoutViewer(Q_NULLPTR);
+  }
+  return layoutViewer;
+}
+
+VoiceTypingDialog *TopBar::ensureVoiceDialog() {
+  if (!voiceDialog) {
+    voiceDialog = new VoiceTypingDialog(this);
+    connect(voiceDialog, &VoiceTypingDialog::recordingChanged, this, [this](bool) { updateTrayState(); });
+  }
+  return voiceDialog;
+}
+
+void TopBar::openVoiceTyping() {
+  VoiceTypingDialog *dlg = ensureVoiceDialog();
+  /* The toolbar never takes focus, so the foreground window is still the
+     app the user was typing in. */
+  dlg->setTargetWindow(WinIntegration::lastExternalWindow());
+  showDialog(dlg);
+}
+
+void TopBar::toggleVoiceTypingHotkey() {
+  VoiceTypingDialog *dlg = ensureVoiceDialog();
+  quintptr target = WinIntegration::foregroundWindow();
+  if (!target || WinIntegration::isOwnWindow(target)) target = WinIntegration::lastExternalWindow();
+  dlg->toggleHotkeySession(target);
+}
+
+void TopBar::restoreFromTray() {
+  setVisible(true);
+  raise();
 }
 
 void TopBar::RefreshLayouts() {
@@ -372,7 +497,7 @@ void TopBar::RefreshLayouts() {
 
       gLayout->setLayout(layoutName);
       action->setChecked(true);
-      layoutViewer->refreshLayoutViewer();
+      if (layoutViewer) layoutViewer->refreshLayoutViewer();
     });
   }
 }
@@ -408,7 +533,7 @@ void TopBar::layoutMenuInstall_clicked() {
 }
 
 void TopBar::iconMenuLayout_clicked() {
-  layoutViewer->showLayoutInfoDialog();
+  ensureLayoutViewer()->showLayoutInfoDialog();
 }
 
 void TopBar::iconMenuHarper_clicked() {
@@ -418,9 +543,10 @@ void TopBar::iconMenuHarper_clicked() {
 }
 
 void TopBar::iconMenuAbout_clicked() {
-  aboutDialog->show();
-  aboutDialog->raise();
-  aboutDialog->activateWindow();
+  if (!aboutDialog) {
+    aboutDialog = new AboutDialog(Q_NULLPTR);
+  }
+  showDialog(aboutDialog);
 }
 
 void TopBar::iconMenuDonate_clicked() {
@@ -428,14 +554,24 @@ void TopBar::iconMenuDonate_clicked() {
 }
 
 void TopBar::iconMenuOnTray_clicked() {
+  if (!tray) {
+    /* No tray on this desktop: hiding would leave no way back. */
+    return;
+  }
+  gSettings->setTopBarWindowPosition(this->pos());
   this->setVisible(false);
   tray->setVisible(true);
-  tray->showMessage("MatraKi", "MatraKi is now running on system tray");
+  static bool hinted = false;
+  if (!hinted) {
+    hinted = true;
+    tray->showMessage(QStringLiteral("MatraKi"),
+                      QStringLiteral("মাত্রা-কী সিস্টেম ট্রেতে চলছে। আইকনে ক্লিক করে টুলবার ফিরিয়ে আনুন।"),
+                      QSystemTrayIcon::Information, 4000);
+  }
 }
 
 void TopBar::trayMenuRestore_clicked() {
-  tray->setVisible(false);
-  this->setVisible(true);
+  restoreFromTray();
 }
 
 void TopBar::on_buttonIcon_clicked() {
@@ -471,6 +607,9 @@ void TopBar::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void TopBar::mouseReleaseEvent(QMouseEvent *event) {
+  if (canMoveTopbar && positionChanged) {
+    gSettings->setTopBarWindowPosition(this->pos());
+  }
   canMoveTopbar = false;
   this->setCursor(Qt::ArrowCursor);
   event->accept();
@@ -505,9 +644,12 @@ bool TopBar::eventFilter(QObject *object, QEvent *event) {
       if (e->button() == Qt::LeftButton) {
         canMoveTopbar = false;
         ui->buttonIcon->setCursor(Qt::ArrowCursor);
-        /* A click (as opposed to a drag) opens the logo menu. */
+        /* A click (as opposed to a drag) opens the logo menu; a drag
+           remembers the new toolbar position right away. */
         if (!positionChanged) {
           on_buttonIcon_clicked();
+        } else {
+          gSettings->setTopBarWindowPosition(this->pos());
         }
         return true;
       }
@@ -528,26 +670,21 @@ void TopBar::on_buttonShutdown_clicked() {
 }
 
 void TopBar::on_buttonViewLayout_clicked() {
-  layoutViewer->refreshLayoutViewer();
-  layoutViewer->show();
-  layoutViewer->raise();
-  layoutViewer->activateWindow();
+  LayoutViewer *viewer = ensureLayoutViewer();
+  viewer->refreshLayoutViewer();
+  showDialog(viewer);
 }
 
 void TopBar::on_buttonVoice_clicked() {
-  if (!voiceDialog) {
-    voiceDialog = new VoiceTypingDialog(this);
-  }
-  voiceDialog->show();
-  voiceDialog->raise();
-  voiceDialog->activateWindow();
+  openVoiceTyping();
 }
 
 void TopBar::on_buttonSettings_clicked() {
+  if (!settingsDialog) {
+    settingsDialog = new SettingsDialog(Q_NULLPTR);
+  }
   settingsDialog->updateSettings();
-  settingsDialog->show();
-  settingsDialog->raise();
-  settingsDialog->activateWindow();
+  showDialog(settingsDialog);
 }
 
 /**
