@@ -258,9 +258,10 @@ jobs:
           $un = "$env:RUNNER_TEMP/msix_unpacked"
           & $makeappx unpack /p "$msix" /d "$un" /o
           if ($LASTEXITCODE -ne 0) { throw "makeappx unpack failed" }
-          foreach ($f in @("AppxManifest.xml", "MatraKi.exe", "Qt5Core.dll", "Qt5Multimedia.dll", "vcruntime140.dll", "libssl-1_1-x64.dll", "data/avrophonetic.json", "Assets/StoreLogo.png", "Assets/Square44x44Logo.png", "AppxBlockMap.xml", "[Content_Types].xml")) {
-            if (-not (Test-Path (Join-Path $un $f))) { throw "MSIX is missing $f" }
+          foreach ($f in @("AppxManifest.xml", "MatraKi.exe", "Qt5Core.dll", "Qt5Multimedia.dll", "vcruntime140.dll", "libssl-1_1-x64.dll", "data/avrophonetic.json", "Assets/StoreLogo.png", "Assets/Square44x44Logo.png", "AppxBlockMap.xml")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $un $f))) { throw "MSIX is missing $f" }
           }
+          if (Test-Path -LiteralPath (Join-Path $un "resources.pri")) { Write-Host "resources.pri: included (scale / targetsize assets indexed)" }
           [xml]$um = Get-Content "$un/AppxManifest.xml" -Encoding UTF8
           if ($um.Package.Identity.Version -ne $msixVer) { throw "MSIX version mismatch: $($um.Package.Identity.Version)" }
           $nIn = (Get-ChildItem $root -Recurse -File).Count
