@@ -4,14 +4,14 @@
   "website_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/",
   "download_page_url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
   "github_release_url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/v1.3.0",
-  "changelog": "Native Bangla/English voice typing on Windows (no Python), Ctrl+Shift+Space hotkey with auto-paste into any app, system tray, start with Windows, High-DPI and faster startup.",
+  "changelog": "## বাংলা\n\n* **ভয়েস টাইপিং এখন Windows-এ সত্যিই কাজ করে** — Python বা ffmpeg ছাড়াই। মাইক্রোফোন সরাসরি ধরা হয়, কথা থামলেই লেখা হয়ে যায় (বাংলা ও ইংরেজি)। উইন্ডো কখনো আটকে যায় না।\n* **যেকোনো অ্যাপে অটো-পেস্ট** — Word, Chrome, Notepad যেখানে লিখছিলেন, সেখানেই লেখা বসে যায়।\n* **Ctrl+Shift+Space** — যেকোনো অ্যাপ থেকে ভয়েস টাইপিং চালু/বন্ধ। (Ctrl+Space আগের মতো বাংলা/English বদলায়।)\n* **স্পষ্ট বাংলা বার্তা** — মাইক্রোফোন নেই / ইন্টারনেট নেই / Windows Privacy-তে মাইক্রোফোন অনুমতি বন্ধ; সাথে \"মাইক্রোফোন সেটিংস\" বাটন ও শব্দের লেভেল মিটার।\n* **সিস্টেম ট্রে আইকন** — টুলবার দেখান/লুকান, বাংলা/English, ভয়েস টাইপিং, সেটিংস, বন্ধ করুন।\n* **Windows চালু হলে মাত্রা-কী চালু** — সেটিংস, ট্রে মেনু বা ইনস্টলার থেকে।\n* **অবস্থান মনে রাখে**, আবার চালু করলে চলমান টুলবার সামনে আসে।\n* **হাই-DPI ও রেসপন্সিভ** — 125%–200% স্কেলিং ও ছোট স্ক্রিনে কোনো ডায়ালগ কাটা পড়ে না; দ্রুত চালু হয়।\n\n**ভয়েস টাইপিংয়ের জন্য ইন্টারনেট সংযোগ লাগবে।**\n\n## English\n\n* **Native voice typing on Windows** — no Python/ffmpeg. Qt Multimedia mic capture, adaptive voice-activity detection, asynchronous recognition (Bangla bn-BD / English en-US), text appended in spoken order; the UI never blocks.\n* **Auto-paste into the app y",
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "1.2.0",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb",
-      "appimage-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage",
-      "rpm-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm",
+      "latest-version": "1.3.0",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/v1.3.0",
+      "appimage-url": "",
+      "rpm-url": "",
       "changelog": "MatraKi v1.2.0 (Onyx Design System) - Edge-to-edge frameless UI, vector icon engine, in-app updater, brand new keycap aesthetics & adaptive theme"
     },
     "windows": {
