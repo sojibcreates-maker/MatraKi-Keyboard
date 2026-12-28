@@ -52,7 +52,11 @@ if(WIN32)
     list(APPEND SRC_MAIN ../engine/windows/WinInputEngine.cpp ../engine/windows/WinInputEngine.h)
     # Start with Windows for the MSIX (Store) build: C++/WinRT StartupTask.
     list(APPEND SRC_MAIN WinStartupTask.cpp)
-    set_source_files_properties(WinStartupTask.cpp PROPERTIES COMPILE_OPTIONS "/permissive-;/bigobj;/EHsc")
+    # C++/WinRT needs C++20 coroutines (its C++17 path uses the removed
+    # <experimental/coroutine>); only this file is built as C++20.
+    set_source_files_properties(WinStartupTask.cpp PROPERTIES
+        COMPILE_OPTIONS "/std:c++20;/permissive-;/bigobj;/EHsc"
+        COMPILE_DEFINITIONS "_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS")
     include_directories(../engine/riti/include ../engine/common ../engine/fcitx)
     # Application icon (Explorer, Start menu, shortcuts, taskbar) and
     # version information embedded in MatraKi.exe.
