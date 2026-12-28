@@ -20,6 +20,8 @@
 #include <QApplication>
 #include <QMessageBox>
 #include <QDir>
+#include <QFile>
+#include <QIcon>
 #include <QFontDatabase>
 #include <QPainter>
 #include <QPixmap>
@@ -71,6 +73,15 @@ void renderUiPreviews(const QString &dirPath) {
     QApplication::processEvents();
     bar->grab().save(dir.filePath(QString("toolbar-%1.png").arg(mode)));
     bar->hide();
+
+    /* ---- Layout picker (the real menu of the toolbar) ---- */
+    if (QMenu *layouts = bar->previewLayoutMenu()) {
+      layouts->move(0, 0);
+      layouts->show();
+      QApplication::processEvents();
+      layouts->grab().save(dir.filePath(QString("layout-menu-%1.png").arg(mode)));
+      layouts->hide();
+    }
 
     /* ---- Logo menu ---- */
     {
@@ -156,18 +167,57 @@ int main(int argc, char *argv[]) {
   app.setApplicationName("MatraKi");
   app.setApplicationVersion(PROJECT_VERSION);
 
-  /* Load Tiro Bangla font family into Qt application */
-  QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/TiroBangla-Regular.ttf"));
+  /* Bundled Tiro Bangla: guaranteed Bengali glyphs on every PC. */
+  const int tiroId = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/TiroBangla-Regular.ttf"));
   QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/TiroBangla-Italic.ttf"));
+  QString tiro = QStringLiteral("Tiro Bangla");
+  if (tiroId >= 0) {
+    const QStringList fams = QFontDatabase::applicationFontFamilies(tiroId);
+    if (!fams.isEmpty()) tiro = fams.first();
+  }
 
-  /* Crisp grotesque for the interface, with a Bengali companion face.
-     Display titles switch to the bundled Tiro serif through QSS. */
+  /* Interface font. Windows ships "Segoe UI" (Latin) and "Nirmala UI"
+     (Bengali); other systems usually have Inter/Noto. Fonts without
+     Bengali glyphs fall back through the substitution table below, so
+     Bangla text never renders as empty boxes, blank rows or a synthetic
+     bold face (the v1.3.0 layout menu on Windows). */
+#ifdef _WIN32
+  const QStringList uiFamilies = {QStringLiteral("Segoe UI"), QStringLiteral("Nirmala UI"), tiro};
+  const QStringList bengaliFallback = {QStringLiteral("Nirmala UI"), QStringLiteral("Vrinda"), tiro};
+#else
+  const QStringList uiFamilies = {QStringLiteral("Inter"), QStringLiteral("Noto Sans"),
+                                  QStringLiteral("Noto Sans Bengali"), QStringLiteral("Hind Siliguri"),
+                                  QStringLiteral("DejaVu Sans"), tiro};
+  const QStringList bengaliFallback = {QStringLiteral("Noto Sans Bengali"), QStringLiteral("Hind Siliguri"),
+                                       QStringLiteral("Nirmala UI"), tiro};
+#endif
+  const QStringList latinFaces = {QStringLiteral("Inter"), QStringLiteral("SF Pro Text"),
+                                  QStringLiteral("Segoe UI"), QStringLiteral("Noto Sans"),
+                                  QStringLiteral("DejaVu Sans"), QStringLiteral("Georgia"),
+                                  QStringLiteral("Times New Roman"), QStringLiteral("Arial"),
+                                  QStringLiteral("Consolas"), QStringLiteral("Sans Serif"),
+                                  QStringLiteral("MS Shell Dlg 2")};
+  for (const QString &face : latinFaces) {
+    QFont::insertSubstitutions(face, bengaliFallback);
+  }
+
   QFont defaultFont;
-  defaultFont.setFamilies({QStringLiteral("Inter"), QStringLiteral("Noto Sans Bengali"),
-                           QStringLiteral("Hind Siliguri"), QStringLiteral("Tiro Bangla")});
+  defaultFont.setFamily(uiFamilies.first());
+  defaultFont.setFamilies(uiFamilies);
   defaultFont.setStyleHint(QFont::SansSerif);
+  defaultFont.setHintingPreference(QFont::PreferNoHinting);
   defaultFont.setPixelSize(13);
   app.setFont(defaultFont);
+
+  /* Application / taskbar / tray icon (the exe itself carries the same
+     icon through matraki.rc on Windows). */
+  QIcon appIcon;
+  for (int sz : {16, 24, 32, 48, 64, 128, 256}) {
+    const QString file = QStringLiteral(":/images/icons/matraki-%1.png").arg(sz);
+    if (QFile::exists(file)) appIcon.addFile(file, QSize(sz, sz));
+  }
+  if (appIcon.isNull()) appIcon = QIcon(QStringLiteral(":/images/MatraKi.png"));
+  app.setWindowIcon(appIcon);
 
   /* The developer preview runs independently of an already running
      instance, so it is handled before the single instance guard. */

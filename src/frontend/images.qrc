@@ -2,6 +2,13 @@
     <qresource prefix="/">
         <file>images/MatraKi.png</file>
         <file>images/icon.png</file>
+        <file>images/icons/matraki-16.png</file>
+        <file>images/icons/matraki-24.png</file>
+        <file>images/icons/matraki-32.png</file>
+        <file>images/icons/matraki-48.png</file>
+        <file>images/icons/matraki-64.png</file>
+        <file>images/icons/matraki-128.png</file>
+        <file>images/icons/matraki-256.png</file>
         <file>images/avro_keymap_modern.png</file>
         <file>images/avro_smart_guide.png</file>
         <file>images/avro_keymap_dark.png</file>

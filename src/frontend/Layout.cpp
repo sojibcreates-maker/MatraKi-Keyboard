@@ -21,6 +21,8 @@
 #include <QJsonDocument>
 #include <QFile>
 #include <QDir>
+#include <QFileInfo>
+#include <QJsonObject>
 #include "Layout.h"
 #include "Settings.h"
 #include "FileSystem.h"
@@ -87,17 +89,44 @@ LayoutDesc Layout::getDesc() {
   return lD;
 }
 
+namespace {
+/* Data files that share the data folder with the layouts. On Windows (and
+   in the portable/macOS packages) every data/*.json sits next to the
+   layouts, and v1.3.0 parsed each of them as a layout: ~120 MB of JSON at
+   start-up, and a blank, nameless row in the layout menu for each one. */
+bool isKnownDataFile(const QString &file) {
+  static const QStringList known = {
+      QStringLiteral("dictionary.json"), QStringLiteral("suffix.json"),
+      QStringLiteral("regex.json"), QStringLiteral("autocorrect.json"),
+      QStringLiteral("snippets.json"), QStringLiteral("transliteration.json"),
+      QStringLiteral("phonetic-candidate-selection.json"),
+      QStringLiteral("phonetic-next-word.json"), QStringLiteral("ai-language-model.json")};
+  return known.contains(file, Qt::CaseInsensitive) ||
+         file.startsWith(QStringLiteral("ai-language-model"), Qt::CaseInsensitive);
+}
+
+/* Real layouts are well below 2 MB; anything bigger is a data file. */
+constexpr qint64 kMaxLayoutFileSize = 4 * 1024 * 1024;
+} // namespace
+
 LayoutList Layout::searchLayoutsEx(QDir dir) {
   LayoutList layoutList;
-  QStringList flist = dir.entryList(QStringList("*.json"), QDir::Files);
-  for (auto &file : flist) {
-    // Actual file path
-    QString path = dir.path() + "/" + file;
-    // Load the file temporary
-    loadLayout(path);
-    // Make the internal map and list
-    layoutMap[lD.name] = path;
-    layoutList << lD.name;
+  const QFileInfoList flist = dir.entryInfoList(QStringList("*.json"), QDir::Files, QDir::Name);
+  for (const QFileInfo &info : flist) {
+    if (isKnownDataFile(info.fileName()) || info.size() > kMaxLayoutFileSize) continue;
+
+    QFile file(info.absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly)) continue;
+    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+
+    const QJsonObject layout = root.value("info").toObject().value("layout").toObject();
+    const QString name = layout.value("name").toString().trimmed();
+    if (name.isEmpty()) continue; // not a layout file
+
+    // A user layout with the same name replaces the bundled one.
+    if (!layoutMap.contains(name) && !layoutList.contains(name)) layoutList << name;
+    layoutMap[name] = info.absoluteFilePath();
   }
   return layoutList;
 }
@@ -123,6 +152,8 @@ LayoutList Layout::searchLayouts() {
 }
 
 void Layout::setLayout(QString name) {
+  // Ignore names that are not known layouts (never store a bogus path).
+  if (!layoutMap.contains(name)) return;
   // Get the actual path and load the layout
   loadLayout(layoutMap[name]);
   gSettings->setLayoutName(name);

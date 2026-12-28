@@ -1,5 +1,27 @@
 # Change Log
 
+## [1.3.1] - 2026-12-28 — Windows display scaling & layout menu fixes / উইন্ডোজ স্কেলিং ও লেআউট মেনু ঠিক
+
+### বাংলা
+* **কমপ্যাক্ট টুলবার**: 125%–200% ডিসপ্লে স্কেলিং-এ ভাসমান টুলবার আর বিশাল হয়ে যায় না — সব স্কেলিং-এ আগের মতোই ছোট ও পরিপাটি।
+* **আইকন পুরোপুরি দেখা যায়**: টুলবার ও লেআউট মেনুর আইকন আর অর্ধেক কাটা পড়ে না; উচ্চ রেজোলিউশনে ঝকঝকে।
+* **লেআউট মেনু ঠিক হয়েছে**: নামহীন ফাঁকা সারিগুলো আর নেই, প্রতিটি লেআউটের নাম দেখা যায়; বাংলা লেখা Windows-এর Nirmala UI / Tiro Bangla ফন্টে স্পষ্ট দেখায়।
+* **লেআউট বদলালে সত্যিই বদলায়**: মেনু থেকে লেআউট বাছাই করলে সাথে সাথে টাইপিং-এ সেই লেআউট কাজ করে।
+* **সঠিক জায়গায় সাজেশন পপআপ**: স্কেলিং চালু থাকলেও শব্দ সাজেশন কার্সরের ঠিক নিচে আসে।
+* **অ্যাপ আইকন**: MatraKi.exe, স্টার্ট মেনু, ডেস্কটপ শর্টকাট, টাস্কবার, ট্রে ও ইনস্টলারে মাত্রা-কী-এর নিজস্ব আইকন।
+* **আপডেট চেক কাজ করে**: HTTPS-এর জন্য OpenSSL প্যাকেজে যুক্ত করা হয়েছে।
+* **দ্রুত ও স্থিতিশীল**: চালুর সময় ১২০ MB ডেটা ফাইল আর পড়া হয় না, মেনু বারবার রিপেইন্ট হয় না, বন্ধ করার সময় ক্র্যাশ ঠিক করা হয়েছে।
+
+### English
+* **Compact toolbar on scaled displays**: the floating toolbar no longer grows 1.5–2x at 125–200 % Windows scaling; it keeps its 100 % physical size on every monitor (re-applied when moved to a monitor with another scale).
+* **Icons drawn in full**: toolbar and menu icons were clipped to their top-left part at fractional scaling (pixmaps tagged with the device pixel ratio but allocated at logical size). They are now rendered in device pixels and are complete and sharp.
+* **Layout menu fixed**: the blank rows were MatraKi's own data files (dictionary, AI model, autocorrect…) that sit next to the layouts on Windows and were parsed as layouts. Only real layouts are listed now, and a bogus saved layout falls back to Avro Phonetic. Bangla text uses Nirmala UI / bundled Tiro Bangla as fallback (no faux-bold rendering).
+* **Choosing a layout really switches typing** on Windows (the system-wide engine used to keep the start-up layout); only the active layout is ticked.
+* **Candidate popup at the caret** on scaled displays (Win32 physical coordinates are converted for Qt).
+* **App icon**: MatraKi.exe now embeds a multi-size icon (16–256 px) and version info; Start menu/desktop shortcuts, taskbar, tray and the installer use it.
+* **HTTPS update checks**: OpenSSL 1.1.1w DLLs (libssl-1_1-x64, libcrypto-1_1-x64) are bundled; the build fails if they are missing.
+* **Faster & more stable**: ~120 MB of JSON is no longer parsed at start-up, menus stop repainting in a loop, no crash on exit from the input engine's popup, the logo menu toggle is wired once, Light/Dark switches re-colour the layout menu.
+
 ## [1.3.0] - 2026-12-28 — Native Voice Typing for Windows / উইন্ডোজে নেটিভ ভয়েস টাইপিং
 
 ### বাংলা

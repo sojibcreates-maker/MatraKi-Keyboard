@@ -37,6 +37,12 @@ set(SRC_MAIN main.cpp
 if(WIN32)
     list(APPEND SRC_MAIN ../engine/windows/WinInputEngine.cpp ../engine/windows/WinInputEngine.h)
     include_directories(../engine/riti/include ../engine/common ../engine/fcitx)
+    # Application icon (Explorer, Start menu, shortcuts, taskbar) and
+    # version information embedded in MatraKi.exe.
+    set(MATRAKI_ICO_PATH "${CMAKE_CURRENT_SOURCE_DIR}/matraki.ico")
+    configure_file(matraki.rc.in "${CMAKE_CURRENT_BINARY_DIR}/matraki.rc" @ONLY)
+    list(APPEND SRC_MAIN "${CMAKE_CURRENT_BINARY_DIR}/matraki.rc")
+    message(STATUS "Windows resources: ${CMAKE_CURRENT_BINARY_DIR}/matraki.rc (icon ${MATRAKI_ICO_PATH})")
 endif()
 
 add_executable(matraki-gui ${SRC_MAIN} ${SRC_GUI})

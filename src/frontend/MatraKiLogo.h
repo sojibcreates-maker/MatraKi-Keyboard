@@ -59,8 +59,8 @@ public:
    * Render the brand mark into a pixmap. Handy for buttons and labels that
    * only accept a pixmap.
    */
-  static QPixmap render(int size, const QColor &brand, const QColor &dot,
-                        const QColor &ring = QColor(), int ringWidth = 0);
+  static QPixmap render(qreal size, const QColor &brand, const QColor &dot,
+                        const QColor &ring = QColor(), int ringWidth = 0, qreal dpr = 0);
 
   /* Paint the mark into @target (the rounded square area). */
   static void paint(QPainter &painter, const QRectF &target, const QColor &brand,

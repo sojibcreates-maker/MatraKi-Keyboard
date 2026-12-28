@@ -93,7 +93,9 @@ public:
   static QString bengaliFontStack();
 
   /* Stylesheets — Onyx Design System. */
-  QString topBarStyle() const;
+  /* @scale shrinks every metric so the toolbar keeps its 100 % physical
+     size on scaled displays (see TopBar::applyMetrics). */
+  QString topBarStyle(qreal scale = 1.0) const;
   QString settingsDialogStyle() const;
   QString aboutDialogStyle() const;
   QString aboutLayoutDialogStyle() const;

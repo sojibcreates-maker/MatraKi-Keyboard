@@ -78,22 +78,23 @@ void MatraKiLogo::applyTo(QWidget *root, const QColor &brand, const QColor &dot)
   }
 }
 
-QPixmap MatraKiLogo::render(int size, const QColor &brand, const QColor &dot,
-                             const QColor &ring, int ringWidth) {
+QPixmap MatraKiLogo::render(qreal size, const QColor &brand, const QColor &dot,
+                             const QColor &ring, int ringWidth, qreal dpr) {
   if (size <= 0) return QPixmap();
 
-  const int extra = (ringWidth > 0) ? (ringWidth * 2 + 4) : 0;
-  const int side = size + extra;
+  /* Room for the optional ring on every side. */
+  const qreal pad = (ringWidth > 0) ? (ringWidth + 2) : 0;
+  const qreal side = size + pad * 2;
 
-  const qreal dpr = qApp->devicePixelRatio() > 1.0 ? qApp->devicePixelRatio() : 1.0;
-  QPixmap pm(qRound(side * dpr), qRound(side * dpr));
+  if (dpr <= 0) dpr = qApp->devicePixelRatio() > 1.0 ? qApp->devicePixelRatio() : 1.0;
+  QPixmap pm(qMax(1, qRound(side * dpr)), qMax(1, qRound(side * dpr)));
   pm.setDevicePixelRatio(dpr);
   pm.fill(Qt::transparent);
 
   QPainter p(&pm);
   p.setRenderHint(QPainter::Antialiasing, true);
   p.setRenderHint(QPainter::TextAntialiasing, true);
-  paint(p, QRectF(extra, extra, size, size), brand, dot, ring, ringWidth);
+  paint(p, QRectF(pad, pad, size, size), brand, dot, ring, ringWidth);
   p.end();
 
   return pm;

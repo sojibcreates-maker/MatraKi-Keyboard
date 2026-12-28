@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag to attach builds to (e.g. v1.3.0)"
+        description: "GitHub Release tag to attach builds to (e.g. v1.3.1)"
         required: false
-        default: "v1.3.0"
+        default: "v1.3.1"
   release:
     types: [published]
 
@@ -53,6 +53,37 @@ jobs:
             -DVCPKG_TARGET_TRIPLET=x64-windows
           cmake --build . --config Release -j 4
 
+      - name: Verify icon + version resources are embedded in MatraKi.exe
+        shell: pwsh
+        run: |
+          $ver = (Get-Content version.txt -Raw).Trim()
+          $exe = (Resolve-Path "build/src/frontend/MatraKi.exe").Path
+          $res = Get-ChildItem -Path "build/src/frontend" -Recurse -Filter "matraki.rc.res" -ErrorAction SilentlyContinue
+          if (-not $res) { throw "matraki.rc was not compiled (no matraki.rc.res in build/src/frontend)" }
+          Write-Host "Compiled resource: $($res[0].FullName) ($($res[0].Length) bytes)"
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class MkRes {
+            [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            public static extern IntPtr LoadLibraryEx(string file, IntPtr reserved, uint flags);
+            [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            public static extern IntPtr FindResource(IntPtr module, string name, IntPtr type);
+            [DllImport("kernel32.dll")]
+            public static extern bool FreeLibrary(IntPtr module);
+          }
+          "@
+          $h = [MkRes]::LoadLibraryEx($exe, [IntPtr]::Zero, 0x22)
+          if ($h -eq [IntPtr]::Zero) { throw "Could not open $exe as a resource file" }
+          $icon = [MkRes]::FindResource($h, "IDI_ICON1", [IntPtr]14)   # RT_GROUP_ICON
+          $verRes = [MkRes]::FindResource($h, "#1", [IntPtr]16)       # RT_VERSION
+          [void][MkRes]::FreeLibrary($h)
+          if ($icon -eq [IntPtr]::Zero) { throw "MatraKi.exe has no IDI_ICON1 icon group resource" }
+          if ($verRes -eq [IntPtr]::Zero) { throw "MatraKi.exe has no VERSIONINFO resource" }
+          $vi = (Get-Item $exe).VersionInfo
+          Write-Host "Icon resource IDI_ICON1: OK; ProductName='$($vi.ProductName)' ProductVersion='$($vi.ProductVersion)' Company='$($vi.CompanyName)'"
+          if ($vi.ProductVersion -ne $ver) { throw "ProductVersion '$($vi.ProductVersion)' does not match version.txt '$ver'" }
+
       - name: Package Portable ZIP & Inno Setup Installer
         shell: pwsh
         run: |
@@ -78,6 +109,20 @@ jobs:
           }
           Remove-Item "$stage/vc_redist*.exe" -ErrorAction SilentlyContinue
 
+          # OpenSSL 1.1 for Qt 5.15 (QSslSocket loads libssl-1_1-x64 / libcrypto-1_1-x64
+          # at run time). Without them every HTTPS update check fails on Windows.
+          $osslZip = "$env:RUNNER_TEMP/openssl-1.1.1w.zip"
+          Invoke-WebRequest -Uri "https://download.firedaemon.com/FireDaemon-OpenSSL/openssl-1.1.1w.zip" -OutFile $osslZip
+          $osslHash = (Get-FileHash $osslZip -Algorithm SHA256).Hash
+          if ($osslHash -ne "1870B15BF6749E65FFBBADF52CDFF3EE0E9F02943550BF4395574BB432AF3EB8") { throw "OpenSSL 1.1.1w zip checksum mismatch: $osslHash" }
+          Expand-Archive -Path $osslZip -DestinationPath "$env:RUNNER_TEMP/openssl" -Force
+          Copy-Item "$env:RUNNER_TEMP/openssl/openssl-1.1/x64/bin/libssl-1_1-x64.dll" "$stage/" -Force
+          Copy-Item "$env:RUNNER_TEMP/openssl/openssl-1.1/x64/bin/libcrypto-1_1-x64.dll" "$stage/" -Force
+          foreach ($d in @("libssl-1_1-x64.dll","libcrypto-1_1-x64.dll")) {
+            if (-not (Test-Path "$stage/$d")) { throw "Missing OpenSSL $d next to MatraKi.exe" }
+          }
+          Write-Host "Bundled OpenSSL 1.1.1w: libssl-1_1-x64.dll, libcrypto-1_1-x64.dll"
+
           New-Item -ItemType Directory -Force -Path "$PWD/artifacts" | Out-Null
           Compress-Archive -Path "$stage" -DestinationPath "$PWD/artifacts/MatraKi-Keyboard-$ver-windows-x86_64.zip" -Force
 
@@ -89,6 +134,10 @@ jobs:
           AppVersion=$ver
           AppPublisher=Md Sojib Hossain
           AppPublisherURL=https://sojibcreates-maker.github.io/MatraKi-Keyboard/
+          VersionInfoVersion=$ver
+          VersionInfoProductName=MatraKi Keyboard
+          VersionInfoCompany=Md Sojib Hossain
+          SetupIconFile=$PWD\src\frontend\matraki.ico
           UninstallDisplayIcon={app}\MatraKi.exe
           CloseApplications=yes
           DefaultDirName={autopf}\MatraKi-Keyboard
@@ -109,8 +158,8 @@ jobs:
           Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MatraKi Keyboard"; ValueData: """{app}\MatraKi.exe"" --autostart"; Flags: uninsdeletevalue; Tasks: autostart
 
           [Icons]
-          Name: "{group}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"
-          Name: "{autodesktop}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"
+          Name: "{group}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"; IconFilename: "{app}\MatraKi.exe"; IconIndex: 0
+          Name: "{autodesktop}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"; IconFilename: "{app}\MatraKi.exe"; IconIndex: 0
 
           [Run]
           Filename: "{app}\MatraKi.exe"; Description: "Launch MatraKi Keyboard"; Flags: nowait postinstall skipifsilent
@@ -121,7 +170,7 @@ jobs:
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.0' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.1' }}
         shell: pwsh
         run: |
           gh release upload "$env:TAG" artifacts/* --clobber
@@ -186,6 +235,6 @@ jobs:
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.0' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.1' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber

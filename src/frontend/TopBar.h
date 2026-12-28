@@ -64,6 +64,9 @@ public:
 
   ~TopBar() override;
 
+  /* Developer UI previews (MATRAKI_UI_SHOTS) grab the real layout picker. */
+  MatraKiMenu *previewLayoutMenu() const { return layoutMenu; }
+
 public slots:
   /* Show the toolbar again (tray click, second launch). */
   void restoreFromTray();
@@ -82,6 +85,8 @@ protected:
   void mouseMoveEvent(QMouseEvent *event) override;
 
   void mouseReleaseEvent(QMouseEvent *event) override;
+
+  void showEvent(QShowEvent *event) override;
 
 private slots:
 
@@ -117,11 +122,11 @@ private:
   Ui::TopBar *ui;
   bool canMoveTopbar = false;
   bool positionChanged = false;
-  int pressedMouseX, pressedMouseY;
+  int pressedMouseX = 0, pressedMouseY = 0;
   QPoint dragStartGlobal;
   QPoint dragWindowStart;
   QSystemTrayIcon *tray = nullptr;
-  QSimpleUpdater *updater;
+  QSimpleUpdater *updater = nullptr;
   GlobalHotkey *voiceHotkey = nullptr;
 
   /* Dialogs (heavy ones are created on first use) */
@@ -133,17 +138,27 @@ private:
   VoiceTypingDialog *voiceDialog = nullptr;
 
   /* Layout Popup Menu */
-  MatraKiMenu *layoutMenu;
+  MatraKiMenu *layoutMenu = nullptr;
   /* Icon Button Popup Menu */
-  MatraKiMenu *iconMenu;
-  QAction *iconMenuOnTray;
-  QAction *iconMenuLayout;
-  QAction *iconMenuAbout;
-  QAction *iconMenuHarper;
-  QAction *iconMenuWebsite;
-  QAction *iconMenuDonate;
-  QAction *iconMenuUpdate;
-  MatraKiToggle *harperToggle;
+  MatraKiMenu *iconMenu = nullptr;
+  QAction *iconMenuOnTray = nullptr;
+  QAction *iconMenuLayout = nullptr;
+  QAction *iconMenuAbout = nullptr;
+  QAction *iconMenuHarper = nullptr;
+  QAction *iconMenuWebsite = nullptr;
+  QAction *iconMenuDonate = nullptr;
+  QAction *iconMenuUpdate = nullptr;
+  MatraKiToggle *harperToggle = nullptr;
+
+  /* Compact toolbar metrics: the bar keeps the physical size it has at
+     100 % display scaling, whatever the Windows scale factor is. */
+  qreal barScale_ = 1.0;
+  qreal barDpr_ = 1.0;
+  bool screenHooked_ = false;
+  int lastDark_ = -1;
+  void updateBarScale();
+  void applyMetrics();
+  void selectLayout(const QString &name);
 
   /* Tray Popup Menu */
   QMenu *trayMenu = nullptr;

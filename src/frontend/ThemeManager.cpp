@@ -600,38 +600,40 @@ QString ThemeManager::inputStyle() const {
 /*  Toolbar                                                           */
 /* ------------------------------------------------------------------ */
 
-QString ThemeManager::topBarStyle() const {
+QString ThemeManager::topBarStyle(qreal scale) const {
   const MatraKiPalette p = palette();
+  if (scale <= 0) scale = 1.0;
+  auto px = [scale](int v) { return QString::number(qMax(1, qRound(v * scale))); };
 
   /* A whisper of vertical light gives the floating bar the milled,
      anodised look of a premium keyboard chassis. */
   const QString top = p.dark ? QStringLiteral("#1B1D1F") : QStringLiteral("#FEFCF8");
   const QString bottom = p.dark ? QStringLiteral("#0E1011") : QStringLiteral("#F2EEE5");
 
-  return QStringLiteral(
+  return QString(
       "#centralwidget {"
       "    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
       "                                stop:0 %1, stop:1 %2);"
       "    border: 1px solid %3;"
       "    border-top: 1px solid %4;"
-      "    border-radius: 18px;"
+      "    border-radius: " + px(18) + "px;"
       "}"
       "QLabel#lblBrand {"
       "    color: %5;"
       "    font-family: 'Tiro Bangla', 'Noto Serif Bengali', Georgia, serif;"
-      "    font-size: 14px;"
+      "    font-size: " + px(14) + "px;"
       "    font-weight: 600;"
       "    background: transparent;"
       "}"
       "QLabel#lblBrandSub {"
       "    color: %6;"
-      "    font-size: 9px;"
+      "    font-size: " + px(9) + "px;"
       "    background: transparent;"
       "}"
       "QPushButton {"
       "    background-color: transparent;"
       "    border: none;"
-      "    border-radius: 8px;"
+      "    border-radius: " + px(8) + "px;"
       "    padding: 0px;"
       "    outline: none;"
       "}"

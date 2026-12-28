@@ -63,8 +63,17 @@ public:
     Mic
   };
 
-  /* Render @glyph tinted with @color at @size device pixels. */
-  static QPixmap pixmap(Glyph glyph, const QColor &color, int size = 20);
+  /**
+   * Render @glyph tinted with @color at @size logical (device independent)
+   * pixels. The pixmap is rasterised at @size x device pixel ratio and
+   * tagged with that ratio, so it is drawn complete and crisp at any
+   * Windows display scaling (100 % … 200 %). @dpr defaults to the highest
+   * ratio of the attached screens.
+   */
+  static QPixmap pixmap(Glyph glyph, const QColor &color, qreal size = 20, qreal dpr = 0);
+
+  /* The device pixel ratio icons are rendered for (never below 1). */
+  static qreal defaultDpr();
 
   /**
    * Compose several glyphs side by side into a single pixmap. Each entry is
@@ -72,7 +81,7 @@ public:
    * aspect ratio. Used for buttons that show e.g. a keyboard plus a chevron.
    */
   static QPixmap combined(const QVector<QPair<Glyph, int> > &parts, const QColor &color,
-                          int gap = 2);
+                          int gap = 2, qreal scale = 1.0, qreal dpr = 0);
 
   /* Human readable name — used for accessible names and tooltips. */
   static QString name(Glyph glyph);

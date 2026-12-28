@@ -102,17 +102,31 @@ void drawStar(QPainter &p, const QPointF &c, qreal r, qreal inner) {
 
 } // namespace
 
-QPixmap MatraKiIcons::pixmap(Glyph glyph, const QColor &color, int size) {
-  if (glyph == None || size <= 0) return QPixmap();
+qreal MatraKiIcons::defaultDpr() {
+  const qreal dpr = qApp ? qApp->devicePixelRatio() : 1.0;
+  return dpr > 1.0 ? dpr : 1.0;
+}
 
-  QPixmap pm(size, size);
-  pm.setDevicePixelRatio(qApp->devicePixelRatio() > 1.0 ? qApp->devicePixelRatio() : 1.0);
+QPixmap MatraKiIcons::pixmap(Glyph glyph, const QColor &color, qreal size, qreal dpr) {
+  if (glyph == None || size <= 0) return QPixmap();
+  if (dpr <= 0) dpr = defaultDpr();
+
+  /* v1.3.0 created a size x size pixmap and then tagged it with the device
+     pixel ratio, which shrank its logical size to size / dpr while the glyph
+     was still painted size units wide: at 125–200 % scaling only the top
+     left part of every icon survived. Allocate the backing store in device
+     pixels instead and paint in logical units. */
+  const int side = qMax(1, qRound(size * dpr));
+  QPixmap pm(side, side);
+  pm.setDevicePixelRatio(dpr);
   pm.fill(Qt::transparent);
 
   QPainter p(&pm);
   p.setRenderHint(QPainter::Antialiasing, true);
   p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-  p.scale(size / kCanvas, size / kCanvas);
+  /* Logical extent of the pixmap (side / dpr), so rounding never clips. */
+  const qreal logical = side / dpr;
+  p.scale(logical / kCanvas, logical / kCanvas);
   p.setPen(QPen(color));
   p.setBrush(Qt::NoBrush);
 
@@ -390,31 +404,36 @@ QPixmap MatraKiIcons::pixmap(Glyph glyph, const QColor &color, int size) {
 }
 
 QPixmap MatraKiIcons::combined(const QVector<QPair<Glyph, int> > &parts, const QColor &color,
-                                int gap) {
+                                int gap, qreal scale, qreal dpr) {
   if (parts.isEmpty()) return QPixmap();
+  if (dpr <= 0) dpr = defaultDpr();
+  if (scale <= 0) scale = 1.0;
 
-  int width = 0;
-  int height = 0;
+  /* Every glyph is square, so its width equals its height. */
+  qreal width = 0;
+  qreal height = 0;
   for (const auto &part : parts) {
-    const int h = part.second;
-    const int w = qRound(h * (kCanvas / kCanvas));
-    width += w;
+    const qreal h = part.second * scale;
+    width += h;
     height = qMax(height, h);
   }
-  width += gap * (parts.size() - 1);
+  width += gap * scale * (parts.size() - 1);
 
-  QPixmap pm(width, height);
-  pm.setDevicePixelRatio(qApp->devicePixelRatio() > 1.0 ? qApp->devicePixelRatio() : 1.0);
+  QPixmap pm(qMax(1, qCeil(width * dpr)), qMax(1, qCeil(height * dpr)));
+  pm.setDevicePixelRatio(dpr);
   pm.fill(Qt::transparent);
 
   QPainter p(&pm);
   p.setRenderHint(QPainter::Antialiasing, true);
-  int x = 0;
+  p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+  qreal x = 0;
   for (const auto &part : parts) {
-    const int h = part.second;
-    const QPixmap glyph = pixmap(part.first, color, h);
-    p.drawPixmap(x, (height - h) / 2, glyph);
-    x += h + gap;
+    const qreal h = part.second * scale;
+    const QPixmap glyph = pixmap(part.first, color, h, dpr);
+    const QSizeF gs = QSizeF(glyph.size()) / dpr;
+    p.drawPixmap(QRectF(QPointF(x, (height - gs.height()) / 2.0), gs), glyph,
+                 QRectF(glyph.rect()));
+    x += h + gap * scale;
   }
   p.end();
 

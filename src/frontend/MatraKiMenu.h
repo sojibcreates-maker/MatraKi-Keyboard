@@ -19,6 +19,7 @@
 
 #include <QMenu>
 #include <QWidget>
+#include <QColor>
 
 class MatraKiToggle;
 
@@ -61,6 +62,8 @@ private:
   QWidget *m_metaHolder = nullptr;
   QWidget *m_trailing = nullptr;
   bool m_hovered = false;
+  QColor m_labelColor;
+  QColor m_metaColor;
   bool m_checkable = false;
   bool m_checked = false;
   int m_rowWidth = 284;

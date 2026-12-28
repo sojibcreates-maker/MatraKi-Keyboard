@@ -22,6 +22,8 @@ public:
 
     bool start(const QString &dataDir, const QString &layoutFile);
     void stop();
+    /* Unhook and free the candidate popup while QApplication still exists. */
+    void shutdown();
 
     void setBanglaMode(bool enabled);
     bool isBanglaMode() const { return banglaMode_; }

@@ -95,6 +95,8 @@ MatraKiMenuRow::MatraKiMenuRow(QWidget *parent) : QWidget(parent) {
 
 void MatraKiMenuRow::setIcon(const QPixmap &pixmap) {
   QLabel *label = ensureLabel(m_iconHolder, 14, Qt::AlignCenter);
+  /* Icons are rendered DPR-aware at their logical size (18–20 px), so the
+     20 x 20 slot always holds the whole glyph. */
   label->setPixmap(pixmap);
   label->setFixedSize(20, 20);
   label->setScaledContents(false);
@@ -103,8 +105,10 @@ void MatraKiMenuRow::setIcon(const QPixmap &pixmap) {
 void MatraKiMenuRow::setLabel(const QString &text) {
   QLabel *label = ensureLabel(m_labelHolder, 14, Qt::AlignLeft | Qt::AlignVCenter);
   label->setText(text);
+  label->setTextFormat(Qt::PlainText);
+  m_labelColor = paletteColor("text");
   label->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
-                           .arg(paletteColor("text").name()));
+                           .arg(m_labelColor.name()));
 }
 
 void MatraKiMenuRow::setMeta(const QString &meta) {
@@ -162,10 +166,23 @@ void MatraKiMenuRow::paintEvent(QPaintEvent *event) {
     p.drawRoundedRect(box, 9, 9);
   }
 
-  QLabel *label = m_labelHolder->findChild<QLabel *>();
-  if (label) {
-    label->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
-                             .arg(paletteColor(active ? "accent" : "text").name()));
+  /* Re-colour the labels only when their colour actually changes (hover,
+     focus or a Light/Dark switch). v1.3.0 set a new style sheet on every
+     paint, which re-polished the label and scheduled yet another paint, so
+     open menus kept repainting. */
+  const QColor want = paletteColor(active ? "accent" : "text");
+  if (want != m_labelColor) {
+    m_labelColor = want;
+    if (QLabel *label = m_labelHolder->findChild<QLabel *>()) {
+      label->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(want.name()));
+    }
+  }
+  const QColor muted = paletteColor("muted");
+  if (muted != m_metaColor) {
+    m_metaColor = muted;
+    if (QLabel *meta = m_metaHolder->findChild<QLabel *>()) {
+      meta->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(muted.name()));
+    }
   }
 
   /* Check mark for the active layout. */
@@ -176,7 +193,8 @@ void MatraKiMenuRow::paintEvent(QPaintEvent *event) {
     path.moveTo(3, 8);
     path.lineTo(6.5, 11.5);
     path.lineTo(13, 3);
-    p.drawPath(path.translated(m_metaHolder->x() - 20, m_metaHolder->y() + 9));
+    /* Vertically centred in the row (the glyph spans y 3 … 11.5). */
+    p.drawPath(path.translated(m_metaHolder->x() - 20, height() / 2.0 - 7.25));
   }
 }
 
@@ -256,9 +274,9 @@ QAction *MatraKiMenu::addCheckableRow(const QString &label, const QPixmap &icon)
   action->setCheckable(true);
   addAction(action);
 
-  connect(row, &MatraKiMenuRow::clicked, this, [this, action, row]() {
-    action->setChecked(!action->isChecked());
-    row->setChecked(action->isChecked());
+  connect(row, &MatraKiMenuRow::clicked, this, [this, action]() {
+    /* trigger() updates the check state (exclusively when the action is in
+       a QActionGroup) and the row follows through changed(). */
     action->trigger();
     close();
   });

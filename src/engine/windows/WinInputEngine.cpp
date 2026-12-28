@@ -14,7 +14,7 @@
 #include "../common/MatraKiCoreEngine.h"
 
 #include <QApplication>
-#include <QDesktopWidget>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QScreen>
 #include <QVBoxLayout>
@@ -77,6 +77,28 @@ public:
     }
 
 private:
+    /* Win32 reports the caret in physical pixels; with High-DPI scaling on
+       (v1.3.0+) Qt positions windows in device independent pixels, so the
+       point is converted for the screen it is on. Without this the popup
+       landed 1.25–2x too far right/down (often off screen). */
+    static QPoint nativeToLogical(const QPoint &native, QScreen **screenOut) {
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        for (QScreen *scr : screens) {
+            const qreal dpr = scr->devicePixelRatio();
+            const QRect g = scr->geometry();
+            const QRect nativeGeo(g.topLeft(), QSize(qRound(g.width() * dpr), qRound(g.height() * dpr)));
+            if (nativeGeo.contains(native)) {
+                if (screenOut) *screenOut = scr;
+                return g.topLeft() + QPoint(qRound((native.x() - g.x()) / dpr),
+                                            qRound((native.y() - g.y()) / dpr));
+            }
+        }
+        QScreen *prim = QGuiApplication::primaryScreen();
+        if (screenOut) *screenOut = prim;
+        const qreal dpr = prim ? prim->devicePixelRatio() : 1.0;
+        return QPoint(qRound(native.x() / dpr), qRound(native.y() / dpr));
+    }
+
     QPoint detectCaretScreenPos() const {
         GUITHREADINFO gti{};
         gti.cbSize = sizeof(GUITHREADINFO);
@@ -85,16 +107,23 @@ private:
         if (tid && GetGUIThreadInfo(tid, &gti) && gti.hwndCaret) {
             POINT pt{gti.rcCaret.left, gti.rcCaret.bottom};
             if (ClientToScreen(gti.hwndCaret, &pt)) {
-                return QPoint(pt.x, pt.y + 6);
+                QScreen *scr = nullptr;
+                QPoint pos = nativeToLogical(QPoint(pt.x, pt.y), &scr) + QPoint(0, 6);
+                if (scr) {
+                    /* Keep the popup fully on that screen. */
+                    const QRect avail = scr->availableGeometry();
+                    pos.setX(qBound(avail.left(), pos.x(), qMax(avail.left(), avail.right() - width())));
+                    if (pos.y() + height() > avail.bottom()) pos.setY(qMax(avail.top(), pos.y() - height() - 30));
+                }
+                return pos;
             }
         }
-        if (QScreen *scr = QApplication::primaryScreen()) {
+        if (QScreen *scr = QGuiApplication::primaryScreen()) {
             QRect geo = scr->availableGeometry();
             return QPoint(geo.right() - width() - 24, geo.bottom() - height() - 72);
         }
         return QPoint(100, 100);
     }
-
     QWidget *card_ = nullptr;
     QLabel *preeditLbl_ = nullptr;
     QLabel *candsLbl_ = nullptr;
@@ -289,7 +318,9 @@ WinInputEngine::WinInputEngine(QObject *parent) : QObject(parent), d(new Impl) {
 
 WinInputEngine::~WinInputEngine() {
     stop();
-    delete d->popup;
+    /* By now QApplication is normally gone; shutdown() already freed the
+       popup. Never delete a widget without an application object. */
+    if (d && d->popup && QApplication::instance()) delete d->popup;
     delete d;
     d = nullptr;
     gWinEngine = nullptr;
@@ -314,6 +345,14 @@ void WinInputEngine::stop() {
     }
 }
 
+void WinInputEngine::shutdown() {
+    stop();
+    if (d && d->popup) {
+        delete d->popup;
+        d->popup = nullptr;
+    }
+}
+
 void WinInputEngine::setBanglaMode(bool enabled) {
     if (banglaMode_ == enabled) return;
     banglaMode_ = enabled;
@@ -328,6 +367,10 @@ void WinInputEngine::setBanglaMode(bool enabled) {
 
 void WinInputEngine::setLayoutFile(const QString &layoutFile) {
     if (d) {
+        /* Finish the word being typed with the old layout first. */
+        if (d->core.hasActiveSession()) {
+            d->commitActive(static_cast<size_t>(d->selectedIndex));
+        }
         d->core.updateLayout(layoutFile.toUtf8().toStdString());
     }
 }

@@ -25,6 +25,7 @@
 #include <QMouseEvent>
 #include <QFileDialog>
 #include <QMenu>
+#include <QActionGroup>
 #include <QDir>
 #include <QDesktopServices>
 #include <QUrl>
@@ -39,6 +40,12 @@
 #include "VoiceTypingDialog.h"
 #include "WinIntegration.h"
 #include <QCloseEvent>
+#include <QShowEvent>
+#include <QtMath>
+#include <QWindow>
+#include <QSpacerItem>
+#include <QBoxLayout>
+#include <QLayout>
 #include <QApplication>
 #ifdef _WIN32
 #include "../engine/windows/WinInputEngine.h"
@@ -103,19 +110,18 @@ TopBar::TopBar(QWidget *parent) :
 
   harperToggle = new MatraKiToggle(this);
   harperToggle->setChecked(true);
-  connect(harperToggle, &MatraKiToggle::toggled, this, [this](bool on) {
-    harperDialog->setHarperEnabled(on);
-  });
+  /* toggled() is wired to the Harper dialog once, in SetupPopupMenus(). */
 
   ui->buttonIcon->installEventFilter(this);
 
-  SetupTopBar();
   SetupPopupMenus();
   SetupTrayIcon();
   DataMigration();
 
   connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &TopBar::applyTheme);
-  applyTheme();
+  /* Theme + compact metrics first, so the bar is positioned with its real
+     size. */
+  SetupTopBar();
 
 #ifdef _WIN32
   WinInputEngine::instance().start(DatabasePath(), gSettings->getLayoutPath());
@@ -152,6 +158,10 @@ TopBar::TopBar(QWidget *parent) :
 TopBar::~TopBar() {
 #ifdef _WIN32
   WinIntegration::stopForegroundTracking();
+  /* The engine is a function-local static that would otherwise be torn
+     down after QApplication, deleting its candidate popup (a QWidget) too
+     late and crashing on exit. Release the hook and the popup now. */
+  WinInputEngine::instance().shutdown();
 #endif
   if (tray) tray->hide();
 
@@ -171,9 +181,11 @@ void TopBar::SetupTopBar() {
   this->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
   this->setAttribute(Qt::WA_TranslucentBackground);
   this->setAttribute(Qt::WA_ShowWithoutActivating);
-  this->setFixedSize(QSize(this->width(), this->height()));
 
-  QScreen *scr = QGuiApplication::primaryScreen();
+  QScreen *scr = QGuiApplication::screenAt(gSettings->getTopBarWindowPosition());
+  if (!scr) scr = QGuiApplication::primaryScreen();
+  applyTheme();
+
   const QRect geo = scr ? scr->availableGeometry() : QRect(0, 0, 1280, 720);
 
   if (gSettings->getTopBarWindowPosition() == QPoint(0, 0)) {
@@ -207,19 +219,27 @@ void TopBar::checkForUpdate(bool silent) {
 void TopBar::applyTheme() {
   const MatraKiPalette p = ThemeManager::instance().palette();
 
-  this->setStyleSheet(ThemeManager::instance().topBarStyle());
+  updateBarScale();
+  const qreal k = barScale_;
+  const qreal dpr = barDpr_;
 
-  /* Brand mark on the leading button. */
-  ui->buttonIcon->setIcon(QIcon(MatraKiLogo::render(36, p.brand, p.danger)));
+  this->setStyleSheet(ThemeManager::instance().topBarStyle(k));
+
+  /* Brand mark on the leading button. Icons are rendered at exactly the
+     logical size of their button's iconSize (no implicit rescaling) and in
+     device pixels, so they are complete and sharp at any scale. */
+  ui->buttonIcon->setIcon(QIcon(MatraKiLogo::render(34 * k, p.brand, p.danger, QColor(), 0, dpr)));
 
   /* Toolbar icons. */
   const QColor iconColor = p.icon;
-  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 21)));
-  ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 22)));
-  ui->buttonViewLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 22)));
+  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 20 * k, dpr)));
+  ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 20 * k, dpr)));
+  ui->buttonViewLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 20 * k, dpr)));
   ui->buttonSetLayout->setIcon(QIcon(MatraKiIcons::combined(
-      {{MatraKiIcons::Keyboard, 20}, {MatraKiIcons::ChevronDown, 12}}, iconColor, 2)));
-  ui->buttonShutdown->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, iconColor, 18)));
+      {{MatraKiIcons::Keyboard, 20}, {MatraKiIcons::ChevronDown, 12}}, iconColor, 2, k, dpr)));
+  ui->buttonShutdown->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, iconColor, 18 * k, dpr)));
+
+  applyMetrics();
 
   /* Hairlines between the toolbar groups. */
   const QString line = QStringLiteral("background-color: %1; border: none;").arg(p.border);
@@ -228,6 +248,11 @@ void TopBar::applyTheme() {
 
   if (layoutMenu) {
     layoutMenu->setStyleSheet(ThemeManager::instance().popupMenuStyle());
+    /* Re-tint the layout icons after a Light/Dark switch. */
+    if (lastDark_ != int(p.dark)) {
+      if (lastDark_ >= 0) RefreshLayouts();
+      lastDark_ = int(p.dark);
+    }
   }
   if (iconMenu) {
     iconMenu->setStyleSheet(ThemeManager::instance().iconMenuStyle());
@@ -239,6 +264,88 @@ void TopBar::applyTheme() {
   }
 
   refreshMenuIcons();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Compact, DPI-independent toolbar metrics                           */
+/* ------------------------------------------------------------------ */
+
+void TopBar::updateBarScale() {
+  QScreen *scr = nullptr;
+  if (windowHandle()) scr = windowHandle()->screen();
+  if (!scr) scr = QGuiApplication::screenAt(geometry().center());
+  if (!scr) scr = QGuiApplication::primaryScreen();
+  const qreal dpr = scr ? scr->devicePixelRatio() : 1.0;
+  barDpr_ = dpr > 1.0 ? dpr : 1.0;
+  /* Qt already scales every logical pixel by the Windows factor. The bar's
+     metrics were designed in physical pixels, so they are divided by the
+     same factor: the floating bar now has the same compact physical size
+     at 100, 125, 150, 175 and 200 % (v1.3.0 grew 1.5–2x). */
+  barScale_ = 1.0 / barDpr_;
+}
+
+void TopBar::applyMetrics() {
+  const qreal k = barScale_;
+  auto S = [k](int v) { return qMax(1, qRound(v * k)); };
+  auto fix = [&](QWidget *w, int width, int height) {
+    if (w) w->setFixedSize(S(width), S(height));
+  };
+
+  if (QBoxLayout *root = qobject_cast<QBoxLayout *>(centralWidget()->layout())) {
+    root->setContentsMargins(S(12), S(8), S(12), S(8));
+    root->setSpacing(S(4));
+  }
+  if (ui->brandTextLayout) ui->brandTextLayout->setContentsMargins(S(2), 0, 0, 0);
+
+  fix(ui->buttonIcon, 40, 40);
+  ui->buttonIcon->setIconSize(QSize(S(34), S(34)));
+
+  QPushButton *buttons[] = {ui->buttonSetLayout, ui->buttonViewLayout, ui->buttonVoice,
+                            ui->buttonSettings, ui->buttonShutdown};
+  for (QPushButton *b : buttons) {
+    fix(b, 46, 40);
+    b->setIconSize(QSize(S(20), S(20)));
+  }
+  /* Keyboard + chevron artwork: (20 + 2 + 12) x 20. */
+  ui->buttonSetLayout->setIconSize(QSize(qCeil(34 * k), S(20)));
+  ui->buttonShutdown->setIconSize(QSize(S(18), S(18)));
+
+  QFrame *separators[] = {ui->separator1, ui->separator2};
+  QFrame *lines[] = {ui->separator1Line, ui->separator2Line};
+  for (int i = 0; i < 2; ++i) {
+    fix(separators[i], 17, 22);
+    if (lines[i]) lines[i]->setFixedSize(1, S(22));
+    if (QLayout *l = separators[i]->layout()) {
+      for (int j = 0; j < l->count(); ++j) {
+        if (QSpacerItem *sp = l->itemAt(j)->spacerItem()) {
+          sp->changeSize(S(8), S(20), QSizePolicy::Fixed, QSizePolicy::Minimum);
+        }
+      }
+      l->invalidate();
+    }
+  }
+
+  ui->lblBrand->setMinimumWidth(S(84));
+  ui->lblBrandSub->setMinimumWidth(S(84));
+
+  /* Fixed bar size: the designed 434 x 56 physical pixels. (The layout is
+     deliberately not measured here: doing so polishes the labels before the
+     new style sheet reaches them and left the title in the old colour.) */
+  const QSize want(S(434), S(56));
+  if (size() != want || minimumSize() != want || maximumSize() != want) setFixedSize(want);
+}
+
+void TopBar::showEvent(QShowEvent *event) {
+  QMainWindow::showEvent(event);
+  if (!screenHooked_ && windowHandle()) {
+    screenHooked_ = true;
+    /* Moving the bar to a monitor with another scale factor re-applies
+       the compact metrics for that monitor. */
+    connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen *) { applyTheme(); });
+  }
+  const qreal before = barDpr_;
+  updateBarScale();
+  if (!qFuzzyCompare(before, barDpr_)) applyTheme();
 }
 
 void TopBar::refreshMenuIcons() {
@@ -339,7 +446,10 @@ void TopBar::SetupTrayIcon() {
     return;
   }
 
-  tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/images/MatraKi.png")), this);
+  /* Same multi-size MatraKi icon as the exe and the windows (main.cpp). */
+  QIcon trayIcon = QApplication::windowIcon();
+  if (trayIcon.isNull()) trayIcon = QIcon(QStringLiteral(":/images/MatraKi.png"));
+  tray = new QSystemTrayIcon(trayIcon, this);
   tray->setToolTip(QStringLiteral("MatraKi Keyboard"));
 
   trayMenu = new QMenu(this);
@@ -478,28 +588,46 @@ void TopBar::RefreshLayouts() {
 
   layoutMenu->addSeparatorRow();
 
+  /* A saved layout that no longer exists (or the bogus empty name v1.3.0
+     could store after clicking one of its blank menu rows) falls back to
+     Avro Phonetic, so typing never runs on a data file as "layout". */
+  if (!list.contains(selectedLayout) && !list.isEmpty()) {
+    selectedLayout = list.contains(QStringLiteral("Avro Phonetic")) ? QStringLiteral("Avro Phonetic")
+                                                                    : list.first();
+  }
+
+  /* One exclusive group, so only the active layout carries a tick. Groups
+     of earlier refreshes are empty now and are dropped. */
+  qDeleteAll(layoutMenu->findChildren<QActionGroup *>(QString(), Qt::FindDirectChildrenOnly));
+  QActionGroup *group = new QActionGroup(layoutMenu);
+  group->setExclusive(true);
+
   for (int k = 0; k < list.count(); ++k) {
     const QString name = list[k];
     QAction *action = layoutMenu->addCheckableRow(
         name, MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 18));
+    group->addAction(action);
     action->setChecked(name == selectedLayout);
     if (name == selectedLayout) {
-      gLayout->setLayout(name);
+      selectLayout(name);
     }
-    connect(action, &QAction::triggered, this, [this, action]() {
-      /**
-       * From Qt version 5.10, Qt automatically adds shortcuts to menu items.
-       * For that Qt includes a `&` character, so the raw text has to be
-       * cleaned before it is handed to the layout engine.
-       */
-      QString layoutName = action->text();
-      if (layoutName.contains("&")) layoutName.replace("&", "");
-
-      gLayout->setLayout(layoutName);
+    /* The name is captured directly: action->text() could carry the '&'
+       Qt inserts for shortcuts. */
+    connect(action, &QAction::triggered, this, [this, action, name]() {
+      selectLayout(name);
       action->setChecked(true);
       if (layoutViewer) layoutViewer->refreshLayoutViewer();
     });
   }
+}
+
+void TopBar::selectLayout(const QString &name) {
+  gLayout->setLayout(name);
+#ifdef _WIN32
+  /* v1.3.0 only changed the menu tick: the system-wide engine kept typing
+     with the layout it was started with. */
+  WinInputEngine::instance().setLayoutFile(gSettings->getLayoutPath());
+#endif
 }
 
 void TopBar::layoutMenuInstall_clicked() {
