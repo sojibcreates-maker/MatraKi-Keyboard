@@ -65,8 +65,18 @@ jobs:
           Copy-Item "LICENSE" "$stage/"
 
           # Deploy Qt5 & vcpkg runtime DLLs
-          windeployqt --release --no-translations "$stage/MatraKi.exe"
+          windeployqt --release --no-translations --compiler-runtime "$stage/MatraKi.exe"
           Copy-Item "C:/vcpkg/installed/x64-windows/bin/*.dll" "$stage/" -ErrorAction SilentlyContinue
+
+          # Bundle the Microsoft Visual C++ runtime next to MatraKi.exe so it runs on PCs
+          # without the VC++ Redistributable (fixes VCRUNTIME140.dll / MSVCP140.dll not found)
+          $crt = Get-ChildItem -Path "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
+          if (-not $crt) { throw "MSVC CRT redist folder not found under $env:VCToolsRedistDir" }
+          Copy-Item "$($crt.FullName)\*.dll" "$stage/" -Force
+          foreach ($d in @("vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll")) {
+            if (-not (Test-Path "$stage/$d")) { throw "Missing $d in package" }
+          }
+          Remove-Item "$stage/vc_redist*.exe" -ErrorAction SilentlyContinue
 
           New-Item -ItemType Directory -Force -Path "$PWD/artifacts" | Out-Null
           Compress-Archive -Path "$stage" -DestinationPath "$PWD/artifacts/MatraKi-Keyboard-$ver-windows-x86_64.zip" -Force
