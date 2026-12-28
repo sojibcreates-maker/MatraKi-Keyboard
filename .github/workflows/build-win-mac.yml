@@ -4,9 +4,25 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag to attach builds to (e.g. v1.3.2)"
+        description: "GitHub Release tag to attach builds to (e.g. v1.4.0)"
         required: false
-        default: "v1.3.2"
+        default: "v1.4.0"
+      msix_identity_name:
+        description: "MSIX Identity Name from Partner Center (empty = repo variable MSIX_IDENTITY_NAME or placeholder)"
+        required: false
+        default: ""
+      msix_publisher:
+        description: "MSIX Publisher, e.g. CN=1A2B3C4D-... from Partner Center (empty = repo variable MSIX_PUBLISHER or placeholder)"
+        required: false
+        default: ""
+      msix_publisher_display_name:
+        description: "MSIX PublisherDisplayName from Partner Center (empty = repo variable or 'Md Sojib Hossain')"
+        required: false
+        default: ""
+      msix_display_name:
+        description: "Reserved app name in Partner Center (empty = repo variable MSIX_DISPLAY_NAME or default)"
+        required: false
+        default: ""
   release:
     types: [published]
 
@@ -178,10 +194,96 @@ jobs:
           Set-Content -Path "$PWD/matraki_setup.iss" -Value $iss -Encoding UTF8
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$PWD/matraki_setup.iss"
 
+      - name: Build MSIX (Microsoft Store upload + sideload test)
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ github.event.inputs.msix_identity_name || vars.MSIX_IDENTITY_NAME || 'MdSojibHossain.MatraKiKeyboard' }}
+          MSIX_PUBLISHER: ${{ github.event.inputs.msix_publisher || vars.MSIX_PUBLISHER || 'CN=MatraKi-Placeholder' }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ github.event.inputs.msix_publisher_display_name || vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Md Sojib Hossain' }}
+          MSIX_DISPLAY_NAME: ${{ github.event.inputs.msix_display_name || vars.MSIX_DISPLAY_NAME || 'MatraKi Keyboard - মাত্রা-কী বাংলা কীবোর্ড' }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = (Get-Content version.txt -Raw).Trim()
+          $msixVer = "$ver.0"
+          $stage = "$PWD/win_dist/MatraKi-Keyboard-$ver-windows-x86_64"
+          $root = "$env:RUNNER_TEMP/msix_root"
+          if (Test-Path $root) { Remove-Item $root -Recurse -Force }
+          Copy-Item $stage $root -Recurse
+          Copy-Item "packaging/msix/Assets" "$root/Assets" -Recurse
+
+          function XmlEsc([string]$v) { return [System.Security.SecurityElement]::Escape($v) }
+          $m = [IO.File]::ReadAllText("$PWD/packaging/msix/Package.appxmanifest.in", [Text.Encoding]::UTF8)
+          $m = $m.Replace("@IDENTITY_NAME@", (XmlEsc $env:MSIX_IDENTITY_NAME)).Replace("@PUBLISHER@", (XmlEsc $env:MSIX_PUBLISHER))
+          $m = $m.Replace("@PUBLISHER_DISPLAY_NAME@", (XmlEsc $env:MSIX_PUBLISHER_DISPLAY_NAME)).Replace("@DISPLAY_NAME@", (XmlEsc $env:MSIX_DISPLAY_NAME))
+          $m = $m.Replace("@VERSION@", $msixVer)
+          [IO.File]::WriteAllText("$root/AppxManifest.xml", $m, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "MSIX identity: Name='$env:MSIX_IDENTITY_NAME' Publisher='$env:MSIX_PUBLISHER' Version=$msixVer"
+          Write-Host "DisplayName='$env:MSIX_DISPLAY_NAME' PublisherDisplayName='$env:MSIX_PUBLISHER_DISPLAY_NAME'"
+          [xml]$check = Get-Content "$root/AppxManifest.xml" -Encoding UTF8   # well-formed?
+
+          # Windows SDK tools (makeappx / makepri / signtool) of the newest SDK on the runner
+          $sdkBin = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory |
+            Where-Object { $_.Name -match '^10\.' } | Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName "x64" } |
+            Where-Object { Test-Path (Join-Path $_ "makeappx.exe") } | Select-Object -First 1
+          if (-not $sdkBin) { throw "makeappx.exe not found in the Windows SDK" }
+          Write-Host "Windows SDK tools: $sdkBin"
+          $makeappx = Join-Path $sdkBin "makeappx.exe"
+          $makepri = Join-Path $sdkBin "makepri.exe"
+          $signtool = Join-Path $sdkBin "signtool.exe"
+
+          # resources.pri indexes the scale-/targetsize- asset variants (crisp taskbar / Start icons).
+          # Optional: without it the plain Assets\*.png names in the manifest are used.
+          Push-Location $root
+          $ErrorActionPreference = "Continue"
+          & $makepri createconfig /cf "$env:RUNNER_TEMP\priconfig.xml" /dq en-US /pv 10.0.0 /o
+          if ($LASTEXITCODE -eq 0) {
+            & $makepri new /pr "$root" /cf "$env:RUNNER_TEMP\priconfig.xml" /mn "$root\AppxManifest.xml" /of "$root\resources.pri" /o
+          }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::makepri failed; packaging without resources.pri"; Remove-Item "$root\resources.pri" -ErrorAction SilentlyContinue }
+          Pop-Location
+
+          New-Item -ItemType Directory -Force -Path "$PWD/artifacts" | Out-Null
+          $msix = "$PWD/artifacts/MatraKi-Keyboard-$ver-store.msix"
+          & $makeappx pack /d "$root" /p "$msix" /o
+          if ($LASTEXITCODE -ne 0 -and (Test-Path "$root\resources.pri")) {
+            Write-Host "::warning::makeappx failed with resources.pri; retrying without it"
+            Remove-Item "$root\resources.pri"
+            & $makeappx pack /d "$root" /p "$msix" /o
+          }
+          if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed ($LASTEXITCODE)" }
+          $ErrorActionPreference = "Stop"
+
+          # Validation: unpack round trip (WACK cannot run on a CI runner).
+          $un = "$env:RUNNER_TEMP/msix_unpacked"
+          & $makeappx unpack /p "$msix" /d "$un" /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx unpack failed" }
+          foreach ($f in @("AppxManifest.xml", "MatraKi.exe", "Qt5Core.dll", "Qt5Multimedia.dll", "vcruntime140.dll", "libssl-1_1-x64.dll", "data/avrophonetic.json", "Assets/StoreLogo.png", "Assets/Square44x44Logo.png", "AppxBlockMap.xml", "[Content_Types].xml")) {
+            if (-not (Test-Path (Join-Path $un $f))) { throw "MSIX is missing $f" }
+          }
+          [xml]$um = Get-Content "$un/AppxManifest.xml" -Encoding UTF8
+          if ($um.Package.Identity.Version -ne $msixVer) { throw "MSIX version mismatch: $($um.Package.Identity.Version)" }
+          $nIn = (Get-ChildItem $root -Recurse -File).Count
+          $nOut = (Get-ChildItem $un -Recurse -File).Count
+          Write-Host "MSIX OK: $([math]::Round((Get-Item $msix).Length / 1MB, 1)) MB, $nIn files packed, $nOut files after unpack (incl. block map + content types)"
+
+          # Sideload test copy: self-signed with a certificate whose subject = Publisher.
+          # Install MatraKi-Keyboard-<ver>-sideload-test.cer into "Trusted People" (Local Machine) first.
+          # NOT for the Store (upload the unsigned *-store.msix; the Store signs it).
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:MSIX_PUBLISHER -KeyUsage DigitalSignature `
+            -FriendlyName "MatraKi sideload test" -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $side = "$PWD/artifacts/MatraKi-Keyboard-$ver-sideload-test.msix"
+          Copy-Item $msix $side -Force
+          & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint "$side"
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::signing the sideload test package failed"; Remove-Item $side -ErrorAction SilentlyContinue }
+          else { Export-Certificate -Cert $cert -FilePath "$PWD/artifacts/MatraKi-Keyboard-$ver-sideload-test.cer" | Out-Null }
+          Get-ChildItem "$PWD/artifacts" | Format-Table Name, Length
+
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.2' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.4.0' }}
         shell: pwsh
         run: |
           gh release upload "$env:TAG" artifacts/* --clobber
@@ -246,6 +348,6 @@ jobs:
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.2' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.4.0' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber

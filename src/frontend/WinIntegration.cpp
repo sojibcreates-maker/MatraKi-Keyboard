@@ -38,6 +38,8 @@
 #include <oleauto.h>
 #include <oleacc.h>
 #include <vector>
+#include <thread>
+#include "WinStartupTask.h"
 #endif
 
 namespace {
@@ -52,7 +54,11 @@ void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idOb
   if (event != EVENT_SYSTEM_FOREGROUND || idObject != OBJID_WINDOW || !hwnd) return;
   DWORD pid = 0;
   GetWindowThreadProcessId(hwnd, &pid);
-  if (pid != GetCurrentProcessId()) gLastExternal = hwnd;
+  if (pid != GetCurrentProcessId()) {
+    gLastExternal = hwnd;
+    /* Out-of-context hook: runs on the GUI thread's message loop. */
+    ForegroundWatcher::instance().notify(reinterpret_cast<quintptr>(hwnd));
+  }
 }
 
 /* Win32 reports physical pixels; Qt (High-DPI on) places windows in
@@ -444,6 +450,133 @@ void beep(bool start) {
 #endif
 }
 
+bool isPackaged() {
+#ifdef _WIN32
+  static int cached = -1;
+  if (cached < 0) {
+    cached = 0;
+    typedef LONG(WINAPI * GetPkgName)(UINT32 *, PWSTR);
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    auto fn = k32 ? reinterpret_cast<GetPkgName>(reinterpret_cast<void *>(GetProcAddress(k32, "GetCurrentPackageFullName")))
+                  : nullptr;
+    if (fn) {
+      UINT32 len = 0;
+      const LONG rc = fn(&len, nullptr);
+      /* ERROR_INSUFFICIENT_BUFFER = packaged; APPMODEL_ERROR_NO_PACKAGE
+         (15700) = classic install. */
+      cached = (rc == ERROR_INSUFFICIENT_BUFFER) ? 1 : 0;
+    }
+  }
+  return cached == 1;
+#else
+  return qEnvironmentVariableIsSet("MATRAKI_FAKE_PACKAGED");
+#endif
+}
+
+bool clipboardContentIsPrivate() {
+#ifdef _WIN32
+  static const UINT exclude = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+  static const UINT viewerIgnore = RegisterClipboardFormatW(L"Clipboard Viewer Ignore");
+  static const UINT canInclude = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
+  if ((exclude && IsClipboardFormatAvailable(exclude)) || (viewerIgnore && IsClipboardFormatAvailable(viewerIgnore))) {
+    return true;
+  }
+  if (canInclude && IsClipboardFormatAvailable(canInclude)) {
+    bool deny = false;
+    if (OpenClipboard(nullptr)) {
+      HANDLE h = GetClipboardData(canInclude);
+      if (h) {
+        if (const DWORD *v = static_cast<const DWORD *>(GlobalLock(h))) {
+          deny = (*v == 0);
+          GlobalUnlock(h);
+        }
+      }
+      CloseClipboard();
+    }
+    return deny;
+  }
+#endif
+  return false;
+}
+
+bool modifiersHeld() {
+#ifdef _WIN32
+  const int keys[] = {VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN};
+  for (int vk : keys) {
+    if (GetAsyncKeyState(vk) & 0x8000) return true;
+  }
+#endif
+  return false;
+}
+
+bool sendCopyShortcut() {
+#ifdef _WIN32
+  std::vector<INPUT> inputs;
+  releaseStrayModifiers(inputs);
+  inputs.push_back(keyInput(VK_CONTROL, 0, 0));
+  inputs.push_back(keyInput('C', 0, 0));
+  inputs.push_back(keyInput('C', 0, KEYEVENTF_KEYUP));
+  inputs.push_back(keyInput(VK_CONTROL, 0, KEYEVENTF_KEYUP));
+  return sendAll(inputs);
+#elif defined(__APPLE__)
+  return false;
+#else
+  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
+  return QProcess::startDetached(QStringLiteral("xdotool"),
+                                 {QStringLiteral("key"), QStringLiteral("--clearmodifiers"), QStringLiteral("ctrl+c")});
+#endif
+}
+
+QString processName(quintptr hwnd) {
+#ifdef _WIN32
+  if (!hwnd) return QString();
+  DWORD pid = 0;
+  GetWindowThreadProcessId(reinterpret_cast<HWND>(hwnd), &pid);
+  if (!pid) return QString();
+  QString name;
+  if (HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+    wchar_t buf[MAX_PATH * 2];
+    DWORD len = DWORD(sizeof(buf) / sizeof(buf[0]));
+    if (QueryFullProcessImageNameW(proc, 0, buf, &len)) {
+      const QString path = QString::fromWCharArray(buf, int(len));
+      name = path.mid(path.lastIndexOf(QLatin1Char('\\')) + 1).toLower();
+    }
+    CloseHandle(proc);
+  }
+  return name;
+#else
+  Q_UNUSED(hwnd);
+  return QString();
+#endif
+}
+
+void startupTaskState(std::function<void(int)> done) {
+#ifdef _WIN32
+  if (isPackaged()) {
+    std::thread([done]() {
+      const int st = MatraKiStartupTask::state();
+      QMetaObject::invokeMethod(qApp, [done, st]() { if (done) done(st); }, Qt::QueuedConnection);
+    }).detach();
+    return;
+  }
+#endif
+  if (done) done(-1);
+}
+
+void setStartupTaskEnabled(bool enable, std::function<void(int)> done) {
+#ifdef _WIN32
+  if (isPackaged()) {
+    std::thread([enable, done]() {
+      const int st = MatraKiStartupTask::setEnabled(enable);
+      QMetaObject::invokeMethod(qApp, [done, st]() { if (done) done(st); }, Qt::QueuedConnection);
+    }).detach();
+    return;
+  }
+#endif
+  Q_UNUSED(enable);
+  if (done) done(-1);
+}
+
 bool microphoneBlockedByPrivacy() {
 #ifdef _WIN32
   const QString base = QStringLiteral(
@@ -470,6 +603,11 @@ void openMicrophonePrivacySettings() {
 }
 
 } // namespace WinIntegration
+
+ForegroundWatcher &ForegroundWatcher::instance() {
+  static ForegroundWatcher inst;
+  return inst;
+}
 
 /* ------------------------------------------------------------------ */
 /*  GlobalHotkey                                                       */

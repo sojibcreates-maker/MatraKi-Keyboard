@@ -74,6 +74,16 @@
 #include <QDate>
 #include "ThemeManager.h"
 #include "ui_TopBar.h"
+#include "ClipboardHistory.h"
+#include "SymbolPicker.h"
+#include "TextTools.h"
+#include "HelpDialogs.h"
+#include "PersonalDialogs.h"
+#include "FeatureSettings.h"
+#include "FeatureUi.h"
+#include "../engine/common/UserDictionary.h"
+#include <QCoreApplication>
+#include <QWidgetAction>
 
 static const QString WEBSITE_URL = "https://sojibcreates-maker.github.io/MatraKi-Keyboard/";
 static const QString UPDATE_PAGE_URL = "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads";
@@ -127,10 +137,23 @@ TopBar::TopBar(QWidget *parent) :
      size. */
   SetupTopBar();
 
+  /* 1.4.0: personal data folder (word list, snippets) and the engine
+     switches. */
+  QDir().mkpath(QString::fromStdString(MatraKi::UserDictionary::dataDir()));
+  SnippetsDialog::exportPathToEngine();
+  MatraKi::UserDictionary::instance().setLearningEnabled(FeatureSettings::learnWords());
+  ClipboardHistory::instance();  // starts listening (memory only)
+  selectionConverter = new SelectionConverter(this);
+
 #ifdef _WIN32
   WinInputEngine::instance().start(DatabasePath(), gSettings->getLayoutPath());
   WinInputEngine::instance().setBanglaMode(true);
-  connect(&WinInputEngine::instance(), &WinInputEngine::modeChanged, this, [this](bool) { updateTrayState(); });
+  connect(&WinInputEngine::instance(), &WinInputEngine::modeChanged, this, [this](bool on) {
+    updateTrayState();
+    onLanguageModeChanged(on);
+  });
+  /* Per-app language memory follows the foreground window. */
+  connect(&ForegroundWatcher::instance(), &ForegroundWatcher::foregroundChanged, this, &TopBar::onForegroundApp);
 
   /* Remember which app the user is typing in, for voice typing auto-paste. */
   WinIntegration::startForegroundTracking();
@@ -152,7 +175,14 @@ TopBar::TopBar(QWidget *parent) :
     styleVoiceButton();
   });
   reloadVoiceSettings();
+  reloadToolSettings();
   updateTrayState();
+
+  /* First run of 1.4: a short Bangla guide (not when started by Windows). */
+  if (FeatureSettings::welcomeSeenVersion() != QLatin1String("1.4") &&
+      !QCoreApplication::arguments().contains(QStringLiteral("--autostart"))) {
+    QTimer::singleShot(1200, this, &TopBar::openWelcome);
+  }
 
   /* Automatic update check: once a day (at start-up and, for PCs that stay
      on, re-evaluated every 4 hours), only when enabled in Settings. A newer
@@ -215,10 +245,16 @@ void TopBar::SetupTopBar() {
 /* ------------------------------------------------------------------ */
 
 void TopBar::checkForUpdate(bool silent) {
+  if (WinIntegration::isPackaged()) {
+    if (!silent) QDesktopServices::openUrl(QUrl(QStringLiteral("ms-windows-store://downloadsandupdates")));
+    return;
+  }
   MatraKiUpdater::check(this, silent);
 }
 
 void TopBar::backgroundUpdateCheck() {
+  /* Microsoft Store build: the Store installs updates (policy 10.2.2). */
+  if (WinIntegration::isPackaged()) return;
   if (!gSettings || !gSettings->getUpdateCheck()) return;
   const QString today = QDate::currentDate().toString(Qt::ISODate);
   if (gSettings->getLastUpdateCheck() == today) return;
@@ -447,8 +483,7 @@ void TopBar::SetupPopupMenus() {
 
   QAction *iconMenuBijoy = iconMenu->addRow(
       QStringLiteral("বিজয় ↔ ইউনিকোড কনভার্টার"),
-      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18),
-      QStringLiteral("নতুন"));
+      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18));
   connect(iconMenuBijoy, &QAction::triggered, this, [this]() {
     if (!bijoyDialog) {
       bijoyDialog = new BijoyConverterDialog(this);
@@ -471,6 +506,25 @@ void TopBar::SetupPopupMenus() {
       QStringLiteral("লম্বা লেখা"));
   connect(iconMenuNotepad, &QAction::triggered, this, &TopBar::openVoiceTyping);
 
+  iconMenuClipboard = iconMenu->addRow(
+      QStringLiteral("ক্লিপবোর্ড ইতিহাস"),
+      MatraKiIcons::pixmap(MatraKiIcons::Clock, p.accent, 18),
+      FeatureSettings::hotkey(FeatureSettings::Tool::Clipboard));
+  connect(iconMenuClipboard, &QAction::triggered, this, [this]() {
+    QTimer::singleShot(120, this, &TopBar::openClipboardHistory);
+  });
+  iconMenuSymbols = iconMenu->addRow(
+      QStringLiteral("ইমোজি ও বাংলা চিহ্ন"),
+      MatraKiIcons::pixmap(MatraKiIcons::Sparkles, p.accent, 18),
+      FeatureSettings::hotkey(FeatureSettings::Tool::Symbols));
+  connect(iconMenuSymbols, &QAction::triggered, this, [this]() {
+    QTimer::singleShot(120, this, &TopBar::openSymbolPicker);
+  });
+  QAction *iconMenuShortcuts = iconMenu->addRow(
+      QStringLiteral("কীবোর্ড শর্টকাট ও গাইড"),
+      MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 18));
+  connect(iconMenuShortcuts, &QAction::triggered, this, &TopBar::openShortcuts);
+
   iconMenuOnTray = iconMenu->addRow(
       QStringLiteral("সিস্টেম ট্রেতে লুকান"),
       MatraKiIcons::pixmap(MatraKiIcons::ChevronDown, p.icon, 18),
@@ -490,6 +544,8 @@ void TopBar::SetupPopupMenus() {
   connect(iconMenuUpdate, &QAction::triggered, this, [=]() {
     checkForUpdate(false);
   });
+  /* Store build: updates come from the Microsoft Store. */
+  if (WinIntegration::isPackaged()) iconMenuUpdate->setVisible(false);
 
   RefreshLayouts();
 }
@@ -529,6 +585,17 @@ void TopBar::SetupTrayIcon() {
   trayMenuNotepad = trayMenu->addAction(QStringLiteral("ভয়েস নোটপ্যাড"));
   connect(trayMenuNotepad, &QAction::triggered, this, &TopBar::openVoiceTyping);
 
+  trayMenuClipboard = trayMenu->addAction(QStringLiteral("ক্লিপবোর্ড ইতিহাস"));
+  connect(trayMenuClipboard, &QAction::triggered, this, [this]() {
+    QTimer::singleShot(150, this, &TopBar::openClipboardHistory);
+  });
+  trayMenuSymbols = trayMenu->addAction(QStringLiteral("ইমোজি ও বাংলা চিহ্ন"));
+  connect(trayMenuSymbols, &QAction::triggered, this, [this]() {
+    QTimer::singleShot(150, this, &TopBar::openSymbolPicker);
+  });
+  QAction *trayShortcuts = trayMenu->addAction(QStringLiteral("কীবোর্ড শর্টকাট"));
+  connect(trayShortcuts, &QAction::triggered, this, &TopBar::openShortcuts);
+
   QAction *traySettings = trayMenu->addAction(QStringLiteral("সেটিংস"));
   connect(traySettings, &QAction::triggered, this, &TopBar::on_buttonSettings_clicked);
 
@@ -536,6 +603,18 @@ void TopBar::SetupTrayIcon() {
   trayMenuAutoStart = trayMenu->addAction(QStringLiteral("Windows চালু হলে মাত্রা-কী চালু করুন"));
   trayMenuAutoStart->setCheckable(true);
   connect(trayMenuAutoStart, &QAction::triggered, this, [this](bool on) {
+    if (WinIntegration::isPackaged()) {
+      /* MSIX: Windows StartupTask (may ask for confirmation). */
+      WinIntegration::setStartupTaskEnabled(on, [this](int st) {
+        if (trayMenuAutoStart) trayMenuAutoStart->setChecked(st == 2 || st == 4);
+        if (st == 1 && tray) {
+          tray->showMessage(QStringLiteral("MatraKi"),
+                            QStringLiteral("Task Manager → Startup apps থেকে মাত্রা-কী চালু করুন।"),
+                            QSystemTrayIcon::Information, 6000);
+        }
+      });
+      return;
+    }
     WinIntegration::setAutoStart(on);
     updateTrayState();
   });
@@ -567,7 +646,24 @@ void TopBar::updateTrayState() {
   const bool bangla = WinInputEngine::instance().isBanglaMode();
   mode = bangla ? QStringLiteral("বাংলা") : QStringLiteral("English");
   if (trayMenuBangla) trayMenuBangla->setChecked(bangla);
-  if (trayMenuAutoStart) trayMenuAutoStart->setChecked(WinIntegration::isAutoStartEnabled());
+  if (trayMenuAutoStart) {
+    if (WinIntegration::isPackaged()) {
+      WinIntegration::startupTaskState([this](int st) {
+        if (trayMenuAutoStart) {
+          trayMenuAutoStart->setChecked(st == 2 || st == 4);
+          trayMenuAutoStart->setEnabled(st == 0 || st == 1 || st == 2);
+        }
+      });
+    } else {
+      trayMenuAutoStart->setChecked(WinIntegration::isAutoStartEnabled());
+    }
+  }
+  const auto withKey = [](const QString &label, FeatureSettings::Tool t) {
+    const QString k = FeatureSettings::hotkey(t);
+    return k.isEmpty() ? label : QStringLiteral("%1  (%2)").arg(label, k);
+  };
+  if (trayMenuClipboard) trayMenuClipboard->setText(withKey(QStringLiteral("ক্লিপবোর্ড ইতিহাস"), FeatureSettings::Tool::Clipboard));
+  if (trayMenuSymbols) trayMenuSymbols->setText(withKey(QStringLiteral("ইমোজি ও বাংলা চিহ্ন"), FeatureSettings::Tool::Symbols));
 #endif
   const bool direct = directVoice && directVoice->isActive();
   const bool listening = direct || (voiceDialog && voiceDialog->isRecording());
@@ -609,6 +705,7 @@ VoiceTypingDialog *TopBar::ensureVoiceDialog() {
 }
 
 void TopBar::openVoiceTyping() {
+  if (!ensureVoiceConsent(nullptr)) return;
   VoiceTypingDialog *dlg = ensureVoiceDialog();
   /* The toolbar never takes focus, so the foreground window is still the
      app the user was typing in. */
@@ -619,6 +716,9 @@ void TopBar::openVoiceTyping() {
 void TopBar::toggleVoice() {
   if (VoiceSettings::directMode()) {
     if (voiceDialog && voiceDialog->isRecording()) voiceDialog->stopRecording();
+    /* Starting (not stopping) needs the one-time consent: audio goes to
+       Google's speech service. */
+    if (!directVoice->isActive() && !ensureVoiceConsent(nullptr)) return;
     directVoice->toggle();
   } else {
     openVoiceTyping();
@@ -681,10 +781,138 @@ void TopBar::toggleVoiceTypingHotkey() {
     toggleVoice();
     return;
   }
+  if (!(voiceDialog && voiceDialog->isRecording()) && !ensureVoiceConsent(nullptr)) return;
   VoiceTypingDialog *dlg = ensureVoiceDialog();
   quintptr target = WinIntegration::foregroundWindow();
   if (!target || WinIntegration::isOwnWindow(target)) target = WinIntegration::lastExternalWindow();
   dlg->toggleHotkeySession(target);
+}
+
+/* ------------------------------------------------------------------ */
+/*  1.4.0 tools                                                        */
+/* ------------------------------------------------------------------ */
+
+void TopBar::reloadToolSettings() {
+  MatraKi::UserDictionary::instance().setLearningEnabled(FeatureSettings::learnWords());
+  ClipboardHistory::instance().setEnabled(FeatureSettings::clipboardHistory());
+#ifdef _WIN32
+  if (toolHotkeys.isEmpty()) {
+    for (int i = 0; i < int(FeatureSettings::Tool::Count); ++i) {
+      auto *hk = new GlobalHotkey(this);
+      connect(hk, &GlobalHotkey::activated, this, [this, i]() {
+        switch (FeatureSettings::Tool(i)) {
+          case FeatureSettings::Tool::Clipboard: openClipboardHistory(); break;
+          case FeatureSettings::Tool::Symbols: openSymbolPicker(); break;
+          case FeatureSettings::Tool::ConvertBijoy: convertSelection(SelectionConverter::BijoyUnicode); break;
+          case FeatureSettings::Tool::ConvertBanglish: convertSelection(SelectionConverter::BanglishBangla); break;
+          case FeatureSettings::Tool::Shortcuts: openShortcuts(); break;
+          default: break;
+        }
+      });
+      toolHotkeys << hk;
+    }
+  }
+  QStringList failed;
+  for (int i = 0; i < toolHotkeys.size(); ++i) {
+    const QString key = FeatureSettings::hotkey(FeatureSettings::Tool(i));
+    unsigned int mods = 0, vk = 0;
+    if (key.isEmpty() || !VoiceSettings::parseHotkey(key, &mods, &vk) ||
+        key == FeatureSettings::normalizeHotkey(VoiceSettings::hotkey())) {
+      toolHotkeys[i]->unregisterHotkey();
+      continue;
+    }
+    if (!toolHotkeys[i]->registerHotkey(mods, vk)) failed << key;
+  }
+  if (!failed.isEmpty() && tray) {
+    tray->showMessage(QStringLiteral("MatraKi"),
+                      QStringLiteral("এই শর্টকাট অন্য প্রোগ্রাম নিয়ে রেখেছে: %1 — সেটিংসে বদলে নিন।")
+                          .arg(failed.join(QStringLiteral(", "))),
+                      QSystemTrayIcon::Warning, 8000);
+  }
+#endif
+  /* The logo menu shows each tool's shortcut as its hint. */
+  auto setMeta = [](QAction *a, FeatureSettings::Tool t) {
+    if (auto *wa = qobject_cast<QWidgetAction *>(a)) {
+      if (auto *row = qobject_cast<MatraKiMenuRow *>(wa->defaultWidget())) row->setMeta(FeatureSettings::hotkey(t));
+    }
+  };
+  setMeta(iconMenuClipboard, FeatureSettings::Tool::Clipboard);
+  setMeta(iconMenuSymbols, FeatureSettings::Tool::Symbols);
+  updateTrayState();
+}
+
+void TopBar::openClipboardHistory() {
+  if (!FeatureSettings::clipboardHistory()) {
+    Toast::show(QStringLiteral("ক্লিপবোর্ড ইতিহাস বন্ধ আছে — সেটিংসে চালু করুন"), true);
+    return;
+  }
+  if (!clipPanel) clipPanel = new ClipboardPanel(nullptr);
+  if (clipPanel->isVisible()) {
+    clipPanel->hide();
+    return;
+  }
+  clipPanel->popup();
+}
+
+void TopBar::openSymbolPicker() {
+  if (!symbolPicker) symbolPicker = new SymbolPicker(nullptr);
+  if (symbolPicker->isVisible()) {
+    symbolPicker->hide();
+    return;
+  }
+  symbolPicker->popup();
+}
+
+void TopBar::openShortcuts() {
+  if (!shortcutsDialog) shortcutsDialog = new ShortcutsDialog(nullptr);
+  showDialog(shortcutsDialog);
+}
+
+void TopBar::openWelcome() {
+  FeatureSettings::setWelcomeSeenVersion(QStringLiteral("1.4"));
+  auto *dlg = new WelcomeDialog(nullptr);
+  dlg->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dlg, &WelcomeDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
+  connect(dlg, &WelcomeDialog::openSettingsRequested, this, &TopBar::on_buttonSettings_clicked);
+  showDialog(dlg);
+}
+
+void TopBar::convertSelection(int mode) {
+  if (selectionConverter) selectionConverter->start(SelectionConverter::Mode(mode));
+}
+
+void TopBar::onForegroundApp(quintptr hwnd) {
+#ifdef _WIN32
+  const QString exe = WinIntegration::processName(hwnd);
+  if (exe.isEmpty()) return;
+  /* The taskbar, Start, search and the tray are shell windows that become
+     foreground in passing (e.g. on the way to MatraKi's tray menu): never
+     remember or switch for them. */
+  static const QStringList shell = {QStringLiteral("explorer.exe"), QStringLiteral("searchhost.exe"),
+                                    QStringLiteral("searchapp.exe"), QStringLiteral("startmenuexperiencehost.exe"),
+                                    QStringLiteral("shellexperiencehost.exe"), QStringLiteral("lockapp.exe"),
+                                    QStringLiteral("textinputhost.exe")};
+  if (shell.contains(exe)) return;
+  currentApp_ = exe;
+  if (!FeatureSettings::perAppLanguage()) return;
+  const QVariant v = FeatureSettings::store().value(QStringLiteral("appLanguage/") + exe);
+  if (!v.isValid()) return;  // not chosen in this app yet: keep the mode
+  const bool bangla = v.toString() == QLatin1String("bn");
+  if (bangla != WinInputEngine::instance().isBanglaMode()) {
+    autoSwitching_ = true;
+    WinInputEngine::instance().setBanglaMode(bangla);
+    autoSwitching_ = false;
+  }
+#else
+  Q_UNUSED(hwnd);
+#endif
+}
+
+void TopBar::onLanguageModeChanged(bool bangla) {
+  /* The user switched (Ctrl+Space / tray) while in an app: remember it. */
+  if (autoSwitching_ || currentApp_.isEmpty() || !FeatureSettings::perAppLanguage()) return;
+  FeatureSettings::store().setValue(QStringLiteral("appLanguage/") + currentApp_,
+                                    bangla ? QStringLiteral("bn") : QStringLiteral("en"));
 }
 
 void TopBar::restoreFromTray() {
@@ -941,6 +1169,8 @@ void TopBar::on_buttonSettings_clicked() {
     connect(settingsDialog, &SettingsDialog::interfaceSettingsChanged, this, [this]() {
       setBrandTextVisible(gSettings->getShowBrandText());
     });
+    connect(settingsDialog, &SettingsDialog::toolSettingsChanged, this, &TopBar::reloadToolSettings);
+    connect(settingsDialog, &SettingsDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
   }
   settingsDialog->updateSettings();
   showDialog(settingsDialog);

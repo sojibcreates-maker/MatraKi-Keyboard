@@ -41,7 +41,9 @@ constexpr int kMinSpeechFrames = 3;       // ignore clicks shorter than 0.3 s
 constexpr double kMinThreshold = 220.0;
 constexpr double kMaxThreshold = 2200.0;
 
-const char *kSpeechUrl = "http://www.google.com/speech-api/v2/recognize";
+/* HTTPS (1.4.0): speech audio is personal data and must be encrypted in
+   transit (Microsoft Store policy 10.5.4). */
+const char *kSpeechUrl = "https://www.google.com/speech-api/v2/recognize";
 const char *kSpeechKey = "AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw";
 } // namespace
 

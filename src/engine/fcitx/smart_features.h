@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <cctype>
 #include <cmath>
 #include <sstream>
 #include <iomanip>
@@ -810,29 +812,80 @@ public:
         return false;
     }
 
+    /* User snippets ("!shortcut" -> text), edited in the "স্নিপেট" window.
+       File: $MATRAKI_SNIPPETS_FILE, else %APPDATA%\matraki-keyboard\snippets.json
+       on Windows, else ~/.local/share/matraki-keyboard/snippets.json. One
+       "key": "value" pair per line (JSON escapes \" \\ \n \t understood). */
+    static std::string customSnippetsPath() {
+        if (const char *f = std::getenv("MATRAKI_SNIPPETS_FILE")) {
+            if (*f) return f;
+        }
+#ifdef _WIN32
+        if (const char *app = std::getenv("APPDATA")) {
+            return std::string(app) + "\\matraki-keyboard\\snippets.json";
+        }
+#endif
+        std::string home = std::getenv("HOME") ? std::getenv("HOME") : "";
+        if (home.empty()) return std::string();
+        return home + "/.local/share/matraki-keyboard/snippets.json";
+    }
+
+    static int &customSnippetsGeneration() {
+        static int gen = 0;
+        return gen;
+    }
+
+    /* Call after the snippets file changed. */
+    static void reloadCustomSnippets() { ++customSnippetsGeneration(); }
+
+    /* Reads a JSON string starting at the opening quote @pos; returns the
+       index after the closing quote, or npos. */
+    static size_t readJsonString(const std::string &line, size_t pos, std::string &out) {
+        out.clear();
+        if (pos >= line.size() || line[pos] != '"') return std::string::npos;
+        for (size_t i = pos + 1; i < line.size(); ++i) {
+            const char c = line[i];
+            if (c == '\\' && i + 1 < line.size()) {
+                const char n = line[++i];
+                if (n == 'n') out.push_back('\n');
+                else if (n == 't') out.push_back('\t');
+                else if (n == 'r') {}
+                else out.push_back(n);
+            } else if (c == '"') {
+                return i + 1;
+            } else {
+                out.push_back(c);
+            }
+        }
+        return std::string::npos;
+    }
+
     static const std::map<std::string, std::string>& getCustomSnippets() {
         static std::map<std::string, std::string> snippets;
-        static bool loaded = false;
-        if (!loaded) {
-            loaded = true;
-            std::string home = std::getenv("HOME") ? std::getenv("HOME") : "";
-            if (!home.empty()) {
-                std::string path = home + "/.local/share/matraki-keyboard/snippets.json";
+        static int loadedGen = -1;
+        if (loadedGen != customSnippetsGeneration()) {
+            loadedGen = customSnippetsGeneration();
+            snippets.clear();
+            const std::string path = customSnippetsPath();
+            if (!path.empty()) {
                 std::ifstream in(path);
                 if (in.is_open()) {
                     std::string line;
                     while (std::getline(in, line)) {
-                        size_t c = line.find(':');
-                        if (c != std::string::npos) {
-                            size_t q1 = line.find('"', 0);
-                            size_t q2 = line.find('"', q1 + 1);
-                            size_t q3 = line.find('"', c + 1);
-                            size_t q4 = line.find('"', q3 + 1);
-                            if (q1 != std::string::npos && q2 != std::string::npos &&
-                                q3 != std::string::npos && q4 != std::string::npos) {
-                                snippets[line.substr(q1 + 1, q2 - q1 - 1)] = line.substr(q3 + 1, q4 - q3 - 1);
-                            }
-                        }
+                        const size_t q1 = line.find('"');
+                        if (q1 == std::string::npos) continue;
+                        std::string key, value;
+                        size_t after = readJsonString(line, q1, key);
+                        if (after == std::string::npos) continue;
+                        const size_t colon = line.find(':', after);
+                        if (colon == std::string::npos) continue;
+                        const size_t q3 = line.find('"', colon + 1);
+                        if (q3 == std::string::npos) continue;
+                        if (readJsonString(line, q3, value) == std::string::npos) continue;
+                        if (key.empty() || value.empty()) continue;
+                        std::string lowerKey = key;
+                        for (auto &ch : lowerKey) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                        snippets[lowerKey] = value;
                     }
                 }
             }
@@ -1052,18 +1105,22 @@ public:
                 return results;
             }
 
+            /* The user's own snippets come first (exact match on top). */
+            const auto &snippets = getCustomSnippets();
+            auto exact = snippets.find(lower);
+            if (exact != snippets.end()) {
+                results.push_back({exact->second + " (" + exact->first + ")", exact->second, true});
+            }
+            for (const auto &kv : snippets) {
+                if (kv.first != lower && kv.first.rfind(lower, 0) == 0 && results.size() < 9) {
+                    results.push_back({kv.second + " (" + kv.first + ")", kv.second, true});
+                }
+            }
+
             std::vector<SnippetOption> options;
             if (matchSnippetsByPrefix(lower, options)) {
                 for (const auto &opt : options) {
                     results.push_back({opt.display, opt.commitText, true});
-                }
-                return results;
-            }
-
-            const auto &snippets = getCustomSnippets();
-            for (const auto &kv : snippets) {
-                if (kv.first.rfind(lower, 0) == 0) {
-                    results.push_back({kv.second + " (" + kv.first + ")", kv.second, true});
                 }
             }
             if (!results.empty()) return results;

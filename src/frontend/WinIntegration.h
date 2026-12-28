@@ -20,6 +20,7 @@
 #include <QRect>
 #include <QString>
 #include <QtGlobal>
+#include <functional>
 
 class QWidget;
 
@@ -79,11 +80,59 @@ void makeNonActivating(QWidget *window);
 /* Short audible cue (MessageBeep on Windows, QApplication::beep elsewhere). */
 void beep(bool start);
 
+/* ---- 1.4.0 ---- */
+
+/* True when MatraKi runs from an MSIX package (Microsoft Store build):
+   GetCurrentPackageFullName succeeds. The Store updates the app and the
+   HKCU Run key is ignored there, so the self-updater is off and "start
+   with Windows" uses the package's StartupTask instead. */
+bool isPackaged();
+
+/* Start-with-Windows for the packaged build (StartupTask "MatraKiStartup").
+   State: 0 disabled, 1 disabled by user (Task Manager), 2 enabled,
+   3 disabled by policy, 4 enabled by policy, -1 unavailable. The request
+   may show a Windows consent prompt; @done runs on the GUI thread. */
+void startupTaskState(std::function<void(int)> done);
+void setStartupTaskEnabled(bool enable, std::function<void(int)> done);
+
+/* Is the current clipboard content flagged as private by its owner
+   (password managers: ExcludeClipboardContentFromMonitorProcessing,
+   CanIncludeInClipboardHistory = 0, Clipboard Viewer Ignore)? */
+bool clipboardContentIsPrivate();
+
+/* Any of Ctrl / Alt / Shift / Win still physically held? */
+bool modifiersHeld();
+
+/* Synthesize Ctrl+C (copy the selection of the foreground app). */
+bool sendCopyShortcut();
+
+/* Executable name (lower case, e.g. "chrome.exe") of the process owning
+   @hwnd, empty when unknown. */
+QString processName(quintptr hwnd);
+
 /* Microphone privacy (Windows Settings -> Privacy -> Microphone). */
 bool microphoneBlockedByPrivacy();
 void openMicrophonePrivacySettings();
 
 } // namespace WinIntegration
+
+/**
+ * Emits foregroundChanged() whenever another application's window becomes
+ * the foreground window (EVENT_SYSTEM_FOREGROUND, no polling). Windows
+ * only; startForegroundTracking() must be running.
+ */
+class ForegroundWatcher : public QObject {
+  Q_OBJECT
+public:
+  static ForegroundWatcher &instance();
+  void notify(quintptr hwnd) { emit foregroundChanged(hwnd); }
+
+signals:
+  void foregroundChanged(quintptr hwnd);
+
+private:
+  ForegroundWatcher() = default;
+};
 
 /**
  * A system-wide hotkey. On Windows it uses RegisterHotKey and listens for

@@ -61,6 +61,14 @@ class DirectVoiceTyping;
 
 class QTimer;
 
+class ClipboardPanel;
+
+class SymbolPicker;
+
+class SelectionConverter;
+
+class ShortcutsDialog;
+
 class TopBar : public QMainWindow {
 Q_OBJECT
 
@@ -86,6 +94,15 @@ public slots:
   void reloadVoiceSettings();
   /* Show / hide the "MatraKi · বাংলা কীবোর্ড" text next to the logo. */
   void setBrandTextVisible(bool visible);
+
+  /* 1.4.0 tools. */
+  void openClipboardHistory();
+  void openSymbolPicker();
+  void openShortcuts();
+  void openWelcome();
+  void convertSelection(int mode);  // SelectionConverter::Mode
+  /* Re-register the tool shortcuts / apply switches after Settings saved. */
+  void reloadToolSettings();
 
 protected:
   void closeEvent(QCloseEvent *event) override;
@@ -140,6 +157,20 @@ private:
   QSystemTrayIcon *tray = nullptr;
   QSimpleUpdater *updater = nullptr;
   GlobalHotkey *voiceHotkey = nullptr;
+  QList<GlobalHotkey *> toolHotkeys;
+  ClipboardPanel *clipPanel = nullptr;
+  SymbolPicker *symbolPicker = nullptr;
+  SelectionConverter *selectionConverter = nullptr;
+  ShortcutsDialog *shortcutsDialog = nullptr;
+  QAction *iconMenuClipboard = nullptr;
+  QAction *iconMenuSymbols = nullptr;
+  QAction *trayMenuClipboard = nullptr;
+  QAction *trayMenuSymbols = nullptr;
+  /* Per-app language memory (Windows). */
+  QString currentApp_;
+  bool autoSwitching_ = false;
+  void onForegroundApp(quintptr hwnd);
+  void onLanguageModeChanged(bool bangla);
 
   /* Dialogs (heavy ones are created on first use) */
   AboutDialog *aboutDialog = nullptr;

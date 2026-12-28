@@ -45,11 +45,55 @@
 #include "ScreenFit.h"
 #include "VoicePill.h"
 #include "VoiceTypingDialog.h"
+#include "ClipboardHistory.h"
+#include "SymbolPicker.h"
+#include "HelpDialogs.h"
+#include "PersonalDialogs.h"
+#include "FeatureSettings.h"
+#include "../engine/common/UserDictionary.h"
+#include <QStandardPaths>
+#include <QFileInfo>
+#include <QPainterPath>
+#include <QVBoxLayout>
+#include <QMenu>
 #include <QLabel>
 #include <QPainter>
 #include <QThread>
 
 namespace {
+
+void seedPreviewData(const QString &dirPath) {
+  QDir dir(dirPath);
+  static bool seeded = false;
+  if (!seeded) {
+    seeded = true;
+    auto &h = ClipboardHistory::instance();
+    h.clearAll();
+    h.add(QStringLiteral("https://sojib.is-a.dev/MatraKi-Keyboard/"));
+    h.add(QStringLiteral("আসসালামু আলাইকুম, কেমন আছেন?"));
+    h.add(QStringLiteral("মিটিং আগামীকাল সকাল ১০টায়, অফিসের দ্বিতীয় তলায়।\nসবাইকে সময়মতো আসার অনুরোধ।"));
+    h.add(QStringLiteral("Invoice #2026-114 — ৳১২,৫০০ paid"));
+    h.add(QStringLiteral("বাড়ি ১২, রোড ৫, ধানমন্ডি, ঢাকা"));
+    h.togglePin(0);
+    h.add(QStringLiteral("ক্ষুদ্র ঋণ ও স্বাস্থ্যসেবা নিয়ে প্রতিবেদন"));
+    auto &d = MatraKi::UserDictionary::instance();
+    d.setFilePath((QDir(dirPath).filePath(QStringLiteral(".preview-words.tsv"))).toStdString());
+    d.clear();
+    const char *words[] = {"আমি", "তুমি", "বাংলাদেশ", "ভালোবাসি", "কেমন", "আছেন", "ধন্যবাদ", "প্রতিবেদন", "স্বাস্থ্য", "ক্ষুদ্র", "অফিস", "আগামীকাল"};
+    int c = 64;
+    for (const char *w : words) d.setCount(w, c -= 5);
+    const QString snip = SnippetsDialog::filePath();
+    if (!QFile::exists(snip)) {
+      QDir().mkpath(QFileInfo(snip).absolutePath());
+      QFile f(snip);
+      if (f.open(QIODevice::WriteOnly)) {
+        f.write(QStringLiteral("{\n    \"!addr\": \"বাড়ি ১২, রোড ৫, ধানমন্ডি, ঢাকা\",\n"
+                               "    \"!mail\": \"hello@example.com\",\n"
+                               "    \"!sig\": \"ধন্যবাদান্তে,\\nরহিম উদ্দিন\"\n}\n").toUtf8());
+      }
+    }
+  }
+}
 
 /**
  * Development helper: render every window of the redesigned interface to a
@@ -186,6 +230,50 @@ void renderUiPreviews(const QString &dirPath) {
       tray.hide();
     }
 
+    /* ---- 1.4.0 tools ---- */
+    {
+      seedPreviewData(dirPath);
+      auto grabPanel = [&](QWidget *w, const QString &name) {
+        w->show();
+        for (int i = 0; i < 4; ++i) QApplication::processEvents();
+        w->grab().save(dir.filePath(QString("%1-%2.png").arg(name, mode)));
+        w->hide();
+      };
+      ClipboardPanel clip;
+      clip.popup();
+      grabPanel(&clip, QStringLiteral("clipboard"));
+      SymbolPicker sym;
+      sym.popup();
+      grabPanel(&sym, QStringLiteral("symbols"));
+      sym.popup();
+      sym.setSearch(QStringLiteral("টাকা"));
+      grabPanel(&sym, QStringLiteral("symbols-search"));
+      sym.popup();
+      sym.setCategory(0);
+      grabPanel(&sym, QStringLiteral("symbols-bangla"));
+      WelcomeDialog welcome;
+      grabPanel(&welcome, QStringLiteral("welcome"));
+      ShortcutsDialog sheet;
+      grabPanel(&sheet, QStringLiteral("shortcuts"));
+      sheet.setSearch(QStringLiteral("ভয়েস"));
+      grabPanel(&sheet, QStringLiteral("shortcuts-search"));
+      MyWordsDialog words;
+      grabPanel(&words, QStringLiteral("my-words"));
+      SnippetsDialog snippets;
+      grabPanel(&snippets, QStringLiteral("snippets"));
+      FeatureDialog *consent = createVoiceConsentDialog(nullptr);
+      grabPanel(consent, QStringLiteral("voice-consent"));
+      delete consent;
+      Toast::show(QStringLiteral("✓ বিজয় → ইউনিকোড"));
+      for (QWidget *tw : QApplication::topLevelWidgets()) {
+        if (tw->isVisible() && tw->inherits("Toast")) {
+          QApplication::processEvents();
+          tw->grab().save(dir.filePath(QString("toast-%1.png").arg(mode)));
+          tw->hide();
+        }
+      }
+    }
+
     struct Shot {
       QString name;
       QWidget *widget;
@@ -247,6 +335,377 @@ void renderUiPreviews(const QString &dirPath) {
   }
 }
 
+
+/**
+ * Microsoft Store screenshots (1920 x 1080): the real widgets of the app
+ * composed over a neutral desktop with a mock document window.
+ *
+ * Usage:  QT_SCALE_FACTOR=1.5 MATRAKI_STORE_SHOTS=/tmp/store ./matraki-gui
+ */
+void renderStoreShots(const QString &dirPath) {
+  QDir dir(dirPath);
+  if (!dir.exists()) dir.mkpath(".");
+  TopBar *bar = new TopBar();
+  seedPreviewData(dirPath);
+  gSettings->setThemeMode(QStringLiteral("light"));
+  ThemeManager::instance().setModeString(QStringLiteral("light"));
+  const QString tiro = QStringLiteral("Tiro Bangla");
+
+  auto settle = []() {
+    for (int i = 0; i < 6; ++i) {
+      QApplication::processEvents();
+      QThread::msleep(30);
+    }
+  };
+  auto grabShown = [&](QWidget *w) {
+    w->show();
+    settle();
+    QPixmap pm = w->grab();
+    w->hide();
+    return pm;
+  };
+
+  const qreal dpr = 1920.0 / 1280.0;
+  const int W = 1280, H = 720;  // logical canvas
+
+  auto newCanvas = [&](bool dark) {
+    QPixmap pm(QSize(1920, 1080));
+    pm.setDevicePixelRatio(dpr);
+    QPainter p(&pm);
+    QLinearGradient g(0, 0, W, H);
+    if (dark) {
+      g.setColorAt(0, QColor("#1B1F24"));
+      g.setColorAt(1, QColor("#101215"));
+    } else {
+      g.setColorAt(0, QColor("#DCE7F3"));
+      g.setColorAt(0.55, QColor("#EEF2F7"));
+      g.setColorAt(1, QColor("#F6F3EC"));
+    }
+    p.fillRect(QRect(0, 0, W, H), g);
+    p.end();
+    return pm;
+  };
+
+  auto caption = [&](QPainter &p, const QString &bn, const QString &en, bool dark) {
+    p.setRenderHint(QPainter::TextAntialiasing);
+    QFont f(tiro);
+    f.setPixelSize(34);
+    f.setWeight(QFont::Normal);
+    p.setFont(f);
+    p.setPen(QColor(dark ? "#F3F3F3" : "#1A1A1A"));
+    p.drawText(QRect(56, 30, W - 112, 52), Qt::AlignLeft | Qt::AlignVCenter, bn);
+    QFont e = QApplication::font();
+    e.setPixelSize(17);
+    p.setFont(e);
+    p.setPen(QColor(dark ? "#A6A6A6" : "#505050"));
+    p.drawText(QRect(58, 82, W - 112, 28), Qt::AlignLeft | Qt::AlignVCenter, en);
+  };
+
+  auto shadowRect = [](QPainter &p, const QRectF &r, qreal radius) {
+    p.setPen(Qt::NoPen);
+    for (int i = 8; i >= 1; --i) {
+      p.setBrush(QColor(0, 0, 0, 5));
+      p.drawRoundedRect(r.adjusted(-i, -i + 4, i, i + 4), radius + i, radius + i);
+    }
+  };
+
+  auto dropWidget = [&](QPainter &p, const QPixmap &pm, const QPoint &at, qreal radius = 12) {
+    const QSizeF sz(pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio());
+    p.setRenderHint(QPainter::Antialiasing);
+    shadowRect(p, QRectF(at, sz), radius);
+    p.drawPixmap(at, pm);
+  };
+
+  /* A clean document window with Bangla text; returns the caret point. */
+  auto editor = [&](QPainter &p, const QRect &r, const QStringList &lines, const QString &title) {
+    p.setRenderHint(QPainter::Antialiasing);
+    shadowRect(p, r, 10);
+    p.setPen(QPen(QColor("#DADADA"), 1));
+    p.setBrush(QColor("#FFFFFF"));
+    p.drawRoundedRect(r, 10, 10);
+    /* Title bar */
+    QRect tb(r.left(), r.top(), r.width(), 40);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor("#F3F3F3"));
+    QPainterPath path;
+    path.addRoundedRect(tb, 10, 10);
+    path.addRect(QRect(tb.left(), tb.top() + 20, tb.width(), 20));
+    p.drawPath(path.simplified());
+    QFont tf = QApplication::font();
+    tf.setPixelSize(13);
+    p.setFont(tf);
+    p.setPen(QColor("#3B3B3B"));
+    p.drawText(tb.adjusted(18, 0, -120, 0), Qt::AlignLeft | Qt::AlignVCenter, title);
+    p.setPen(QPen(QColor("#5A5A5A"), 1.2));
+    const int cx = tb.right() - 26, cy = tb.center().y();
+    p.drawLine(cx - 5, cy - 5, cx + 5, cy + 5);
+    p.drawLine(cx - 5, cy + 5, cx + 5, cy - 5);
+    p.drawRect(QRect(cx - 50, cy - 5, 10, 10));
+    p.drawLine(cx - 95, cy, cx - 85, cy);
+    p.setPen(QPen(QColor("#E5E5E5"), 1));
+    p.drawLine(r.left(), tb.bottom(), r.right(), tb.bottom());
+    /* Text */
+    QFont bf(tiro);
+    bf.setPixelSize(22);
+    p.setFont(bf);
+    p.setPen(QColor("#1A1A1A"));
+    int y = tb.bottom() + 26;
+    QPoint caret;
+    const QFontMetrics fm(bf);
+    for (const QString &l : lines) {
+      p.drawText(QPoint(r.left() + 30, y + fm.ascent()), l);
+      caret = QPoint(r.left() + 30 + fm.horizontalAdvance(l) + 2, y);
+      y += fm.height() + 10;
+    }
+    p.setPen(QPen(QColor("#1A1A1A"), 1.6));
+    p.drawLine(caret, caret + QPoint(0, fm.height()));
+    return QPoint(caret.x(), caret.y() + fm.height());
+  };
+
+  /* Same look as the Windows candidate popup (WinInputEngine.cpp). */
+  auto candidatePopup = [&](const QString &preedit, const QStringList &cands, int sel) {
+    const MatraKiPalette pal = ThemeManager::instance().palette();
+    QWidget w(nullptr, Qt::ToolTip | Qt::FramelessWindowHint);
+    w.setAttribute(Qt::WA_TranslucentBackground);
+    auto *root = new QVBoxLayout(&w);
+    root->setContentsMargins(0, 0, 0, 0);
+    QWidget *card = new QWidget(&w);
+    card->setObjectName(QStringLiteral("onyxPopup"));
+    card->setStyleSheet(QStringLiteral("#onyxPopup { background:%1; border:1px solid %2; border-radius:8px; }"
+                                       "QLabel { color:%3; font-size:14px; background:transparent; }")
+                            .arg(pal.surface, pal.border, pal.text));
+    auto *lay = new QVBoxLayout(card);
+    lay->setContentsMargins(10, 7, 10, 7);
+    lay->setSpacing(3);
+    QLabel *pre = new QLabel(preedit, card);
+    pre->setStyleSheet(QStringLiteral("color:%1; font-size:15px;").arg(pal.accent));
+    QStringList f;
+    for (int i = 0; i < cands.size(); ++i) {
+      if (i == sel) f << QStringLiteral("<span style='color:%3;'>%1. %2</span>").arg(i + 1).arg(cands[i], pal.accent);
+      else f << QStringLiteral("<span style='color:%3;'>%1.</span> %2").arg(i + 1).arg(cands[i], pal.textMuted);
+    }
+    QLabel *cl = new QLabel(f.join(QStringLiteral(" &nbsp; ")), card);
+    lay->addWidget(pre);
+    lay->addWidget(cl);
+    root->addWidget(card);
+    w.adjustSize();
+    return grabShown(&w);
+  };
+
+  const QPixmap toolbar = grabShown(bar);
+  const QStringList doc1 = {QStringLiteral("প্রিয় সবাই,"),
+                            QStringLiteral("আগামীকাল সকাল ১০টায় অফিসের দ্বিতীয় তলায় মিটিং।"),
+                            QStringLiteral("আমি তোমাকে ভালোবাসি")};
+  int n = 0;
+  auto save = [&](QPixmap &pm, const QString &name) {
+    pm.toImage().save(dir.filePath(QStringLiteral("%1-%2.png").arg(++n, 2, 10, QLatin1Char('0')).arg(name)));
+  };
+
+  /* 1 — typing with suggestions + layout menu */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("যেকোনো অ্যাপে বাংলা লিখুন"),
+            QStringLiteral("Type Bangla in any app — Avro phonetic with smart suggestions, Probhat, National, Bijoy layouts"), false);
+    const QRect er(70, 150, 780, 470);
+    const QPoint caret = editor(p, er, doc1, QStringLiteral("মিটিং.txt — Notepad"));
+    const QPixmap cand = candidatePopup(QStringLiteral("ভালোবাসি"),
+                                        {QStringLiteral("ভালোবাসি"), QStringLiteral("ভালবাসি"), QStringLiteral("ভালোবাশি"),
+                                         QStringLiteral("valobashi")}, 0);
+    dropWidget(p, cand, caret + QPoint(-150, 8), 8);
+    const QPoint barAt(900, 150);
+    dropWidget(p, toolbar, barAt, 10);
+    if (QMenu *layouts = bar->previewLayoutMenu()) {
+      /* Grabbed unshown at its full size (the offscreen test screen is
+         smaller than the menu). */
+      layouts->ensurePolished();
+      layouts->resize(layouts->sizeHint());
+      settle();
+      const QPixmap lm = layouts->grab();
+      dropWidget(p, lm, barAt + QPoint(10, 52), 10);
+    }
+    p.end();
+    save(c, QStringLiteral("typing-layouts"));
+  }
+
+  /* 2 — voice typing at the cursor */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("বলুন, কার্সরেই লেখা হবে"),
+            QStringLiteral("Voice typing at the cursor in Bangla or English — “দাঁড়ি”, “নতুন লাইন” voice commands"), false);
+    const QRect er(70, 150, 1140, 470);
+    const QPoint caret = editor(p, er,
+                                {QStringLiteral("আজকের আবহাওয়া খুব সুন্দর।"),
+                                 QStringLiteral("বিকেলে আমরা নদীর পাড়ে হাঁটতে যাব")},
+                                QStringLiteral("ডায়েরি.docx — Word"));
+    VoicePill pill;
+    pill.setLanguage(QStringLiteral("bn-BD"));
+    pill.setState(VoicePill::Hearing, QString());
+    pill.setLevel(78);
+    pill.resize(pill.sizeHint());
+    pill.show();
+    for (int i = 0; i < 8; ++i) { QApplication::processEvents(); QThread::msleep(65); }
+    const QPixmap pm = pill.grab();
+    pill.hide();
+    dropWidget(p, pm, caret + QPoint(-40, 14), 18);
+    dropWidget(p, toolbar, QPoint(er.right() - toolbar.width() / dpr - 20, er.bottom() - 70), 10);
+    p.end();
+    save(c, QStringLiteral("voice-typing"));
+  }
+
+  /* 3 — clipboard history */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("ক্লিপবোর্ড ইতিহাস — Ctrl+Alt+V"),
+            QStringLiteral("Your last 30 copies: search, pin, paste as plain text or converted — private, on this PC only"), false);
+    const QRect er(70, 150, 760, 470);
+    const QPoint caret = editor(p, er, {QStringLiteral("ঠিকানা: ")}, QStringLiteral("ফর্ম — Edge"));
+    ClipboardPanel clip;
+    clip.popup();
+    const QPixmap pm = grabShown(&clip);
+    Q_UNUSED(caret);
+    dropWidget(p, pm, QPoint(600, 168), 12);
+    p.end();
+    save(c, QStringLiteral("clipboard-history"));
+  }
+
+  /* 4 — emoji & Bangla symbols */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("ইমোজি ও বাংলা চিহ্ন — Ctrl+Alt+E"),
+            QStringLiteral("Taka ৳, dari ।, Bangla digits ১২৩ and emoji — search in Bangla or English"), false);
+    const QRect er(70, 150, 720, 470);
+    const QPoint caret = editor(p, er, {QStringLiteral("মোট দাম ৳১২,৫০০ মাত্র"), QStringLiteral("ধন্যবাদ ")},
+                                QStringLiteral("চ্যাট — WhatsApp"));
+    Q_UNUSED(caret);
+    SymbolPicker sym;
+    sym.popup();
+    const QPixmap pm = grabShown(&sym);
+    dropWidget(p, pm, QPoint(830, 150), 12);
+    p.end();
+    save(c, QStringLiteral("emoji-symbols"));
+  }
+
+  /* 5 — convert selected text + toast */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("সিলেক্ট করা লেখা এক চাপে রূপান্তর"),
+            QStringLiteral("Ctrl+Alt+B: Bijoy (SutonnyMJ) ↔ Unicode · Ctrl+Alt+P: Banglish → Bangla — right where you are"), false);
+    const QRect er(70, 150, 1140, 470);
+    /* Before / after rows drawn as a document */
+    p.setRenderHint(QPainter::Antialiasing);
+    editor(p, er, {}, QStringLiteral("রিপোর্ট.docx — Word"));
+    QFont lf = QApplication::font();
+    lf.setPixelSize(15);
+    QFont bf(tiro);
+    bf.setPixelSize(24);
+    QFont latin = QApplication::font();
+    latin.setPixelSize(22);
+    struct Row { QString label, before, after; } rows[] = {
+        {QStringLiteral("Bijoy → Unicode"), QStringLiteral("Avwg evsjvq Mvb MvB"), QStringLiteral("আমি বাংলায় গান গাই")},
+        {QStringLiteral("Banglish → বাংলা"), QStringLiteral("kemon acho? onek din dekha nai."), QStringLiteral("কেমন আছো? অনেক দিন দেখা নাই।")},
+    };
+    int y = er.top() + 80;
+    for (const Row &r : rows) {
+      p.setFont(lf);
+      p.setPen(QColor("#0F6CBD"));
+      p.drawText(QPoint(er.left() + 40, y), r.label);
+      y += 18;
+      p.setPen(Qt::NoPen);
+      p.setBrush(QColor("#CDE3F7"));
+      p.setFont(latin);
+      const int wBefore = QFontMetrics(latin).horizontalAdvance(r.before) + 16;
+      p.drawRoundedRect(QRect(er.left() + 34, y, wBefore, 36), 4, 4);
+      p.setPen(QColor("#1A1A1A"));
+      p.drawText(QRect(er.left() + 42, y, wBefore, 36), Qt::AlignVCenter, r.before);
+      p.setPen(QPen(QColor("#616161"), 2));
+      const int ax = er.left() + 34 + wBefore + 24;
+      p.drawLine(ax, y + 18, ax + 40, y + 18);
+      p.drawLine(ax + 40, y + 18, ax + 32, y + 12);
+      p.drawLine(ax + 40, y + 18, ax + 32, y + 24);
+      p.setFont(bf);
+      p.setPen(QColor("#1A1A1A"));
+      p.drawText(QRect(ax + 60, y - 4, 600, 44), Qt::AlignVCenter, r.after);
+      y += 110;
+    }
+    Toast::show(QStringLiteral("✓ বিজয় → ইউনিকোড"));
+    settle();
+    for (QWidget *tw : QApplication::topLevelWidgets()) {
+      if (tw->isVisible() && tw->inherits("Toast")) {
+        const QPixmap pm = tw->grab();
+        tw->hide();
+        p.drawPixmap(QPoint(er.center().x() - int(pm.width() / dpr) / 2, er.bottom() - 90), pm);
+      }
+    }
+    p.end();
+    save(c, QStringLiteral("convert-selection"));
+  }
+
+  /* 6 — settings (light) */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("সব কিছু আপনার মতো"),
+            QStringLiteral("Smart typing, voice, shortcuts — every shortcut configurable, light and dark themes"), false);
+    SettingsDialog settings;
+    settings.updateSettings();
+    QPixmap pm = grabShown(&settings);
+    const qreal k = 0.86;
+    const QSize target(int(pm.width() / dpr * k), int(pm.height() / dpr * k));
+    QPixmap scaled = pm.scaled(target * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    scaled.setDevicePixelRatio(dpr);
+    dropWidget(p, scaled, QPoint((W - target.width()) / 2, 122), 14);
+    p.end();
+    save(c, QStringLiteral("settings"));
+  }
+
+  /* 7 — welcome guide + shortcuts sheet */
+  {
+    QPixmap c = newCanvas(false);
+    QPainter p(&c);
+    caption(p, QStringLiteral("সহজ বাংলা গাইড ও শর্টকাট তালিকা"),
+            QStringLiteral("A short Bangla guide on first start and a searchable keyboard-shortcuts sheet (Ctrl+Alt+K)"), false);
+    WelcomeDialog welcome;
+    const QPixmap wp = grabShown(&welcome);
+    ShortcutsDialog sheet;
+    sheet.resize(560, 560);
+    const QPixmap sp = grabShown(&sheet);
+    dropWidget(p, wp, QPoint(70, 140), 12);
+    dropWidget(p, sp, QPoint(W - int(sp.width() / dpr) - 70, 140), 12);
+    p.end();
+    save(c, QStringLiteral("guide-shortcuts"));
+  }
+
+  /* 8 — dark theme */
+  {
+    gSettings->setThemeMode(QStringLiteral("dark"));
+    ThemeManager::instance().setModeString(QStringLiteral("dark"));
+    settle();
+    QPixmap c = newCanvas(true);
+    QPainter p(&c);
+    caption(p, QStringLiteral("ডার্ক থিমেও সুন্দর"),
+            QStringLiteral("Dark and Auto (follow Windows) themes — every Bangla letter in Tiro Bangla"), true);
+    const QPixmap tb = grabShown(bar);
+    ClipboardPanel clip;
+    clip.popup();
+    const QPixmap cp = grabShown(&clip);
+    SymbolPicker sym;
+    sym.popup();
+    sym.setCategory(0);
+    const QPixmap spk = grabShown(&sym);
+    dropWidget(p, tb, QPoint(70, 150), 10);
+    dropWidget(p, cp, QPoint(70, 220), 12);
+    dropWidget(p, spk, QPoint(560, 150), 12);
+    p.end();
+    save(c, QStringLiteral("dark-theme"));
+    gSettings->setThemeMode(QStringLiteral("light"));
+    ThemeManager::instance().setModeString(QStringLiteral("light"));
+  }
+}
 } // namespace
 
 int main(int argc, char *argv[]) {
@@ -333,6 +792,11 @@ int main(int argc, char *argv[]) {
   const QString shotsDir = qEnvironmentVariable("MATRAKI_UI_SHOTS");
   if (!shotsDir.isEmpty()) {
     renderUiPreviews(shotsDir);
+    return 0;
+  }
+  const QString storeDir = qEnvironmentVariable("MATRAKI_STORE_SHOTS");
+  if (!storeDir.isEmpty()) {
+    renderStoreShots(storeDir);
     return 0;
   }
 

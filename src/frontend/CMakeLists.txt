@@ -29,6 +29,12 @@ set(SRC_GUI TopBar.cpp
         DirectVoiceTyping.cpp
         WinIntegration.cpp
         ScreenFit.cpp
+        FeatureUi.cpp
+        ClipboardHistory.cpp
+        SymbolPicker.cpp
+        TextTools.cpp
+        PersonalDialogs.cpp
+        HelpDialogs.cpp
         images.qrc
         sounds.qrc)
 
@@ -39,8 +45,14 @@ set(SRC_MAIN main.cpp
         SingleInstance.cpp
         AvroPhonetic.cpp)
 
+# 1.4.0: the personal word list and snippets are shared with the engine.
+include_directories(../engine/common ../engine/fcitx)
+
 if(WIN32)
     list(APPEND SRC_MAIN ../engine/windows/WinInputEngine.cpp ../engine/windows/WinInputEngine.h)
+    # Start with Windows for the MSIX (Store) build: C++/WinRT StartupTask.
+    list(APPEND SRC_MAIN WinStartupTask.cpp)
+    set_source_files_properties(WinStartupTask.cpp PROPERTIES COMPILE_OPTIONS "/permissive-;/bigobj;/EHsc")
     include_directories(../engine/riti/include ../engine/common ../engine/fcitx)
     # Application icon (Explorer, Start menu, shortcuts, taskbar) and
     # version information embedded in MatraKi.exe.
@@ -59,7 +71,7 @@ if(Qt5Multimedia_FOUND)
 endif()
 
 if(WIN32)
-    target_link_libraries(matraki-gui riti user32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization)
+    target_link_libraries(matraki-gui riti user32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization windowsapp)
     set_target_properties(matraki-gui PROPERTIES
         WIN32_EXECUTABLE TRUE
         OUTPUT_NAME "MatraKi"

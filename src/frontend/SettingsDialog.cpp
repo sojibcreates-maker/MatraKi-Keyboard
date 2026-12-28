@@ -41,11 +41,17 @@
 #include "ThemeManager.h"
 #include "WinIntegration.h"
 #include "VoiceSettings.h"
+#include "FeatureSettings.h"
+#include "FeatureUi.h"
+#include "PersonalDialogs.h"
+#include "ClipboardHistory.h"
+#include "../engine/common/UserDictionary.h"
 #include <QFrame>
 #include <QGridLayout>
 #include <QSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QStyle>
 
 SettingsDialog::SettingsDialog(QWidget *parent) :
     QDialog(parent),
@@ -91,8 +97,10 @@ SettingsDialog::SettingsDialog(QWidget *parent) :
   ui->lblHeaderSub->setText(QStringLiteral("মাত্রা-কী কীবোর্ড, ভয়েস টাইপিং ও চেহারা"));
   ui->lblBadge->setText(QStringLiteral("v%1").arg(QStringLiteral(PROJECT_VERSION)));
 
+  m_packaged = WinIntegration::isPackaged();
   buildToggles();
   buildVoiceCard();
+  buildToolsCard();
 
   /* 1.3.2 compact rhythm: tighter rows, narrower pickers. */
   for (QGridLayout *g : findChildren<QGridLayout *>()) {
@@ -111,7 +119,7 @@ SettingsDialog::SettingsDialog(QWidget *parent) :
       if (l->text() == QLatin1String("Detected Computer Mode")) l->setVisible(false);
     }
   }
-  resize(1180, 660);
+  resize(1240, 660);
 
   connect(ui->btnSave, &QPushButton::clicked, this, &SettingsDialog::saveSettings);
   connect(ui->btnCancel, &QPushButton::clicked, this, [this]() {
@@ -128,6 +136,10 @@ SettingsDialog::SettingsDialog(QWidget *parent) :
     QDesktopServices::openUrl(QUrl("https://sojibcreates-maker.github.io/MatraKi-Keyboard/"));
   });
   connect(ui->btnCheckUpdates, &QPushButton::clicked, [=]() {
+    if (WinIntegration::isPackaged()) {
+      QDesktopServices::openUrl(QUrl(QStringLiteral("ms-windows-store://downloadsandupdates")));
+      return;
+    }
     MatraKiUpdater::check(this, false);
   });
 
@@ -176,9 +188,22 @@ void SettingsDialog::buildToggles() {
     slot->setMinimumSize(38, 22);
     auto *slotLayout = new QHBoxLayout(slot);
     slotLayout->setContentsMargins(0, 0, 0, 0);
-    m_autoStart = installToggle(slot, WinIntegration::isAutoStartEnabled());
+    m_autoStart = installToggle(slot, m_packaged ? false : WinIntegration::isAutoStartEnabled());
     ui->gridLayout->addWidget(lbl, row, 0);
     ui->gridLayout->addWidget(slot, row, 1);
+    if (m_packaged) {
+      /* Microsoft Store build: the Run key is ignored for packaged apps;
+         Windows' StartupTask is used (it can also be changed in Task
+         Manager → Startup apps). */
+      lbl->setToolTip(QStringLiteral("Windows Settings → Apps → Startup থেকেও বদলানো যায়"));
+      m_autoStart->setEnabled(false);
+      WinIntegration::startupTaskState([this](int st) {
+        m_startupState = st;
+        if (!m_autoStart) return;
+        syncToggle(m_autoStart, st == 2 || st == 4);
+        m_autoStart->setEnabled(st == 0 || st == 2);
+      });
+    }
 
   }
 
@@ -193,6 +218,16 @@ void SettingsDialog::buildToggles() {
     m_brandText = installToggle(slot, gSettings->getShowBrandText());
     ui->gridLayout->addWidget(lbl, row, 0);
     ui->gridLayout->addWidget(slot, row, 1);
+  }
+
+  if (m_packaged) {
+    /* Store build: the Microsoft Store installs updates. */
+    m_updateCheck->parentWidget()->setVisible(false);
+    for (QLabel *l : findChildren<QLabel *>()) {
+      if (l->text().startsWith(QLatin1String("Automatically Check"))) l->setVisible(false);
+    }
+    ui->btnCheckUpdates->setText(QStringLiteral("Microsoft Store"));
+    ui->btnCheckUpdates->setToolTip(QStringLiteral("আপডেট Microsoft Store থেকে আসে"));
   }
 
   /* The English suggestion switch only makes sense while suggestions are
@@ -287,15 +322,196 @@ void SettingsDialog::buildVoiceCard() {
   m_voiceSound = installToggle(slot, VoiceSettings::soundCue());
   addRow(QStringLiteral("শুরু ও শেষে ছোট শব্দ"), slot);
 
+  /* 1.4.0: the consent given before the first session can be withdrawn. */
+  QWidget *consentSlot = new QWidget(card);
+  consentSlot->setMinimumSize(38, 22);
+  auto *consentLayout = new QHBoxLayout(consentSlot);
+  consentLayout->setContentsMargins(0, 0, 0, 0);
+  m_voiceConsent = installToggle(consentSlot, FeatureSettings::voiceConsent());
+  consentSlot->setToolTip(QStringLiteral("ভয়েস টাইপিংয়ের সময় অডিও Google স্পিচ সার্ভিসে যায়। বন্ধ করলে পরের বার আবার জিজ্ঞেস করা হবে।"));
+  addRow(QStringLiteral("অডিও Google-এ পাঠানোর অনুমতি"), consentSlot);
+
   box->addLayout(grid);
   /* Above the column's bottom spacer. */
   column->insertWidget(qMax(0, column->count() - 1), card);
 }
 
+void SettingsDialog::buildToolsCard() {
+  /* 1.4.0 layout: column 2 = fixed layout + "স্মার্ট টাইপিং" switches,
+     column 3 = voice + global shortcuts. The old About card's two buttons
+     move to the footer (the version is in the header badge). */
+  if (QFrame *support = findChild<QFrame *>(QStringLiteral("cardSupport"))) support->setVisible(false);
+  ui->btnWebsite->setText(QStringLiteral("ওয়েবসাইট"));
+  ui->btnCheckUpdates->setText(m_packaged ? QStringLiteral("Microsoft Store") : QStringLiteral("আপডেট চেক"));
+  ui->btnWebsite->setObjectName(QStringLiteral("btnFooterLink"));
+  ui->btnCheckUpdates->setObjectName(QStringLiteral("btnFooterLink"));
+  ui->btnWebsite->setMinimumWidth(0);
+  ui->btnCheckUpdates->setMinimumWidth(0);
+  ui->footerLayout->insertWidget(0, ui->btnWebsite);
+  ui->footerLayout->insertWidget(1, ui->btnCheckUpdates);
+
+  auto makeCard = [this](const QString &name, const QString &iconName, const QString &titleText,
+                         QHBoxLayout **headerOut) {
+    QFrame *card = new QFrame(this);
+    card->setObjectName(name);
+    auto *box = new QVBoxLayout(card);
+    box->setContentsMargins(16, 12, 16, 12);
+    box->setSpacing(6);
+    auto *header = new QHBoxLayout();
+    header->setSpacing(8);
+    QLabel *icon = new QLabel(card);
+    icon->setObjectName(iconName);
+    icon->setFixedSize(18, 18);
+    QLabel *title = new QLabel(titleText, card);
+    title->setObjectName(QStringLiteral("lblSectionTools"));
+    header->addWidget(icon);
+    header->addWidget(title, 1);
+    box->addLayout(header);
+    if (headerOut) *headerOut = header;
+    return card;
+  };
+  auto makeGrid = []() {
+    auto *grid = new QGridLayout();
+    grid->setHorizontalSpacing(10);
+    grid->setVerticalSpacing(4);
+    grid->setColumnStretch(0, 1);
+    return grid;
+  };
+
+  /* ---- Column 3: global shortcuts ---- */
+  QHBoxLayout *hkHeader = nullptr;
+  QFrame *hkCard = makeCard(QStringLiteral("cardTools"), QStringLiteral("iconTools"),
+                            QStringLiteral("শর্টকাট (সারা Windows-এ)"), &hkHeader);
+  QPushButton *all = new QPushButton(QStringLiteral("সব শর্টকাট"), hkCard);
+  all->setObjectName(QStringLiteral("btnAllShortcuts"));
+  connect(all, &QPushButton::clicked, this, &SettingsDialog::showShortcutsRequested);
+  hkHeader->addWidget(all);
+  QGridLayout *grid = makeGrid();
+  int row = 0;
+  const QStringList shortLabels = {QStringLiteral("ক্লিপবোর্ড ইতিহাস"), QStringLiteral("ইমোজি ও বাংলা চিহ্ন"),
+                                   QStringLiteral("সিলেক্ট: বিজয় ↔ ইউনিকোড"), QStringLiteral("সিলেক্ট: বাংলিশ → বাংলা"),
+                                   QStringLiteral("শর্টকাট তালিকা")};
+  for (int i = 0; i < int(FeatureSettings::Tool::Count); ++i) {
+    const auto &info = FeatureSettings::tools().at(i);
+    QLabel *l = new QLabel(shortLabels.value(i), hkCard);
+    l->setToolTip(QString::fromUtf8(info.label) + QStringLiteral(" — ") + QString::fromLatin1(info.english));
+    auto *edit = new HotkeyEdit(hkCard);
+    edit->setFixedWidth(132);
+    connect(edit, &HotkeyEdit::hotkeyChanged, this, [this]() { validateHotkeys(); });
+    m_hotkeys << edit;
+    grid->addWidget(l, row, 0);
+    grid->addWidget(edit, row, 1, Qt::AlignRight | Qt::AlignVCenter);
+    ++row;
+  }
+  m_hotkeyError = new QLabel(hkCard);
+  m_hotkeyError->setObjectName(QStringLiteral("lblHotkeyError"));
+  m_hotkeyError->setWordWrap(true);
+  m_hotkeyError->setVisible(false);
+  grid->addWidget(m_hotkeyError, row++, 0, 1, 2);
+  static_cast<QVBoxLayout *>(hkCard->layout())->addLayout(grid);
+
+  /* ---- Column 2: smart typing switches ---- */
+  QFrame *smart = makeCard(QStringLiteral("cardSmart"), QStringLiteral("iconSmart"),
+                           QStringLiteral("স্মার্ট টাইপিং"), nullptr);
+  QGridLayout *sg = makeGrid();
+  row = 0;
+  auto addRow = [&](const QString &label, const QString &tip, QWidget *extra, MatraKiToggle **toggleOut, bool value) {
+    QLabel *l = new QLabel(label, smart);
+    l->setWordWrap(true);
+    l->setToolTip(tip);
+    QWidget *slot = new QWidget(smart);
+    slot->setMinimumSize(38, 22);
+    auto *h = new QHBoxLayout(slot);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(8);
+    if (extra) h->addWidget(extra);
+    if (toggleOut) {
+      MatraKiToggle *t = new MatraKiToggle(slot);
+      t->setChecked(value);
+      h->addWidget(t);
+      *toggleOut = t;
+    }
+    sg->addWidget(l, row, 0);
+    sg->addWidget(slot, row, 1, Qt::AlignRight | Qt::AlignVCenter);
+    ++row;
+  };
+  QPushButton *words = new QPushButton(QStringLiteral("দেখুন"), smart);
+  words->setObjectName(QStringLiteral("btnMyWords"));
+  words->setToolTip(QStringLiteral("আমার শব্দ — দেখুন, মুছুন, এক্সপোর্ট / ইমপোর্ট"));
+  connect(words, &QPushButton::clicked, this, [this]() {
+    if (!m_myWords) m_myWords = new MyWordsDialog(this);
+    m_myWords->show();
+    m_myWords->raise();
+    m_myWords->activateWindow();
+  });
+  addRow(QStringLiteral("আমার শব্দ শিখুক (সাজেশনে আগে)"),
+         QStringLiteral("যে বাংলা শব্দ বেশি লেখেন তা সাজেশনে আগে আসে; শুধু এই কম্পিউটারে থাকে"), words, &m_learnWords,
+         FeatureSettings::learnWords());
+  QPushButton *snip = new QPushButton(QStringLiteral("খুলুন"), smart);
+  snip->setObjectName(QStringLiteral("btnSnippets"));
+  connect(snip, &QPushButton::clicked, this, [this]() {
+    if (!m_snippets) m_snippets = new SnippetsDialog(this);
+    m_snippets->show();
+    m_snippets->raise();
+    m_snippets->activateWindow();
+  });
+  addRow(QStringLiteral("স্নিপেট (!addr → পুরো ঠিকানা)"), QStringLiteral("নিজের শর্টকাট লেখা যোগ করুন"), snip, nullptr, false);
+#ifdef _WIN32
+  addRow(QStringLiteral("অ্যাপ অনুযায়ী ভাষা মনে রাখুক"),
+         QStringLiteral("কোন অ্যাপে বাংলা আর কোনটিতে English লিখেছেন মনে রেখে অ্যাপ বদলালে নিজে বদলে নেয়"), nullptr,
+         &m_perApp, FeatureSettings::perAppLanguage());
+#endif
+  addRow(QStringLiteral("ক্লিপবোর্ড ইতিহাস রাখুক"),
+         QStringLiteral("শুধু মেমরিতে, শেষ ৩০টি; পাসওয়ার্ড ম্যানেজারের লেখা রাখা হয় না"), nullptr, &m_clipboard,
+         FeatureSettings::clipboardHistory());
+  static_cast<QVBoxLayout *>(smart->layout())->addLayout(sg);
+
+  ui->rightColumn->insertWidget(ui->rightColumn->indexOf(ui->cardFixed) + 1, smart);
+
+  QFrame *voice = findChild<QFrame *>(QStringLiteral("cardVoice"));
+  QVBoxLayout *column = nullptr;
+  if (voice) {
+    for (QVBoxLayout *l : findChildren<QVBoxLayout *>()) {
+      if (l->indexOf(voice) >= 0) column = l;
+    }
+  }
+  if (m_voiceHotkey) {
+    connect(m_voiceHotkey, &QComboBox::currentTextChanged, this, [this]() { validateHotkeys(); });
+  }
+  if (column) column->insertWidget(column->indexOf(voice) + 1, hkCard);
+  else ui->columnsLayout->addWidget(hkCard);
+}
+
+bool SettingsDialog::validateHotkeys() {
+  if (!m_hotkeyError) return true;
+  QString problem;
+  int bad = -1;
+  QStringList used;
+  used << FeatureSettings::languageToggleHotkey() << FeatureSettings::normalizeHotkey(
+              m_voiceHotkey ? m_voiceHotkey->currentText() : VoiceSettings::hotkey());
+  for (int i = 0; i < m_hotkeys.size() && problem.isEmpty(); ++i) {
+    const QString hk = m_hotkeys[i]->hotkey();
+    if (hk.isEmpty()) continue;
+    problem = FeatureSettings::hotkeyProblem(hk);
+    if (problem.isEmpty() && used.contains(hk)) {
+      problem = QStringLiteral("%1 আগেই অন্য কাজে ব্যবহার হচ্ছে").arg(hk);
+    }
+    if (!problem.isEmpty()) bad = i;
+    used << hk;
+  }
+  for (int i = 0; i < m_hotkeys.size(); ++i) {
+    m_hotkeys[i]->setProperty("conflict", i == bad);
+    m_hotkeys[i]->style()->unpolish(m_hotkeys[i]);
+    m_hotkeys[i]->style()->polish(m_hotkeys[i]);
+  }
+  m_hotkeyError->setText(problem);
+  m_hotkeyError->setVisible(!problem.isEmpty());
+  ui->btnSave->setEnabled(problem.isEmpty());
+  return problem.isEmpty();
+}
+
 void SettingsDialog::applyTheme() {
   const MatraKiPalette p = ThemeManager::instance().palette();
-
-  this->setStyleSheet(ThemeManager::instance().settingsDialogStyle());
 
   ui->btnCloseIcon->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, p.icon, 16)));
   ui->logoSlot->setPixmap(MatraKiLogo::render(36, p.brand, p.danger));
@@ -306,6 +522,28 @@ void SettingsDialog::applyTheme() {
   if (QLabel *iv = findChild<QLabel *>(QStringLiteral("iconVoice"))) {
     iv->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18));
   }
+  if (QLabel *it = findChild<QLabel *>(QStringLiteral("iconTools"))) {
+    it->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18));
+  }
+  if (QLabel *is = findChild<QLabel *>(QStringLiteral("iconSmart"))) {
+    is->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Wand, p.accent, 18));
+  }
+  /* 1.4.0 widgets: recorder fields, small text buttons, error line. */
+  const QString extra = QStringLiteral(
+      "QLineEdit#fuHotkey { background-color:%1; border:1px solid %2; border-radius:7px; padding:3px 8px; color:%3; }"
+      "QLineEdit#fuHotkey:focus { border:1px solid %4; background-color:%5; }"
+      "QLineEdit#fuHotkey[conflict=\"true\"] { border:1px solid %6; }"
+      "QPushButton#btnAllShortcuts, QPushButton#btnMyWords, QPushButton#btnSnippets {"
+      " background:transparent; border:none; color:%4; padding:2px 6px; border-radius:6px; }"
+      "QPushButton#btnAllShortcuts:hover, QPushButton#btnMyWords:hover, QPushButton#btnSnippets:hover { background-color:%7; }"
+      "QLabel#lblHotkeyError { color:%6; font-size:12px; }"
+      "QFrame#cardTools, QFrame#cardSmart { background-color:%5; border:1px solid %2; border-radius:12px; }"
+      "QLabel#lblSectionTools, QLabel#lblSectionVoice { color:%3; font-size:13px; font-weight:400; }"
+      "QPushButton#btnFooterLink { background:transparent; border:none; color:%4; padding:6px 10px; border-radius:6px; }"
+      "QPushButton#btnFooterLink:hover { background-color:%7; }")
+      .arg(p.surfaceAlt, p.border, p.text, p.accent, p.surface, p.danger, p.accentSoft);
+  this->setStyleSheet(ThemeManager::instance().settingsDialogStyle() + extra);
+
 
   ui->btnSave->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Check, p.onBrand, 16)));
   ui->btnACUpdate->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Search, p.accent, 16)));
@@ -433,7 +671,15 @@ void SettingsDialog::updateSettings() {
       m_voiceAutoStop->setCurrentIndex(idx);
     }
     syncToggle(m_voiceSound, VoiceSettings::soundCue());
+    if (m_voiceConsent) syncToggle(m_voiceConsent, FeatureSettings::voiceConsent());
   }
+  for (int i = 0; i < m_hotkeys.size(); ++i) {
+    m_hotkeys[i]->setHotkey(FeatureSettings::hotkey(FeatureSettings::Tool(i)));
+  }
+  if (m_perApp) syncToggle(m_perApp, FeatureSettings::perAppLanguage());
+  if (m_learnWords) syncToggle(m_learnWords, FeatureSettings::learnWords());
+  if (m_clipboard) syncToggle(m_clipboard, FeatureSettings::clipboardHistory());
+  validateHotkeys();
 
   m_includeEnglish->setEnabled(m_suggestionPhonetic->isChecked());
   ui->btnACUpdate->setEnabled(m_suggestionPhonetic->isChecked());
@@ -465,10 +711,33 @@ void SettingsDialog::saveSettings() {
   gSettings->setTraditionalKarFixed(m_karJoining->isChecked());
   gSettings->setNumberPadFixed(m_numberpad->isChecked());
 
+  if (!validateHotkeys()) return;
   gSettings->setUpdateCheck(m_updateCheck->isChecked());
-  if (m_autoStart && m_autoStart->isChecked() != WinIntegration::isAutoStartEnabled()) {
+  if (m_packaged) {
+    const bool on = m_startupState == 2 || m_startupState == 4;
+    if (m_autoStart && m_autoStart->isEnabled() && m_autoStart->isChecked() != on) {
+      WinIntegration::setStartupTaskEnabled(m_autoStart->isChecked(), [this](int st) { m_startupState = st; });
+    }
+  } else if (m_autoStart && m_autoStart->isChecked() != WinIntegration::isAutoStartEnabled()) {
     WinIntegration::setAutoStart(m_autoStart->isChecked());
   }
+
+  /* 1.4.0 tools. */
+  for (int i = 0; i < m_hotkeys.size(); ++i) {
+    FeatureSettings::setHotkey(FeatureSettings::Tool(i), m_hotkeys[i]->hotkey());
+  }
+  if (m_perApp) FeatureSettings::setPerAppLanguage(m_perApp->isChecked());
+  if (m_learnWords) {
+    FeatureSettings::setLearnWords(m_learnWords->isChecked());
+    MatraKi::UserDictionary::instance().setLearningEnabled(m_learnWords->isChecked());
+  }
+  if (m_clipboard) {
+    FeatureSettings::setClipboardHistory(m_clipboard->isChecked());
+    ClipboardHistory::instance().setEnabled(m_clipboard->isChecked());
+  }
+  if (m_voiceConsent) FeatureSettings::setVoiceConsent(m_voiceConsent->isChecked());
+  FeatureSettings::store().sync();
+  emit toolSettingsChanged();
 
   if (m_brandText && m_brandText->isChecked() != gSettings->getShowBrandText()) {
     gSettings->setShowBrandText(m_brandText->isChecked());

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MatraKi Keyboard — MSIX package manifest (Microsoft Store / Desktop Bridge)
+
+  The CI job (.github/workflows/build-win-mac.yml, step "Build MSIX") fills
+  the @…@ values. Identity Name, Publisher and PublisherDisplayName MUST be
+  copied exactly from Partner Center → the app → Product identity once the
+  name is reserved; until then they come from the repository variables
+  MSIX_IDENTITY_NAME / MSIX_PUBLISHER / MSIX_PUBLISHER_DISPLAY_NAME /
+  MSIX_DISPLAY_NAME (or the workflow_dispatch inputs) with placeholder
+  defaults.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="@IDENTITY_NAME@"
+    Publisher="@PUBLISHER@"
+    Version="@VERSION@"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>@DISPLAY_NAME@</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_DISPLAY_NAME@</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Free, open-source Bangla keyboard for Windows: Avro phonetic and fixed layouts, voice typing at the cursor, clipboard history, emoji and Bangla symbols, Bijoy/Unicode conversion.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="bn-bd" />
+  </Resources>
+
+  <Applications>
+    <Application Id="MatraKi" Executable="MatraKi.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="@DISPLAY_NAME@"
+        Description="Bangla keyboard with voice typing, clipboard history and Bijoy/Unicode tools"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square71x71Logo="Assets\Square71x71Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png"
+          ShortName="MatraKi">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo" />
+            <uap:ShowOn Tile="wide310x150Logo" />
+            <uap:ShowOn Tile="square310x310Logo" />
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#F5F5F5" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- Start with Windows: off until the user turns it on (Settings /
+             tray → StartupTask.RequestEnableAsync). The HKCU Run key is
+             ignored for packaged apps. -->
+        <desktop:Extension Category="windows.startupTask" Executable="MatraKi.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MatraKiStartup" Enabled="false" DisplayName="MatraKi Keyboard" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

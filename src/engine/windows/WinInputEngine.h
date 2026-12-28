@@ -31,6 +31,10 @@ public:
     /* Forget a half-typed phonetic word (its text stays in the app) so
        voice typing can insert text without the two mixing. */
     void endComposition();
+    /* Banglish word -> Bangla with the phonetic engine and its dictionary
+       (a separate context, so it never disturbs what the user is typing).
+       Empty when unavailable. */
+    QString phoneticWord(const QString &ascii);
 
     bool processHookKey(unsigned int vkCode, unsigned int scanCode, bool keyDown, bool injected);
 

@@ -38,6 +38,10 @@ class SettingsDialog;
  */
 class QComboBox;
 class QSpinBox;
+class QLabel;
+class HotkeyEdit;
+class MyWordsDialog;
+class SnippetsDialog;
 
 class SettingsDialog : public QDialog {
   Q_OBJECT
@@ -60,6 +64,10 @@ signals:
   void voiceSettingsChanged();
   /* Saved: toolbar appearance options changed. */
   void interfaceSettingsChanged();
+  /* Saved: shortcuts / smart tools changed (1.4.0). */
+  void toolSettingsChanged();
+  /* "সব শর্টকাট" pressed. */
+  void showShortcutsRequested();
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -97,6 +105,20 @@ private:
   QComboBox *m_voiceAutoStop = nullptr;
   MatraKiToggle *m_voiceSound = nullptr;
   void buildVoiceCard();
+  MatraKiToggle *m_voiceConsent = nullptr;
+
+  /* Smart tools card (1.4.0): global shortcuts + switches. */
+  QList<HotkeyEdit *> m_hotkeys;
+  QLabel *m_hotkeyError = nullptr;
+  MatraKiToggle *m_perApp = nullptr;
+  MatraKiToggle *m_learnWords = nullptr;
+  MatraKiToggle *m_clipboard = nullptr;
+  MyWordsDialog *m_myWords = nullptr;
+  SnippetsDialog *m_snippets = nullptr;
+  bool m_packaged = false;
+  int m_startupState = -1;  // packaged build: StartupTask state
+  void buildToolsCard();
+  bool validateHotkeys();
 
   /* Build the switch widgets and drop them into their placeholders. */
   void buildToggles();

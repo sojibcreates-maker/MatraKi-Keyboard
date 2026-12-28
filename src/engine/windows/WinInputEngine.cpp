@@ -165,6 +165,20 @@ void sendUnicodeUtf16(const std::wstring &text) {
     std::vector<INPUT> inputs;
     inputs.reserve(text.size() * 2);
     for (wchar_t ch : text) {
+        if (ch == L'\r') continue;
+        if (ch == L'\n') {
+            /* Multi-line snippets: a real Enter (WM_CHAR 0x0A is ignored by
+               most edit controls). */
+            INPUT down{};
+            down.type = INPUT_KEYBOARD;
+            down.ki.wVk = VK_RETURN;
+            down.ki.dwExtraInfo = 0x4D4B5654;
+            INPUT up = down;
+            up.ki.dwFlags = KEYEVENTF_KEYUP;
+            inputs.push_back(down);
+            inputs.push_back(up);
+            continue;
+        }
         INPUT down{};
         down.type = INPUT_KEYBOARD;
         down.ki.wScan = static_cast<WORD>(ch);
@@ -183,6 +197,9 @@ struct WinInputEngine::Impl {
     HHOOK hook = nullptr;
     MatraKi::CoreEngine core;
     OnyxCandidatePopup *popup = nullptr;
+    MatraKi::CoreEngine *converter = nullptr;  // Banglish -> Bangla tool
+    std::string dataDir;
+    std::string layoutFile;
     std::wstring activePreedit;
     std::vector<std::string> candidates;
     int selectedIndex = 0;
@@ -230,6 +247,29 @@ struct WinInputEngine::Impl {
 };
 
 static WinInputEngine *gWinEngine = nullptr;
+
+QString WinInputEngine::phoneticWord(const QString &ascii) {
+    if (!d || ascii.isEmpty() || d->dataDir.empty()) return QString();
+    if (!d->converter) {
+        /* Always the Avro phonetic layout, whatever layout the user types
+           with; RITI_LAYOUT_FILE is put back for the main engine. */
+        const std::string phonetic = d->dataDir + "/avrophonetic.json";
+        d->converter = new MatraKi::CoreEngine();
+        d->converter->init(d->dataDir, phonetic);
+        MATRAKI_SETENV("RITI_LAYOUT_FILE", d->layoutFile.c_str());
+    }
+    MatraKi::CoreEngine &c = *d->converter;
+    c.reset();
+    std::string best;
+    for (const QChar ch : ascii) {
+        const ushort u = ch.unicode();
+        if (u < 0x21 || u > 0x7E) continue;
+        auto r = c.handleAsciiKey(static_cast<char>(u), ch.isUpper());
+        if (r.handled && !r.preedit.empty()) best = r.preedit;
+    }
+    c.reset();
+    return QString::fromUtf8(best.c_str());
+}
 
 void WinInputEngine::endComposition() {
     if (!d) return;
@@ -347,6 +387,7 @@ WinInputEngine::~WinInputEngine() {
     /* By now QApplication is normally gone; shutdown() already freed the
        popup. Never delete a widget without an application object. */
     if (d && d->popup && QApplication::instance()) delete d->popup;
+    if (d) delete d->converter;
     delete d;
     d = nullptr;
     gWinEngine = nullptr;
@@ -354,7 +395,9 @@ WinInputEngine::~WinInputEngine() {
 
 bool WinInputEngine::start(const QString &dataDir, const QString &layoutFile) {
     if (!d) return false;
-    d->core.init(dataDir.toUtf8().toStdString(), layoutFile.toUtf8().toStdString());
+    d->dataDir = dataDir.toUtf8().toStdString();
+    d->layoutFile = layoutFile.toUtf8().toStdString();
+    d->core.init(d->dataDir, d->layoutFile);
     if (!d->popup) {
         d->popup = new OnyxCandidatePopup();
     }
@@ -397,7 +440,8 @@ void WinInputEngine::setLayoutFile(const QString &layoutFile) {
         if (d->core.hasActiveSession()) {
             d->commitActive(static_cast<size_t>(d->selectedIndex));
         }
-        d->core.updateLayout(layoutFile.toUtf8().toStdString());
+        d->layoutFile = layoutFile.toUtf8().toStdString();
+        d->core.updateLayout(d->layoutFile);
     }
 }
 

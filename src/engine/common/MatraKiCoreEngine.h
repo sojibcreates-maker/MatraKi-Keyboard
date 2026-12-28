@@ -15,6 +15,7 @@
 #include "riti.h"
 #include "RitiKeyMap.h"
 #include "MatraKiAI.h"
+#include "UserDictionary.h"
 #include "../fcitx/smart_features.h"
 #include "../fcitx/language_engine.h"
 
@@ -131,6 +132,7 @@ public:
         res.handled = true;
         populateFromSuggestion(sugg, res);
         if (sugg) riti_suggestion_free(sugg);
+        applyPersonalRanking(res);
 
         // Merge non-exclusive SmartFeatures (e.g. 500tk -> ৳৫০০, 1la -> ১লা, typo fixes)
         auto smart = fcitx::SmartFeatures::processInput(rawBuffer_);
@@ -149,6 +151,7 @@ public:
             if (!merged.empty()) {
                 res.candidates = std::move(merged);
                 res.preedit = res.candidates[0];
+                res.selectedIndex = 0;
             }
         }
 
@@ -179,6 +182,7 @@ public:
             res.handled = true;
             populateFromSuggestion(sugg, res);
             if (sugg) riti_suggestion_free(sugg);
+            applyPersonalRanking(res);
         }
         return res;
     }
@@ -190,7 +194,7 @@ public:
                 committed = smartCands_[index].commitText;
             }
             reset();
-            if (!lastCommittedWord_.empty()) {
+            if (!lastCommittedWord_.empty() && MatraKi::UserDictionary::instance().learningEnabled()) {
                 MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, committed);
             }
             prev2Word_ = lastCommittedWord_;
@@ -202,7 +206,9 @@ public:
             riti_context_candidate_committed(ctx_, static_cast<uintptr_t>(index));
         }
         rawBuffer_.clear();
-        if (!lastCommittedWord_.empty()) {
+        /* Personal word list (local only, can be switched off). */
+        MatraKi::UserDictionary::instance().learn(committed);
+        if (!lastCommittedWord_.empty() && MatraKi::UserDictionary::instance().learningEnabled()) {
             MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, committed);
         }
         prev2Word_ = lastCommittedWord_;
@@ -219,6 +225,19 @@ public:
     }
 
 private:
+    /* 1.4.0 smarter suggestions: when riti has no remembered choice for
+       this input (it picked the first candidate), prefer the candidate the
+       user has typed most often. Only the selection moves; the list order
+       and riti's indices stay the same, so committing stays consistent. */
+    void applyPersonalRanking(CoreResult &res) {
+        if (res.candidates.size() < 2 || res.selectedIndex != 0) return;
+        const int idx = MatraKi::UserDictionary::instance().preferredIndex(res.candidates);
+        if (idx > 0 && idx < static_cast<int>(res.candidates.size())) {
+            res.selectedIndex = idx;
+            res.preedit = res.candidates[static_cast<size_t>(idx)];
+        }
+    }
+
     void updateSmartMode(CoreResult &res) {
         smartCands_ = fcitx::SmartFeatures::processInput(rawBuffer_);
         res.preedit = rawBuffer_;
