@@ -1,6 +1,6 @@
 /*
  *  MatraKi Keyboard
- *  Software Update Dialog — Onyx Design System
+ *  Software Update dialog
  *  Copyright (C) 2026 Md Sojib Hossain
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -15,8 +15,8 @@
  */
 
 #include "UpdateDialog.h"
-#include "ui_UpdateDialog.h"
 
+#include <QApplication>
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -24,18 +24,36 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QProgressBar>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QSysInfo>
+#include <QTextBrowser>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QTimer>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include <functional>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 #include "MatraKiIcons.h"
 #include "MatraKiLogo.h"
@@ -113,50 +131,128 @@ static QString humanSize(qint64 bytes) {
   return QStringLiteral("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 1);
 }
 
-/* Release notes arrive as Markdown. The dialog has room for a short
-   paragraph, so strip headings, emphasis, links and code fences. */
-static QString cleanReleaseNotes(const QString &raw) {
-  QString text = raw;
-  text.replace(QRegularExpression(QStringLiteral("```[\\s\\S]*?```")), QStringLiteral(" "));
-  text.replace(QRegularExpression(QStringLiteral("<[^>]+>")), QStringLiteral(" "));
-  text.replace(QRegularExpression(QStringLiteral("!\\[([^\\]]*)\\]\\([^)]*\\)")),
-               QStringLiteral("\\1"));
-  text.replace(QRegularExpression(QStringLiteral("\\[([^\\]]*)\\]\\([^)]*\\)")),
-               QStringLiteral("\\1"));
-  text.replace(QRegularExpression(QStringLiteral("(?m)^\\s{0,3}#{1,6}\\s*")), QString());
-  text.replace(QRegularExpression(QStringLiteral("(?m)^\\s*[-*+]\\s+")), QStringLiteral("• "));
-  text.remove(QLatin1Char('*'));
-  text.remove(QLatin1Char('`'));
-  text.replace(QRegularExpression(QStringLiteral("\\s+")), QStringLiteral(" "));
-  return text.trimmed();
+/* GitHub release bodies are Markdown with a Bangla and an English part.
+   Keep them as Markdown (QTextBrowser renders it), minus HTML comments. */
+static QString tidyNotes(const QString &raw) {
+  QString t = raw;
+  t.remove(QRegularExpression(QStringLiteral("<!--[\\s\\S]*?-->")));
+  t.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+  return t.trimmed();
+}
+
+static QString banglaNumber(const QString &v) {
+  QString s = v;
+  for (QChar &c : s) {
+    if (c.isDigit() && c.unicode() < 128) c = QChar(0x09E6 + (c.unicode() - '0'));
+  }
+  return s;
 }
 
 /* ------------------------------------------------------------------ */
 /*  Construction                                                      */
 /* ------------------------------------------------------------------ */
 
-UpdateDialog::UpdateDialog(QWidget *parent) :
-    QDialog(parent),
-    ui(new Ui::UpdateDialog) {
-  ui->setupUi(this);
-
+UpdateDialog::UpdateDialog(QWidget *parent) : QDialog(parent) {
+  setObjectName(QStringLiteral("UpdateDialog"));
+  setWindowTitle(QStringLiteral("MatraKi · সফটওয়্যার আপডেট"));
+  setWindowIcon(QIcon(QStringLiteral(":/images/MatraKi.png")));
+  setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
   setAttribute(Qt::WA_TranslucentBackground, true);
-  setWindowIcon(QIcon(":/images/MatraKi.png"));
-  makeOnyxDialog(this);
+  new MatraKiWindowDrag(this);
+  resize(520, 460);
+  setMinimumSize(440, 300);
 
-  ui->btnCloseIcon->setObjectName("iconOnly");
-  ui->btnAction->setObjectName("primary");
-  ui->progressCard->setVisible(false);
-  ui->lblProgress->setWordWrap(true);
-  ui->progressBar->setTextVisible(false);
-  ui->progressBar->setRange(0, 100);
-  ui->progressBar->setValue(0);
+  auto *outer = new QVBoxLayout(this);
+  outer->setContentsMargins(8, 8, 8, 8);
+  m_card = new QWidget(this);
+  m_card->setObjectName(QStringLiteral("updCard"));
+  m_card->setAttribute(Qt::WA_StyledBackground);
+  outer->addWidget(m_card);
 
-  connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](bool) {
-    applyTheme();
+  auto *root = new QVBoxLayout(m_card);
+  root->setContentsMargins(20, 14, 14, 18);
+  root->setSpacing(12);
+
+  auto *header = new QHBoxLayout();
+  header->setSpacing(10);
+  m_logo = new QLabel(m_card);
+  m_logo->setFixedSize(22, 22);
+  m_title = new QLabel(QStringLiteral("সফটওয়্যার আপডেট"), m_card);
+  m_title->setObjectName(QStringLiteral("updTitle"));
+  m_btnClose = new QPushButton(m_card);
+  m_btnClose->setObjectName(QStringLiteral("updIcon"));
+  m_btnClose->setFixedSize(30, 30);
+  m_btnClose->setCursor(Qt::PointingHandCursor);
+  m_btnClose->setToolTip(QStringLiteral("বন্ধ করুন"));
+  connect(m_btnClose, &QPushButton::clicked, this, &QDialog::close);
+  header->addWidget(m_logo);
+  header->addWidget(m_title, 1);
+  header->addWidget(m_btnClose);
+  root->addLayout(header);
+
+  auto *statusRow = new QHBoxLayout();
+  statusRow->setContentsMargins(0, 4, 6, 0);
+  statusRow->setSpacing(14);
+  m_badge = new QLabel(m_card);
+  m_badge->setFixedSize(40, 40);
+  m_badge->setAlignment(Qt::AlignCenter);
+  auto *texts = new QVBoxLayout();
+  texts->setSpacing(2);
+  m_headline = new QLabel(m_card);
+  m_headline->setObjectName(QStringLiteral("updHeadline"));
+  m_headline->setWordWrap(true);
+  m_subline = new QLabel(m_card);
+  m_subline->setObjectName(QStringLiteral("updMuted"));
+  m_subline->setWordWrap(true);
+  texts->addWidget(m_headline);
+  texts->addWidget(m_subline);
+  statusRow->addWidget(m_badge, 0, Qt::AlignTop);
+  statusRow->addLayout(texts, 1);
+  root->addLayout(statusRow);
+
+  m_notesTitle = new QLabel(QStringLiteral("এই সংস্করণে যা নতুন"), m_card);
+  m_notesTitle->setObjectName(QStringLiteral("updMuted"));
+  root->addWidget(m_notesTitle);
+  m_notes = new QTextBrowser(m_card);
+  m_notes->setObjectName(QStringLiteral("updNotes"));
+  m_notes->setOpenExternalLinks(true);
+  m_notes->setMinimumHeight(120);
+  root->addWidget(m_notes, 1);
+
+  m_progress = new QProgressBar(m_card);
+  m_progress->setObjectName(QStringLiteral("updProgress"));
+  m_progress->setRange(0, 100);
+  m_progress->setTextVisible(false);
+  m_progress->setFixedHeight(4);
+  root->addWidget(m_progress);
+  m_status = new QLabel(m_card);
+  m_status->setObjectName(QStringLiteral("updMuted"));
+  m_status->setWordWrap(true);
+  root->addWidget(m_status);
+
+  auto *footer = new QHBoxLayout();
+  footer->setContentsMargins(0, 0, 6, 0);
+  footer->setSpacing(8);
+  m_btnLink = new QPushButton(QStringLiteral("GitHub-এ দেখুন"), m_card);
+  m_btnLink->setObjectName(QStringLiteral("updLink"));
+  m_btnSecondary = new QPushButton(m_card);
+  m_btnPrimary = new QPushButton(m_card);
+  m_btnPrimary->setObjectName(QStringLiteral("updPrimary"));
+  for (QPushButton *b : {m_btnLink, m_btnSecondary, m_btnPrimary}) b->setCursor(Qt::PointingHandCursor);
+  footer->addWidget(m_btnLink);
+  footer->addStretch();
+  footer->addWidget(m_btnSecondary);
+  footer->addWidget(m_btnPrimary);
+  root->addLayout(footer);
+
+  connect(m_btnLink, &QPushButton::clicked, this, [this]() {
+    QDesktopServices::openUrl(QUrl(m_release.pageUrl.isEmpty() ? DEFAULT_GITHUB_RELEASES : m_release.pageUrl));
   });
+  connect(m_btnPrimary, &QPushButton::clicked, this, &UpdateDialog::onPrimary);
+  connect(m_btnSecondary, &QPushButton::clicked, this, &UpdateDialog::onSecondary);
+  connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](bool) { applyTheme(); });
 
-  applyTheme();
+  setState(State::Checking);
 }
 
 UpdateDialog::~UpdateDialog() {
@@ -170,8 +266,7 @@ UpdateDialog::~UpdateDialog() {
     delete m_downloadFile;
     m_downloadFile = nullptr;
   }
-  if (!m_downloadPath.isEmpty()) QFile::remove(m_downloadPath);
-  delete ui;
+  if (!m_downloadPath.isEmpty() && m_packageKind != PackageKind::WindowsSetup) QFile::remove(m_downloadPath);
 }
 
 void UpdateDialog::showEvent(QShowEvent *event) {
@@ -180,182 +275,225 @@ void UpdateDialog::showEvent(QShowEvent *event) {
 }
 
 void UpdateDialog::closeEvent(QCloseEvent *event) {
-  /* Never disappear halfway through a privileged install or while the
-     freshly installed build is about to restart. */
+  /* Never disappear halfway through an install or right before restart. */
   if (m_installProcess || m_readyToRestart) {
     event->ignore();
     return;
   }
-  if (m_reply) {
-    m_reply->abort();
-    m_reply->deleteLater();
-    m_reply = nullptr;
-  }
+  cancelDownload();
   QDialog::closeEvent(event);
 }
 
+void UpdateDialog::keyPressEvent(QKeyEvent *event) {
+  if (event->key() == Qt::Key_Escape && (m_installProcess || m_readyToRestart)) return;
+  QDialog::keyPressEvent(event);
+}
+
 /* ------------------------------------------------------------------ */
-/*  Theme + copy                                                      */
+/*  Theme                                                             */
 /* ------------------------------------------------------------------ */
 
 void UpdateDialog::applyTheme() {
   const MatraKiPalette p = ThemeManager::instance().palette();
+  setStyleSheet(QStringLiteral(
+      "#updCard { background:%1; border:1px solid %2; border-radius:10px; }"
+      "QLabel { color:%3; font-size:13px; background:transparent; }"
+      "QLabel#updTitle { font-size:14px; color:%3; }"
+      "QLabel#updHeadline { font-size:18px; color:%3; }"
+      "QLabel#updMuted { font-size:12.5px; color:%4; }"
+      "QLabel#updError { font-size:12.5px; color:%5; }"
+      "QTextBrowser#updNotes { background:%6; color:%3; border:none; border-radius:8px; padding:4px 6px; font-size:13px; }"
+      "QProgressBar#updProgress { background:%7; border:none; border-radius:2px; }"
+      "QProgressBar#updProgress::chunk { background:%8; border-radius:2px; }"
+      "QPushButton { background:%6; color:%3; border:1px solid %2; border-radius:6px; padding:7px 16px; font-size:13px; }"
+      "QPushButton:hover { background:%7; }"
+      "QPushButton:disabled { color:%4; }"
+      "QPushButton#updPrimary { background:%8; color:%9; border:1px solid %8; }"
+      "QPushButton#updPrimary:hover { background:%10; border-color:%10; }"
+      "QPushButton#updPrimary:disabled { background:%7; color:%4; border-color:%2; }"
+      "QPushButton#updLink { background:transparent; border:none; color:%8; padding:7px 4px; }"
+      "QPushButton#updLink:hover { text-decoration: underline; }"
+      "QPushButton#updIcon { background:transparent; border:none; padding:0; }"
+      "QPushButton#updIcon:hover { background:%7; }"
+      "QScrollBar:vertical { background:transparent; width:8px; margin:2px; }"
+      "QScrollBar::handle:vertical { background:%2; border-radius:3px; min-height:24px; }"
+      "QScrollBar::add-line, QScrollBar::sub-line { height:0; width:0; }")
+      .arg(p.surface, p.border, p.text, p.textMuted, p.danger, p.surfaceAlt,
+           p.dark ? QStringLiteral("#3A3A3A") : QStringLiteral("#EFEFEF"), p.accent, p.onBrand)
+      .arg(p.brandHover));
+  m_btnClose->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, p.icon, 16)));
+  m_logo->setPixmap(MatraKiLogo::render(22, p.brand, p.danger));
 
-  setStyleSheet(ThemeManager::instance().updateDialogStyle());
-
-  ui->logoSlot->setPixmap(MatraKiLogo::render(26, p.brand, p.danger));
-  ui->btnCloseIcon->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, p.icon, 18)));
-
-  if (m_updateAvailable) {
-    ui->iconBadge->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.accent, 24));
-    ui->iconBadge->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 19px;").arg(p.accentSoft));
-  } else if (m_checkFailed) {
-    ui->iconBadge->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Info, p.textMuted, 22));
-    ui->iconBadge->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 19px;").arg(p.accentSoft));
-  } else {
-    ui->iconBadge->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Check, p.brand, 22));
-    ui->iconBadge->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 19px;").arg(p.accentSoft));
+  MatraKiIcons::Glyph glyph = MatraKiIcons::Check;
+  QString tint = p.accent;
+  QString soft = p.accentSoft;
+  switch (m_state) {
+    case State::Checking: glyph = MatraKiIcons::Refresh; break;
+    case State::UpToDate: glyph = MatraKiIcons::Check; break;
+    case State::Available:
+    case State::Downloading:
+    case State::Installing: glyph = MatraKiIcons::Download; break;
+    case State::Failed: glyph = MatraKiIcons::Info; tint = p.danger; soft = p.dangerSoft; break;
   }
-
-  /* Re-polish the status label so the error colour follows theme changes. */
-  ui->lblProgress->style()->unpolish(ui->lblProgress);
-  ui->lblProgress->style()->polish(ui->lblProgress);
+  m_badge->setPixmap(MatraKiIcons::pixmap(glyph, QColor(tint), 20));
+  m_badge->setStyleSheet(QStringLiteral("background:%1; border-radius:20px;").arg(soft));
 }
 
 void UpdateDialog::setStatus(const QString &text, bool error) {
-  ui->lblProgress->setText(text);
-  ui->lblProgress->setProperty("error", error);
-  ui->lblProgress->style()->unpolish(ui->lblProgress);
-  ui->lblProgress->style()->polish(ui->lblProgress);
+  m_status->setObjectName(error ? QStringLiteral("updError") : QStringLiteral("updMuted"));
+  m_status->setText(text);
+  m_status->setVisible(!text.isEmpty());
+  m_status->style()->unpolish(m_status);
+  m_status->style()->polish(m_status);
 }
 
-void UpdateDialog::setProgressVisible(bool visible) {
-  ui->progressCard->setVisible(visible);
-}
+void UpdateDialog::setState(State state) {
+  m_state = state;
+  const QString installed = QStringLiteral(PROJECT_VERSION);
+  const bool hasNotes = !m_release.notes.isEmpty() &&
+                        (state == State::Available || state == State::Downloading || state == State::Installing ||
+                         state == State::UpToDate);
+  m_notesTitle->setVisible(hasNotes);
+  m_notes->setVisible(hasNotes);
+  m_progress->setVisible(state == State::Downloading || state == State::Installing);
+  m_btnLink->setVisible(state != State::Checking);
+  m_btnSecondary->setEnabled(true);
+  m_btnPrimary->setEnabled(true);
+  m_btnClose->setEnabled(true);
+  m_btnPrimary->setVisible(true);
 
-void UpdateDialog::setProgressValue(qint64 received, qint64 total) {
-  if (total <= 0) total = m_expectedSize;
-  if (total > 0) {
-    const int percent = static_cast<int>(qBound<qint64>(0, received * 100 / total, 100));
-    ui->progressBar->setValue(percent);
-  } else {
-    ui->progressBar->setValue(0);
+  switch (state) {
+    case State::Checking:
+      m_headline->setText(QStringLiteral("আপডেট খোঁজা হচ্ছে…"));
+      m_subline->setText(QStringLiteral("ইনস্টল আছে v%1 · GitHub থেকে সর্বশেষ সংস্করণ দেখা হচ্ছে").arg(installed));
+      setStatus(QString());
+      m_btnSecondary->setText(QStringLiteral("বন্ধ করুন"));
+      m_btnPrimary->setText(QStringLiteral("খোঁজা হচ্ছে…"));
+      m_btnPrimary->setEnabled(false);
+      break;
+    case State::UpToDate:
+      m_headline->setText(QStringLiteral("আপনার MatraKi হালনাগাদ আছে"));
+      m_subline->setText(QStringLiteral("ইনস্টল আছে v%1 · সর্বশেষ প্রকাশিত v%2 (%3 থেকে এইমাত্র যাচাই করা)")
+                             .arg(installed, m_release.version, m_release.source));
+      m_notesTitle->setText(QStringLiteral("v%1-এ যা আছে").arg(m_release.version));
+      setStatus(QString());
+      m_btnSecondary->setText(QStringLiteral("আবার দেখুন"));
+      m_btnPrimary->setText(QStringLiteral("ঠিক আছে"));
+      break;
+    case State::Failed:
+      m_headline->setText(QStringLiteral("আপডেট যাচাই করা যায়নি"));
+      m_subline->setText(QStringLiteral("ইনস্টল আছে v%1 · নতুন সংস্করণ আছে কি না এখন বলা যাচ্ছে না").arg(installed));
+      setStatus(QStringLiteral("কারণ: %1। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।").arg(m_error), true);
+      m_btnSecondary->setText(QStringLiteral("বন্ধ করুন"));
+      m_btnPrimary->setText(QStringLiteral("আবার চেষ্টা করুন"));
+      break;
+    case State::Available: {
+      m_headline->setText(QStringLiteral("নতুন সংস্করণ v%1 এসেছে").arg(m_release.version));
+      MatraKiReleaseAsset asset;
+      m_packageKind = choosePackage(&asset);
+      QString sub = QStringLiteral("ইনস্টল আছে v%1").arg(installed);
+      if (asset.size > 0) sub += QStringLiteral(" · ডাউনলোড %1 MB").arg(banglaNumber(QString::number(asset.size / 1048576.0, 'f', 1)));
+      m_subline->setText(sub);
+      m_notesTitle->setText(QStringLiteral("v%1-এ যা নতুন").arg(m_release.version));
+      m_btnSecondary->setText(QStringLiteral("পরে"));
+      m_btnPrimary->setText(m_packageKind == PackageKind::None ? QStringLiteral("ডাউনলোড পেজ খুলুন")
+                                                               : QStringLiteral("এখনই আপডেট করুন"));
+      if (m_status->objectName() != QLatin1String("updError")) setStatus(QString());
+      break;
+    }
+    case State::Downloading:
+      m_btnSecondary->setText(QStringLiteral("বাতিল"));
+      m_btnPrimary->setText(QStringLiteral("ডাউনলোড হচ্ছে…"));
+      m_btnPrimary->setEnabled(false);
+      break;
+    case State::Installing:
+      m_btnSecondary->setEnabled(false);
+      m_btnPrimary->setText(QStringLiteral("ইনস্টল হচ্ছে…"));
+      m_btnPrimary->setEnabled(false);
+      m_btnClose->setEnabled(false);
+      break;
   }
-  m_receivedBytes = received;
-
-  QString detail;
-  if (total > 0) {
-    detail = QStringLiteral("%1 / %2").arg(humanSize(received), humanSize(total));
-  } else {
-    detail = humanSize(received);
-  }
-  setStatus(QStringLiteral("ডাউনলোড হচ্ছে… %1  (%2)").arg(ui->progressBar->value()).arg(detail));
-}
-
-void UpdateDialog::setBusy(bool busy) {
-  m_busy = busy;
-  ui->btnAction->setEnabled(!busy);
-  ui->btnLater->setEnabled(!busy);
-  ui->btnGitHub->setEnabled(!busy);
-  ui->btnCloseIcon->setEnabled(!busy || m_installProcess == nullptr);
+  applyTheme();
 }
 
 /* ------------------------------------------------------------------ */
 /*  Public API                                                        */
 /* ------------------------------------------------------------------ */
 
-void UpdateDialog::setUpdateInfo(bool updateAvailable, const QString &latestVer,
-                                 const QString &releaseTitle, const QString &changelog,
-                                 const QString &releaseUrl,
-                                 const MatraKiReleaseAssets &assets, bool checkFailed) {
-  m_checkFailed = checkFailed;
-  m_updateAvailable = updateAvailable && !checkFailed;
-  m_latestVersion = latestVer;
-  m_assets = assets;
-  m_readyToRestart = false;
-  m_releaseUrl = releaseUrl.isEmpty() ? DEFAULT_GITHUB_RELEASES : releaseUrl;
-  m_downloadPageUrl = DEFAULT_UPDATE_PAGE;
-
-  MatraKiReleaseAsset probe;
-  m_packageKind = m_updateAvailable ? choosePackage(&probe) : PackageKind::None;
-
-  if (m_updateAvailable) {
-    QString packageHint;
-    switch (m_packageKind) {
-      case PackageKind::AppImage:
-        packageHint = QStringLiteral("AppImage");
-        break;
-      case PackageKind::Deb:
-        packageHint = QStringLiteral(".deb");
-        break;
-      case PackageKind::Rpm:
-        packageHint = QStringLiteral(".rpm");
-        break;
-      case PackageKind::PortableTarball:
-        packageHint = QStringLiteral(".tar.gz");
-        break;
-      case PackageKind::RawBinary:
-        packageHint = QStringLiteral("standalone");
-        break;
-      case PackageKind::None:
-        break;
+void UpdateDialog::startCheck() {
+  m_release = MatraKiRelease();
+  setState(State::Checking);
+  const int serial = ++m_checkSerial;
+  MatraKiUpdater::fetchLatest(this, [this, serial](bool ok, const MatraKiRelease &rel, const QString &error) {
+    if (serial != m_checkSerial) return;
+    if (!ok) {
+      showFailure(error);
+      return;
     }
+    showRelease(rel);
+  });
+}
 
-    setWindowTitle("MatraKi · নতুন আপডেট পাওয়া গেছে!");
-    ui->lblSub->setText("নতুন আপডেট পাওয়া গেছে");
-    ui->lblHeadline->setText(QString("নতুন আপডেট পাওয়া গেছে · v%1").arg(latestVer));
-    QString versionLine = QString("ইনস্টলকৃত: v%1  •  সর্বশেষ: v%2")
-                              .arg(QStringLiteral(PROJECT_VERSION), latestVer);
-    if (!packageHint.isEmpty()) {
-      versionLine += QStringLiteral("  •  %1").arg(packageHint);
-    }
-    ui->lblVersionLine->setText(versionLine);
-    ui->lblHighlightsTitle->setText("রিলিজ হাইলাইটস (Release Highlights):");
+void UpdateDialog::showFailure(const QString &reason) {
+  m_error = reason.isEmpty() ? QStringLiteral("অজানা সমস্যা") : reason;
+  setState(State::Failed);
+}
 
-    QString summary = cleanReleaseNotes(changelog);
-    if (summary.isEmpty()) {
-      summary = "Next-generation AI-smart Bangla phonetic & fixed-layout suite, engineered natively for Linux.";
-    } else if (summary.length() > 240) {
-      summary = summary.left(237) + QStringLiteral("…");
-    }
-    ui->lblHighlightsBody->setText(summary);
-
-    ui->btnLater->setText("পরে");
-    ui->btnAction->setText(m_packageKind == PackageKind::None
-                               ? "ম্যানুয়াল ডাউনলোড"
-                               : "ডাউনলোড ও ইনস্টল");
-  } else if (m_checkFailed) {
-    setWindowTitle("MatraKi · আপডেট চেক");
-    ui->lblSub->setText("আপডেট চেক");
-    ui->lblHeadline->setText("আপডেট সার্ভারে পৌঁছানো যায়নি");
-    ui->lblVersionLine->setText(
-        QString("ইনস্টলকৃত: v%1 — ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
-            .arg(QStringLiteral(PROJECT_VERSION)));
-    ui->lblHighlightsTitle->setText("আপনি যা করতে পারেন:");
-    ui->lblHighlightsBody->setText(
-        "•  ইন্টারনেট সংযোগ পরীক্ষা করুন\n"
-        "•  কিছুক্ষণ পরে আবার চেক করুন\n"
-        "•  অথবা সরাসরি ডাউনলোড পেজ থেকে সর্বশেষ সংস্করণ নামান");
-    ui->btnLater->setText("বন্ধ করুন");
-    ui->btnAction->setText("ম্যানুয়াল ডাউনলোড");
-  } else {
-    setWindowTitle("MatraKi · সফটওয়্যার আপডেট");
-    ui->lblSub->setText("সফটওয়্যার আপডেট");
-    ui->lblHeadline->setText(QString("সর্বশেষ সংস্করণ ইনস্টল আছে  •  v%1").arg(QStringLiteral(PROJECT_VERSION)));
-    ui->lblVersionLine->setText(QString("ইনস্টলকৃত: v%1 — Onyx AI Edition (সর্বশেষ সংস্করণ)").arg(QStringLiteral(PROJECT_VERSION)));
-    ui->lblHighlightsTitle->setText("রিলিজ হাইলাইটস:");
-    ui->lblHighlightsBody->setText(
-        "• ৩৮,৫৯২+ অভিধান এন্ট্রি ও অটো-কারেক্ট নিয়ম\n"
-        "• স্মার্ট সাফিক্স স্টেমার, নেক্সট-ওয়ার্ড AI ও লাইভ ম্যাথ (=)\n"
-        "• ১০০+ রেডি স্নিপেট (!salam, !bismillah, ইমেইল ও সিভি)");
-
-    ui->btnLater->setText("বন্ধ করুন");
-    ui->btnAction->setText("অফিসিয়াল ওয়েবসাইট");
+void UpdateDialog::showRelease(const MatraKiRelease &release) {
+  m_release = release;
+  m_notes->setMarkdown(tidyNotes(release.notes));
+  m_notes->document()->setIndentWidth(14);
+  {
+    /* Tiro Bangla has no bold face: Markdown **strong** / headings would be
+       synthesised bold. Keep Regular everywhere; headings keep their size. */
+    QTextCursor all(m_notes->document());
+    all.select(QTextCursor::Document);
+    QTextCharFormat normal;
+    normal.setFontWeight(QFont::Normal);
+    all.mergeCharFormat(normal);
   }
+  m_notes->moveCursor(QTextCursor::Start);
+  setStatus(QString());
+  setState(MatraKiUpdater::isRemoteVersionNewer(release.version, QStringLiteral(PROJECT_VERSION)) ? State::Available
+                                                                                                  : State::UpToDate);
+}
 
-  setProgressVisible(false);
-  setBusy(false);
-  applyTheme();
+void UpdateDialog::onPrimary() {
+  switch (m_state) {
+    case State::Failed:
+      startCheck();
+      break;
+    case State::UpToDate:
+      close();
+      break;
+    case State::Available:
+      if (m_packageKind == PackageKind::None) {
+        QDesktopServices::openUrl(QUrl(DEFAULT_UPDATE_PAGE));
+      } else {
+        startDownload();
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+void UpdateDialog::onSecondary() {
+  switch (m_state) {
+    case State::UpToDate:
+      startCheck();
+      break;
+    case State::Downloading:
+      cancelDownload();
+      setStatus(QStringLiteral("ডাউনলোড বাতিল করা হয়েছে।"));
+      setState(State::Available);
+      break;
+    case State::Installing:
+      break;
+    default:
+      close();
+      break;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -364,6 +502,23 @@ void UpdateDialog::setUpdateInfo(bool updateAvailable, const QString &latestVer,
 
 UpdateDialog::PackageKind UpdateDialog::choosePackage(MatraKiReleaseAsset *asset) const {
   if (asset) *asset = MatraKiReleaseAsset();
+#ifdef _WIN32
+  for (const MatraKiReleaseAsset &a : m_release.assets) {
+    if (a.name.toLower().endsWith(QStringLiteral("-windows-setup.exe"))) {
+      if (asset) *asset = a;
+      return PackageKind::WindowsSetup;
+    }
+  }
+  return PackageKind::None;
+#elif defined(__APPLE__)
+  for (const MatraKiReleaseAsset &a : m_release.assets) {
+    if (a.name.toLower().endsWith(QStringLiteral(".dmg"))) {
+      if (asset) *asset = a;
+      return PackageKind::MacDmg;
+    }
+  }
+  return PackageKind::None;
+#else
 
   const QString arch = cpuArchToken();
   const QString debArch = debArchToken();
@@ -372,7 +527,7 @@ UpdateDialog::PackageKind UpdateDialog::choosePackage(MatraKiReleaseAsset *asset
 
   auto find = [this](const std::function<bool(const QString &)> &predicate,
                      MatraKiReleaseAsset *out) -> bool {
-    for (const MatraKiReleaseAsset &candidate : m_assets) {
+    for (const MatraKiReleaseAsset &candidate : m_release.assets) {
       const QString name = candidate.name.toLower();
       if (predicate(name)) {
         if (out) *out = candidate;
@@ -433,6 +588,7 @@ UpdateDialog::PackageKind UpdateDialog::choosePackage(MatraKiReleaseAsset *asset
     }
   }
   return PackageKind::None;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -440,12 +596,11 @@ UpdateDialog::PackageKind UpdateDialog::choosePackage(MatraKiReleaseAsset *asset
 /* ------------------------------------------------------------------ */
 
 void UpdateDialog::startDownload() {
-  if (m_busy || !m_updateAvailable) return;
-
+  if (m_state != State::Available) return;
   MatraKiReleaseAsset asset;
   m_packageKind = choosePackage(&asset);
   if (!asset.isValid() || m_packageKind == PackageKind::None) {
-    QDesktopServices::openUrl(QUrl(m_downloadPageUrl));
+    QDesktopServices::openUrl(QUrl(DEFAULT_UPDATE_PAGE));
     return;
   }
 
@@ -453,50 +608,61 @@ void UpdateDialog::startDownload() {
   m_downloadPath = downloadCacheDir() + QLatin1Char('/') +
                    (fileName.isEmpty() ? QStringLiteral("matraki-update") : fileName);
   QFile::remove(m_downloadPath);
-
   m_expectedSize = asset.size;
-  m_receivedBytes = 0;
   m_downloadFile = new QFile(m_downloadPath, this);
   if (!m_downloadFile->open(QIODevice::WriteOnly)) {
-    setProgressVisible(true);
-    setStatus(QStringLiteral("ডাউনলোড ফাইল তৈরি করা যায়নি। ডিস্কের জায়গা পরীক্ষা করুন।"), true);
     delete m_downloadFile;
     m_downloadFile = nullptr;
+    setStatus(QStringLiteral("ডাউনলোড ফাইল তৈরি করা যায়নি — ডিস্কে জায়গা আছে কি না দেখুন।"), true);
     return;
   }
 
-  setBusy(true);
-  setProgressVisible(true);
-  setProgressValue(0, m_expectedSize);
+  setState(State::Downloading);
+  m_progress->setValue(0);
   setStatus(QStringLiteral("সংযোগ তৈরি হচ্ছে…"));
 
-  m_network = new QNetworkAccessManager(this);
+  if (!m_network) m_network = new QNetworkAccessManager(this);
   QNetworkRequest request{QUrl(asset.url)};
-  request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                       QNetworkRequest::NoLessSafeRedirectPolicy);
+  request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
   request.setRawHeader("User-Agent", "MatraKi-Keyboard-Updater");
   request.setRawHeader("Accept", "application/octet-stream");
   m_reply = m_network->get(request);
-
   connect(m_reply, &QNetworkReply::readyRead, this, [this]() {
     if (m_downloadFile && m_reply) m_downloadFile->write(m_reply->readAll());
   });
-  connect(m_reply, &QNetworkReply::downloadProgress, this,
-          [this](qint64 received, qint64 total) { onDownloadProgress(received, total); });
+  connect(m_reply, &QNetworkReply::downloadProgress, this, &UpdateDialog::onDownloadProgress);
   connect(m_reply, &QNetworkReply::finished, this, &UpdateDialog::onDownloadFinished);
 }
 
+void UpdateDialog::cancelDownload() {
+  if (m_reply) {
+    disconnect(m_reply, nullptr, this, nullptr);
+    m_reply->abort();
+    m_reply->deleteLater();
+    m_reply = nullptr;
+  }
+  if (m_downloadFile) {
+    m_downloadFile->close();
+    delete m_downloadFile;
+    m_downloadFile = nullptr;
+  }
+  if (!m_downloadPath.isEmpty()) QFile::remove(m_downloadPath);
+}
+
 void UpdateDialog::onDownloadProgress(qint64 received, qint64 total) {
-  if (total > 0) m_expectedSize = total;
-  setProgressValue(received, total);
+  if (total <= 0) total = m_expectedSize;
+  const int percent = total > 0 ? int(qBound<qint64>(0, received * 100 / total, 100)) : 0;
+  m_progress->setValue(percent);
+  const QString detail = total > 0 ? QStringLiteral("%1 / %2").arg(humanSize(received), humanSize(total))
+                                   : humanSize(received);
+  setStatus(QStringLiteral("ডাউনলোড হচ্ছে… %1%  ·  %2").arg(banglaNumber(QString::number(percent)), detail));
 }
 
 void UpdateDialog::onDownloadFinished() {
   if (!m_reply) return;
-
   const QNetworkReply::NetworkError error = m_reply->error();
   const int httpStatus = m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
+  const qint64 announced = m_reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
   if (m_downloadFile) {
     m_downloadFile->write(m_reply->readAll());
     m_downloadFile->flush();
@@ -504,46 +670,35 @@ void UpdateDialog::onDownloadFinished() {
     delete m_downloadFile;
     m_downloadFile = nullptr;
   }
-
   m_reply->deleteLater();
   m_reply = nullptr;
 
-  if (error != QNetworkReply::NoError || (httpStatus >= 400)) {
+  auto fail = [this](const QString &why) {
     QFile::remove(m_downloadPath);
-    setBusy(false);
-    QString reason;
-    if (httpStatus >= 400) {
-      reason = QStringLiteral("HTTP %1").arg(httpStatus);
-    } else {
-      reason = QStringLiteral("নেটওয়ার্ক ত্রুটি %1").arg(static_cast<int>(error));
-    }
-    setStatus(QStringLiteral("ডাউনলোড ব্যর্থ হয়েছে (%1)। আবার চেষ্টা করুন।").arg(reason), true);
+    setState(State::Available);
+    setStatus(why, true);
+  };
+  if (error != QNetworkReply::NoError || httpStatus >= 400) {
+    fail(QStringLiteral("ডাউনলোড ব্যর্থ হয়েছে (%1) — আবার ‘এখনই আপডেট করুন’ চাপুন।")
+             .arg(httpStatus >= 400 ? QStringLiteral("HTTP %1").arg(httpStatus)
+                                    : QStringLiteral("নেটওয়ার্ক ত্রুটি %1").arg(int(error))));
     return;
   }
-
   const qint64 size = QFileInfo(m_downloadPath).size();
-  if (size < 4096) {
-    QFile::remove(m_downloadPath);
-    setBusy(false);
-    setStatus(QStringLiteral("ডাউনলোড করা ফাইলটি অসম্পূর্ণ। আবার চেষ্টা করুন।"), true);
+  const qint64 expected = m_expectedSize > 0 ? m_expectedSize : announced;
+  if (size < 64 * 1024 || (expected > 0 && size != expected)) {
+    fail(QStringLiteral("ডাউনলোড করা ফাইল অসম্পূর্ণ (%1 / %2) — আবার চেষ্টা করুন।")
+             .arg(humanSize(size), expected > 0 ? humanSize(expected) : QStringLiteral("?")));
     return;
   }
-  if (m_expectedSize > 0 && size != m_expectedSize) {
-    QFile::remove(m_downloadPath);
-    setBusy(false);
-    setStatus(QStringLiteral("ফাইলের আকার মেলেনি (%1 / %2)। আবার চেষ্টা করুন।")
-                  .arg(humanSize(size), humanSize(m_expectedSize)), true);
-    return;
-  }
-
-  ui->progressBar->setValue(100);
-  setStatus(QStringLiteral("ডাউনলোড সম্পন্ন — যাচাই করা হচ্ছে…"));
+  m_progress->setValue(100);
+  setStatus(QStringLiteral("✓ ডাউনলোড সম্পন্ন, আকার মিলেছে (%1)").arg(humanSize(size)));
 
   QString errorMessage;
   if (!installDownloaded(&errorMessage)) {
-    QFile::remove(m_downloadPath);
-    setBusy(false);
-    setStatus(QStringLiteral("ইনস্টল করা যায়নি: %1").arg(errorMessage), true);
+    if (m_packageKind != PackageKind::WindowsSetup) QFile::remove(m_downloadPath);
+    setState(State::Available);
+    setStatus(QStringLiteral("ইনস্টল শুরু করা যায়নি: %1").arg(errorMessage), true);
   }
 }
 
@@ -553,14 +708,18 @@ void UpdateDialog::onDownloadFinished() {
 
 bool UpdateDialog::installDownloaded(QString *errorMessage) {
   switch (m_packageKind) {
+    case PackageKind::WindowsSetup:
+      return runWindowsSetup(m_downloadPath, errorMessage);
+    case PackageKind::MacDmg:
+      QDesktopServices::openUrl(QUrl::fromLocalFile(m_downloadPath));
+      setStatus(QStringLiteral("✓ .dmg খোলা হয়েছে — MatraKi.app অ্যাপ্লিকেশনস ফোল্ডারে টেনে আনুন।"));
+      setState(State::Available);
+      return true;
     case PackageKind::AppImage:
       return installAppImage(m_downloadPath, errorMessage);
     case PackageKind::Deb:
     case PackageKind::Rpm:
-      if (executableDirectoryIsWritable()) {
-        /* Deb/rpm used as a portable container, not a system package. */
-        return installPortable(m_downloadPath, errorMessage);
-      }
+      if (executableDirectoryIsWritable()) return installPortable(m_downloadPath, errorMessage);
       installSystemPackage(m_downloadPath);
       return true;
     case PackageKind::PortableTarball:
@@ -571,6 +730,51 @@ bool UpdateDialog::installDownloaded(QString *errorMessage) {
   }
   if (errorMessage) *errorMessage = QStringLiteral("কোনো উপযুক্ত প্যাকেজ পাওয়া যায়নি");
   return false;
+}
+
+bool UpdateDialog::runWindowsSetup(const QString &setup, QString *errorMessage) {
+  {
+    QFile f(setup);
+    if (!f.open(QIODevice::ReadOnly) || f.read(2) != QByteArray("MZ")) {
+      if (errorMessage) *errorMessage = QStringLiteral("ডাউনলোড করা ফাইলটি বৈধ Windows ইনস্টলার নয়");
+      return false;
+    }
+  }
+#ifdef _WIN32
+  setState(State::Installing);
+  setStatus(QStringLiteral("ইনস্টলার চালু হচ্ছে — Windows অনুমতি চাইলে ‘Yes’ দিন…"));
+  /* ShellExecuteEx (not CreateProcess) so the installer can ask for
+     administrator rights. Inno Setup: /SILENT shows only a progress
+     window, /CLOSEAPPLICATIONS closes anything still using the files,
+     /RESTARTAPPLICATIONS + our /relaunch=1 start MatraKi again. */
+  const std::wstring file = QDir::toNativeSeparators(setup).toStdWString();
+  const std::wstring params = L"/SILENT /SP- /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /NORESTART /relaunch=1";
+  SHELLEXECUTEINFOW sei;
+  ZeroMemory(&sei, sizeof(sei));
+  sei.cbSize = sizeof(sei);
+  sei.fMask = SEE_MASK_NOASYNC;
+  sei.lpVerb = L"open";
+  sei.lpFile = file.c_str();
+  sei.lpParameters = params.c_str();
+  sei.nShow = SW_SHOWNORMAL;
+  if (!ShellExecuteExW(&sei)) {
+    const DWORD err = GetLastError();
+    setState(State::Available);
+    if (errorMessage) {
+      *errorMessage = err == ERROR_CANCELLED ? QStringLiteral("Windows-এর অনুমতি দেওয়া হয়নি — আবার চেষ্টা করে ‘Yes’ দিন")
+                                             : QStringLiteral("ইনস্টলার চালানো যায়নি (ত্রুটি %1)").arg(err);
+    }
+    return false;
+  }
+  m_readyToRestart = true;
+  setStatus(QStringLiteral("✓ ইনস্টলার চলছে — MatraKi বন্ধ হচ্ছে, আপডেট শেষে নিজেই আবার চালু হবে।"));
+  /* Quit so the installer can replace MatraKi.exe and its DLLs. */
+  QTimer::singleShot(900, qApp, []() { QApplication::exit(0); });
+  return true;
+#else
+  if (errorMessage) *errorMessage = QStringLiteral("Windows ইনস্টলার শুধু Windows-এ চলে");
+  return false;
+#endif
 }
 
 bool UpdateDialog::installPortable(const QString &archive, QString *errorMessage) {
@@ -700,8 +904,8 @@ bool UpdateDialog::installPortable(const QString &archive, QString *errorMessage
 
   setStatus(QStringLiteral("✓ আপডেট ইনস্টল হয়েছে। MatraKi রিস্টার্ট হচ্ছে…"));
   m_readyToRestart = true;
-  ui->btnCloseIcon->setEnabled(false);
-  ui->btnLater->setEnabled(false);
+  m_btnClose->setEnabled(false);
+  m_btnSecondary->setEnabled(false);
   QTimer::singleShot(1400, this, &UpdateDialog::restartApplication);
   return true;
 }
@@ -741,8 +945,8 @@ bool UpdateDialog::installAppImage(const QString &archive, QString *errorMessage
 
   setStatus(QStringLiteral("✓ আপডেট ইনস্টল হয়েছে। MatraKi রিস্টার্ট হচ্ছে…"));
   m_readyToRestart = true;
-  ui->btnCloseIcon->setEnabled(false);
-  ui->btnLater->setEnabled(false);
+  m_btnClose->setEnabled(false);
+  m_btnSecondary->setEnabled(false);
   QTimer::singleShot(1400, this, &UpdateDialog::restartApplication);
   return true;
 }
@@ -766,14 +970,14 @@ void UpdateDialog::installSystemPackage(const QString &archive) {
   m_installProcess = new QProcess(this);
   connect(m_installProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
           this, &UpdateDialog::installFinished);
-  setBusy(true); /* keep the close button locked while the installer runs */
+  setState(State::Installing); /* keep the close button locked while the installer runs */
   m_installProcess->start(QStringLiteral("pkexec"),
                           {QStringLiteral("/bin/sh"), QStringLiteral("-c"), command});
   if (!m_installProcess->waitForStarted(5000)) {
     delete m_installProcess;
     m_installProcess = nullptr;
     QFile::remove(archive);
-    setBusy(false);
+    setState(State::Available);
     setStatus(QStringLiteral("প্রশাসক অনুমতি নেওয়া যায়নি (pkexec পাওয়া যায়নি)।"), true);
   }
 }
@@ -786,7 +990,7 @@ void UpdateDialog::installFinished(int exitCode, QProcess::ExitStatus status) {
 
     if (status != QProcess::NormalExit || exitCode != 0) {
       QFile::remove(m_downloadPath);
-      setBusy(false);
+      setState(State::Available);
       QString detail = QString::fromLocal8Bit(stderrText).trimmed();
       if (detail.size() > 160) detail = detail.left(160) + QStringLiteral("…");
       setStatus(QStringLiteral("প্যাকেজ ইনস্টল ব্যর্থ হয়েছে। %1").arg(detail), true);
@@ -807,14 +1011,10 @@ void UpdateDialog::installFinished(int exitCode, QProcess::ExitStatus status) {
   QFile::remove(m_downloadPath);
   setStatus(QStringLiteral("✓ আপডেট ইনস্টল হয়েছে। MatraKi রিস্টার্ট হচ্ছে…"));
   m_readyToRestart = true;
-  ui->btnCloseIcon->setEnabled(false);
-  ui->btnLater->setEnabled(false);
+  m_btnClose->setEnabled(false);
+  m_btnSecondary->setEnabled(false);
   QTimer::singleShot(1400, this, &UpdateDialog::restartApplication);
 }
-
-/* ------------------------------------------------------------------ */
-/*  Restart + buttons                                                 */
-/* ------------------------------------------------------------------ */
 
 void UpdateDialog::restartApplication() {
   /* Inside an AppImage /proc/self/exe points at the read-only mount, so
@@ -834,36 +1034,4 @@ void UpdateDialog::restartApplication() {
                               .arg(shellQuote(exe));
   QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), command});
   QCoreApplication::quit();
-}
-
-void UpdateDialog::on_btnCloseIcon_clicked() {
-  if (m_installProcess || m_readyToRestart) return;
-  close();
-}
-
-void UpdateDialog::on_btnLater_clicked() {
-  if (m_installProcess || m_readyToRestart) return;
-  close();
-}
-
-void UpdateDialog::on_btnGitHub_clicked() {
-  QDesktopServices::openUrl(QUrl(m_releaseUrl.isEmpty() ? DEFAULT_GITHUB_RELEASES : m_releaseUrl));
-}
-
-void UpdateDialog::on_btnAction_clicked() {
-  if (m_checkFailed) {
-    QDesktopServices::openUrl(QUrl(m_downloadPageUrl));
-    return;
-  }
-  if (!m_updateAvailable) {
-    QDesktopServices::openUrl(QUrl(DEFAULT_UPDATE_PAGE));
-    return;
-  }
-  if (m_busy) return;
-
-  if (m_packageKind == PackageKind::None) {
-    QDesktopServices::openUrl(QUrl(m_downloadPageUrl));
-    return;
-  }
-  startDownload();
 }

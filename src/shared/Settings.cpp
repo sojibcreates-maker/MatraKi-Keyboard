@@ -198,6 +198,35 @@ void Settings::setThemeMode(const QString &mode) {
 }
 
 QString Settings::getThemeMode() {
+  /* Read on every repaint of every themed widget: no disk sync here.
+     1.3.2 makes the clean light theme the default; an "auto" stored by an
+     older version is migrated to it once (Auto stays selectable). */
+  static bool migrated = false;
+  if (!migrated) {
+    migrated = true;
+    if (!setting->value("ui/themeMigrated132", false).toBool()) {
+      setting->setValue("ui/themeMigrated132", true);
+      if (setting->value("ui/themeMode", "auto").toString() == "auto") setting->setValue("ui/themeMode", "light");
+      setting->sync();
+    }
+  }
+  return setting->value("ui/themeMode", "light").toString();
+}
+
+void Settings::setShowBrandText(bool show) {
+  setting->setValue("ui/showBrandText", show);
   setting->sync();
-  return setting->value("ui/themeMode", "auto").toString();
+}
+
+bool Settings::getShowBrandText() {
+  return setting->value("ui/showBrandText", false).toBool();
+}
+
+void Settings::setLastUpdateCheck(const QString &isoDate) {
+  setting->setValue("update/lastCheck", isoDate);
+  setting->sync();
+}
+
+QString Settings::getLastUpdateCheck() {
+  return setting->value("update/lastCheck").toString();
 }

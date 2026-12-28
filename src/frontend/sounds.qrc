@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>sounds/voice-start.wav</file>
+        <file>sounds/voice-stop.wav</file>
+    </qresource>
+</RCC>

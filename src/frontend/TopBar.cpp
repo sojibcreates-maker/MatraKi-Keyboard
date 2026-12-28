@@ -38,6 +38,8 @@
 #include "FileSystem.h"
 #include "BijoyConverterDialog.h"
 #include "VoiceTypingDialog.h"
+#include "DirectVoiceTyping.h"
+#include "VoiceSettings.h"
 #include "WinIntegration.h"
 #include <QCloseEvent>
 #include <QShowEvent>
@@ -68,6 +70,8 @@
 #include "MatraKiToggle.h"
 #include "MatraKiUpdater.h"
 #include "QSimpleUpdater.h"
+#include "UpdateDialog.h"
+#include <QDate>
 #include "ThemeManager.h"
 #include "ui_TopBar.h"
 
@@ -131,31 +135,37 @@ TopBar::TopBar(QWidget *parent) :
   /* Remember which app the user is typing in, for voice typing auto-paste. */
   WinIntegration::startForegroundTracking();
 
-  /* Ctrl+Shift+Space: start / stop voice typing from any application. */
+  /* Ctrl+Shift+Space (configurable): voice typing from any application. */
   voiceHotkey = new GlobalHotkey(this);
   connect(voiceHotkey, &GlobalHotkey::activated, this, &TopBar::toggleVoiceTypingHotkey);
-  if (!voiceHotkey->registerHotkey(GlobalHotkey::Control | GlobalHotkey::Shift, 0x20 /* VK_SPACE */)) {
-    qWarning("MatraKi: Ctrl+Shift+Space is already used by another application");
-  }
 #endif
+  /* Direct voice typing: created up front (cheap: no audio until used). */
+  directVoice = new DirectVoiceTyping(this);
+  connect(directVoice, &DirectVoiceTyping::activeChanged, this, [this](bool on) {
+    setVoiceActive(on);
+    updateTrayState();
+  });
+  voicePulse = new QTimer(this);
+  voicePulse->setInterval(520);
+  connect(voicePulse, &QTimer::timeout, this, [this]() {
+    voicePulseOn = !voicePulseOn;
+    styleVoiceButton();
+  });
+  reloadVoiceSettings();
   updateTrayState();
 
-  // Automatic background update check linked with GitHub Releases & GitHub Pages
-  QTimer::singleShot(3500, this, [=]() {
-    if (gSettings->getUpdateCheck()) {
-      checkForUpdate(true);
-    }
-  });
+  /* Automatic update check: once a day (at start-up and, for PCs that stay
+     on, re-evaluated every 4 hours), only when enabled in Settings. A newer
+     version is announced with a tray notification. */
+  QTimer::singleShot(8000, this, [this]() { backgroundUpdateCheck(); });
   QTimer *periodicUpdateTimer = new QTimer(this);
-  connect(periodicUpdateTimer, &QTimer::timeout, this, [=]() {
-    if (gSettings->getUpdateCheck()) {
-      checkForUpdate(true);
-    }
-  });
-  periodicUpdateTimer->start(4 * 60 * 60 * 1000); // Check every 4 hours
+  connect(periodicUpdateTimer, &QTimer::timeout, this, [this]() { backgroundUpdateCheck(); });
+  periodicUpdateTimer->start(4 * 60 * 60 * 1000);
 }
 
 TopBar::~TopBar() {
+  delete directVoice;  // releases the microphone and the Esc hook
+  directVoice = nullptr;
 #ifdef _WIN32
   WinIntegration::stopForegroundTracking();
   /* The engine is a function-local static that would otherwise be torn
@@ -205,11 +215,37 @@ void TopBar::SetupTopBar() {
 /* ------------------------------------------------------------------ */
 
 void TopBar::checkForUpdate(bool silent) {
-  if (updater) {
-    updater->setModuleVersion(QStringLiteral("https://sojibcreates-maker.github.io/MatraKi-Keyboard/updates.json"),
-                              PROJECT_VERSION);
-  }
   MatraKiUpdater::check(this, silent);
+}
+
+void TopBar::backgroundUpdateCheck() {
+  if (!gSettings || !gSettings->getUpdateCheck()) return;
+  const QString today = QDate::currentDate().toString(Qt::ISODate);
+  if (gSettings->getLastUpdateCheck() == today) return;
+  MatraKiUpdater::fetchLatest(this, [this, today](bool ok, const MatraKiRelease &rel, const QString &) {
+    if (!ok) return;  // try again at the next 4-hour tick
+    gSettings->setLastUpdateCheck(today);
+    if (!MatraKiUpdater::isRemoteVersionNewer(rel.version, QStringLiteral(PROJECT_VERSION))) return;
+    pendingRelease_ = rel;
+    if (tray && QSystemTrayIcon::supportsMessages()) {
+      tray->showMessage(QStringLiteral("MatraKi v%1 এসেছে").arg(rel.version),
+                        QStringLiteral("নতুন আপডেট পাওয়া গেছে — এখানে ক্লিক করে এক ক্লিকে আপডেট করুন।"),
+                        QSystemTrayIcon::Information, 15000);
+    } else {
+      openPendingUpdate();
+    }
+  });
+}
+
+void TopBar::openPendingUpdate() {
+  if (!pendingRelease_.isValid()) {
+    checkForUpdate(false);
+    return;
+  }
+  auto *dlg = new UpdateDialog(this);
+  dlg->setAttribute(Qt::WA_DeleteOnClose);
+  dlg->showRelease(pendingRelease_);
+  showDialog(dlg);
 }
 
 /* ------------------------------------------------------------------ */
@@ -228,23 +264,19 @@ void TopBar::applyTheme() {
   /* Brand mark on the leading button. Icons are rendered at exactly the
      logical size of their button's iconSize (no implicit rescaling) and in
      device pixels, so they are complete and sharp at any scale. */
-  ui->buttonIcon->setIcon(QIcon(MatraKiLogo::render(34 * k, p.brand, p.danger, QColor(), 0, dpr)));
+  ui->buttonIcon->setIcon(QIcon(MatraKiLogo::render(22 * k, p.brand, p.danger, QColor(), 0, dpr)));
 
   /* Toolbar icons. */
   const QColor iconColor = p.icon;
-  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 20 * k, dpr)));
-  ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 20 * k, dpr)));
-  ui->buttonViewLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 20 * k, dpr)));
-  ui->buttonSetLayout->setIcon(QIcon(MatraKiIcons::combined(
-      {{MatraKiIcons::Keyboard, 20}, {MatraKiIcons::ChevronDown, 12}}, iconColor, 2, k, dpr)));
-  ui->buttonShutdown->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, iconColor, 18 * k, dpr)));
+  ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 18 * k, dpr)));
+  ui->buttonViewLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 18 * k, dpr)));
+  ui->buttonSetLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::ChevronDown, p.textMuted, 10 * k, dpr)));
+  ui->buttonShutdown->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, iconColor, 16 * k, dpr)));
 
   applyMetrics();
+  styleVoiceButton();
 
   /* Hairlines between the toolbar groups. */
-  const QString line = QStringLiteral("background-color: %1; border: none;").arg(p.border);
-  ui->separator1Line->setStyleSheet(line);
-  ui->separator2Line->setStyleSheet(line);
 
   if (layoutMenu) {
     layoutMenu->setStyleSheet(ThemeManager::instance().popupMenuStyle());
@@ -285,6 +317,9 @@ void TopBar::updateBarScale() {
 }
 
 void TopBar::applyMetrics() {
+  /* 1.3.2 minimal bar: logo dot · layout chip · mic · settings · close.
+     All metrics are physical-pixel designs divided by the display scale,
+     so the bar has the same small size at 100–200 %. */
   const qreal k = barScale_;
   auto S = [k](int v) { return qMax(1, qRound(v * k)); };
   auto fix = [&](QWidget *w, int width, int height) {
@@ -292,46 +327,52 @@ void TopBar::applyMetrics() {
   };
 
   if (QBoxLayout *root = qobject_cast<QBoxLayout *>(centralWidget()->layout())) {
-    root->setContentsMargins(S(12), S(8), S(12), S(8));
-    root->setSpacing(S(4));
+    root->setContentsMargins(S(6), S(5), S(6), S(5));
+    root->setSpacing(S(2));
   }
-  if (ui->brandTextLayout) ui->brandTextLayout->setContentsMargins(S(2), 0, 0, 0);
+  const bool brand = gSettings && gSettings->getShowBrandText();
+  ui->lblBrand->setVisible(brand);
+  ui->lblBrandSub->setVisible(false);
+  if (ui->brandTextLayout) ui->brandTextLayout->setContentsMargins(S(2), 0, S(4), 0);
+  ui->lblBrand->setMinimumWidth(0);
+  ui->lblBrandSub->setMinimumWidth(0);
 
-  fix(ui->buttonIcon, 40, 40);
-  ui->buttonIcon->setIconSize(QSize(S(34), S(34)));
+  fix(ui->buttonIcon, 30, 30);
+  ui->buttonIcon->setIconSize(QSize(S(22), S(22)));
 
-  QPushButton *buttons[] = {ui->buttonSetLayout, ui->buttonViewLayout, ui->buttonVoice,
-                            ui->buttonSettings, ui->buttonShutdown};
+  /* No hairline separators and no separate "view layout" button any more
+     (the layout chart is in the logo menu). */
+  ui->separator1->setVisible(false);
+  ui->separator2->setVisible(false);
+  ui->buttonViewLayout->setVisible(false);
+
+  QPushButton *buttons[] = {ui->buttonVoice, ui->buttonSettings, ui->buttonShutdown};
   for (QPushButton *b : buttons) {
-    fix(b, 46, 40);
-    b->setIconSize(QSize(S(20), S(20)));
+    fix(b, 34, 30);
+    b->setIconSize(QSize(S(18), S(18)));
   }
-  /* Keyboard + chevron artwork: (20 + 2 + 12) x 20. */
-  ui->buttonSetLayout->setIconSize(QSize(qCeil(34 * k), S(20)));
-  ui->buttonShutdown->setIconSize(QSize(S(18), S(18)));
+  ui->buttonShutdown->setIconSize(QSize(S(16), S(16)));
 
-  QFrame *separators[] = {ui->separator1, ui->separator2};
-  QFrame *lines[] = {ui->separator1Line, ui->separator2Line};
-  for (int i = 0; i < 2; ++i) {
-    fix(separators[i], 17, 22);
-    if (lines[i]) lines[i]->setFixedSize(1, S(22));
-    if (QLayout *l = separators[i]->layout()) {
-      for (int j = 0; j < l->count(); ++j) {
-        if (QSpacerItem *sp = l->itemAt(j)->spacerItem()) {
-          sp->changeSize(S(8), S(20), QSizePolicy::Fixed, QSizePolicy::Minimum);
-        }
-      }
-      l->invalidate();
-    }
-  }
+  /* Layout chip: current layout name + chevron. */
+  QFont chipFont = ui->buttonSetLayout->font();
+  chipFont.setPixelSize(S(12));
+  chipFont.setWeight(QFont::Normal);
+  ui->buttonSetLayout->setFont(chipFont);
+  ui->buttonSetLayout->setLayoutDirection(Qt::RightToLeft);  // chevron on the right
+  ui->buttonSetLayout->setIconSize(QSize(S(10), S(10)));
+  const QFontMetrics fm(chipFont);
+  QString name = gSettings ? gSettings->getLayoutName() : QString();
+  if (name.isEmpty()) name = QStringLiteral("Avro Phonetic");
+  const QString shown = fm.elidedText(name, Qt::ElideRight, S(104));
+  ui->buttonSetLayout->setText(shown);
+  ui->buttonSetLayout->setToolTip(QStringLiteral("কীবোর্ড লেআউট: %1").arg(name));
+  const int chipW = fm.horizontalAdvance(shown) + S(10) + S(30);
+  ui->buttonSetLayout->setFixedSize(chipW, S(26));
 
-  ui->lblBrand->setMinimumWidth(S(84));
-  ui->lblBrandSub->setMinimumWidth(S(84));
-
-  /* Fixed bar size: the designed 434 x 56 physical pixels. (The layout is
-     deliberately not measured here: doing so polishes the labels before the
-     new style sheet reaches them and left the title in the old colour.) */
-  const QSize want(S(434), S(56));
+  /* Fixed bar size from the visible parts. */
+  int w = S(6) + S(30) + S(2) + chipW + S(4) + 3 * (S(34) + S(2)) + S(6);
+  if (brand) w += fm.horizontalAdvance(QStringLiteral("MatraKi")) + S(14) + S(2);
+  const QSize want(w, S(40));
   if (size() != want || minimumSize() != want || maximumSize() != want) setFixedSize(want);
 }
 
@@ -377,6 +418,11 @@ void TopBar::SetupPopupMenus() {
       MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 18));
   connect(iconMenuLayout, &QAction::triggered, this, &TopBar::iconMenuLayout_clicked);
 
+  QAction *iconMenuChart = iconMenu->addRow(
+      QStringLiteral("লেআউট চার্ট দেখুন"),
+      MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, p.icon, 18));
+  connect(iconMenuChart, &QAction::triggered, this, &TopBar::on_buttonViewLayout_clicked);
+
   iconMenuAbout = iconMenu->addRow(
       QStringLiteral("মাত্রা-কী সম্পর্কে"),
       MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 18));
@@ -413,10 +459,17 @@ void TopBar::SetupPopupMenus() {
   });
 
   QAction *iconMenuVoice = iconMenu->addRow(
-      QStringLiteral("ভয়েস টাইপিং (Voice Typing)"),
+      QStringLiteral("ভয়েস টাইপিং"),
       MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18),
-      QStringLiteral("🎤 বাংলা/ইংরেজি"));
-  connect(iconMenuVoice, &QAction::triggered, this, &TopBar::openVoiceTyping);
+      QStringLiteral("কার্সরে লিখুন"));
+  connect(iconMenuVoice, &QAction::triggered, this, [this]() {
+    QTimer::singleShot(120, this, &TopBar::toggleVoice);
+  });
+  QAction *iconMenuNotepad = iconMenu->addRow(
+      QStringLiteral("ভয়েস নোটপ্যাড"),
+      MatraKiIcons::pixmap(MatraKiIcons::Template, p.icon, 18),
+      QStringLiteral("লম্বা লেখা"));
+  connect(iconMenuNotepad, &QAction::triggered, this, &TopBar::openVoiceTyping);
 
   iconMenuOnTray = iconMenu->addRow(
       QStringLiteral("সিস্টেম ট্রেতে লুকান"),
@@ -469,10 +522,12 @@ void TopBar::SetupTrayIcon() {
 #endif
 
   trayMenuVoice = trayMenu->addAction(QStringLiteral("ভয়েস টাইপিং"));
-#ifdef _WIN32
-  trayMenuVoice->setText(QStringLiteral("ভয়েস টাইপিং (Ctrl+Shift+Space)"));
-#endif
-  connect(trayMenuVoice, &QAction::triggered, this, &TopBar::openVoiceTyping);
+  connect(trayMenuVoice, &QAction::triggered, this, [this]() {
+    /* The tray menu took focus; give the user's app a moment to get it back. */
+    QTimer::singleShot(150, this, &TopBar::toggleVoice);
+  });
+  trayMenuNotepad = trayMenu->addAction(QStringLiteral("ভয়েস নোটপ্যাড"));
+  connect(trayMenuNotepad, &QAction::triggered, this, &TopBar::openVoiceTyping);
 
   QAction *traySettings = trayMenu->addAction(QStringLiteral("সেটিংস"));
   connect(traySettings, &QAction::triggered, this, &TopBar::on_buttonSettings_clicked);
@@ -494,6 +549,7 @@ void TopBar::SetupTrayIcon() {
   connect(trayMenu, &QMenu::aboutToShow, this, &TopBar::updateTrayState);
 
   tray->setContextMenu(trayMenu);
+  connect(tray, &QSystemTrayIcon::messageClicked, this, &TopBar::openPendingUpdate);
   connect(tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
     if (reason == QSystemTrayIcon::Trigger) {
       if (isVisible()) iconMenuOnTray_clicked();
@@ -513,11 +569,12 @@ void TopBar::updateTrayState() {
   if (trayMenuBangla) trayMenuBangla->setChecked(bangla);
   if (trayMenuAutoStart) trayMenuAutoStart->setChecked(WinIntegration::isAutoStartEnabled());
 #endif
-  const bool listening = voiceDialog && voiceDialog->isRecording();
+  const bool direct = directVoice && directVoice->isActive();
+  const bool listening = direct || (voiceDialog && voiceDialog->isRecording());
   if (trayMenuVoice) {
-    QString label = listening ? QStringLiteral("ভয়েস টাইপিং থামান") : QStringLiteral("ভয়েস টাইপিং");
+    QString label = direct ? QStringLiteral("ভয়েস টাইপিং থামান") : QStringLiteral("ভয়েস টাইপিং");
 #ifdef _WIN32
-    label += QStringLiteral(" (Ctrl+Shift+Space)");
+    label += QStringLiteral("  (%1)").arg(VoiceSettings::hotkey());
 #endif
     trayMenuVoice->setText(label);
   }
@@ -559,7 +616,71 @@ void TopBar::openVoiceTyping() {
   showDialog(dlg);
 }
 
+void TopBar::toggleVoice() {
+  if (VoiceSettings::directMode()) {
+    if (voiceDialog && voiceDialog->isRecording()) voiceDialog->stopRecording();
+    directVoice->toggle();
+  } else {
+    openVoiceTyping();
+  }
+}
+
+void TopBar::reloadVoiceSettings() {
+#ifdef _WIN32
+  if (voiceHotkey) {
+    unsigned int mods = 0, vk = 0;
+    if (!VoiceSettings::parseHotkey(VoiceSettings::hotkey(), &mods, &vk)) {
+      mods = GlobalHotkey::Control | GlobalHotkey::Shift;
+      vk = 0x20;
+    }
+    if (!voiceHotkey->registerHotkey(mods, vk)) {
+      qWarning("MatraKi: the voice typing shortcut is already used by another application");
+    }
+  }
+#endif
+  const QString tip = QStringLiteral("ভয়েস টাইপিং — কার্সরের জায়গায় বলে লিখুন");
+#ifdef _WIN32
+  ui->buttonVoice->setToolTip(tip + QStringLiteral(" (%1)").arg(VoiceSettings::hotkey()));
+#else
+  ui->buttonVoice->setToolTip(tip);
+#endif
+  updateTrayState();
+}
+
+void TopBar::setVoiceActive(bool active) {
+  if (active) {
+    voicePulseOn = true;
+    voicePulse->start();
+  } else {
+    voicePulse->stop();
+    voicePulseOn = false;
+  }
+  styleVoiceButton();
+}
+
+void TopBar::styleVoiceButton() {
+  const MatraKiPalette p = ThemeManager::instance().palette();
+  const bool active = directVoice && directVoice->isActive();
+  const qreal k = barScale_;
+  if (!active) {
+    ui->buttonVoice->setStyleSheet(QString());
+    ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.icon, 18 * k, barDpr_)));
+    return;
+  }
+  QColor bg(p.danger);
+  bg.setAlpha(voicePulseOn ? 46 : 22);
+  ui->buttonVoice->setStyleSheet(
+      QStringLiteral("QPushButton#buttonVoice { background-color: rgba(%1,%2,%3,%4); border-radius: %5px; }")
+          .arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha())
+          .arg(qMax(1, qRound(8 * k))));
+  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.danger, 18 * k, barDpr_)));
+}
+
 void TopBar::toggleVoiceTypingHotkey() {
+  if (VoiceSettings::directMode()) {
+    toggleVoice();
+    return;
+  }
   VoiceTypingDialog *dlg = ensureVoiceDialog();
   quintptr target = WinIntegration::foregroundWindow();
   if (!target || WinIntegration::isOwnWindow(target)) target = WinIntegration::lastExternalWindow();
@@ -621,8 +742,14 @@ void TopBar::RefreshLayouts() {
   }
 }
 
+void TopBar::setBrandTextVisible(bool visible) {
+  if (gSettings) gSettings->setShowBrandText(visible);
+  applyMetrics();
+}
+
 void TopBar::selectLayout(const QString &name) {
   gLayout->setLayout(name);
+  applyMetrics();  // the chip shows the layout name
 #ifdef _WIN32
   /* v1.3.0 only changed the menu tick: the system-wide engine kept typing
      with the layout it was started with. */
@@ -804,12 +931,16 @@ void TopBar::on_buttonViewLayout_clicked() {
 }
 
 void TopBar::on_buttonVoice_clicked() {
-  openVoiceTyping();
+  toggleVoice();
 }
 
 void TopBar::on_buttonSettings_clicked() {
   if (!settingsDialog) {
     settingsDialog = new SettingsDialog(Q_NULLPTR);
+    connect(settingsDialog, &SettingsDialog::voiceSettingsChanged, this, &TopBar::reloadVoiceSettings);
+    connect(settingsDialog, &SettingsDialog::interfaceSettingsChanged, this, [this]() {
+      setBrandTextVisible(gSettings->getShowBrandText());
+    });
   }
   settingsDialog->updateSettings();
   showDialog(settingsDialog);

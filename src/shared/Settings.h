@@ -99,6 +99,14 @@ public:
   void setThemeMode(const QString &mode);
 
   QString getThemeMode();
+
+  /* Show "MatraKi · বাংলা কীবোর্ড" next to the toolbar logo (off since 1.3.2). */
+  void setShowBrandText(bool show);
+  bool getShowBrandText();
+
+  /* Daily automatic update check bookkeeping (ISO date of the last check). */
+  void setLastUpdateCheck(const QString &isoDate);
+  QString getLastUpdateCheck();
 };
 
 /* Global */

@@ -160,7 +160,6 @@ void MatraKiLogo::paint(QPainter &p, const QRectF &box, const QColor &brand, con
                     QStringLiteral("SolaimanLipi"), QStringLiteral("Kalpurush"),
                     QStringLiteral("Nirmala UI")});
   font.setPixelSize(qMax(8, qRound(s * 0.36)));
-  font.setBold(true);
   p.setFont(font);
   p.setPen(brand.darker(108));
   p.drawText(QRectF(kx, ky - s * 0.01, kw, kh), Qt::AlignCenter, QStringLiteral("ম"));

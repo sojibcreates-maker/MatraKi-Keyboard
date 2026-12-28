@@ -17,7 +17,11 @@
 
 #include <QAbstractNativeEventFilter>
 #include <QObject>
+#include <QRect>
+#include <QString>
 #include <QtGlobal>
+
+class QWidget;
 
 namespace WinIntegration {
 
@@ -42,6 +46,38 @@ quintptr lastExternalWindow();
 /* Synthesize Ctrl+V into the foreground window (SendInput on Windows,
    xdotool on Linux). Returns false when no injector is available. */
 bool sendPasteShortcut();
+
+/* Marker put in KEYBDINPUT::dwExtraInfo of every key MatraKi synthesizes
+   for voice typing, so the phonetic keyboard hook never re-processes it. */
+constexpr quintptr kInjectedMarker = 0x4D4B5654; // 'MKVT'
+
+/* Type @text into the focused control of the foreground window with
+   Unicode key events (KEYEVENTF_UNICODE; Bangla, emoji / surrogate pairs;
+   "\n" becomes Enter). The clipboard is not touched. Linux: xdotool type.
+   Returns false when the target rejected the events (e.g. an elevated app). */
+bool typeUnicodeText(const QString &text);
+
+/* Same text through the clipboard + Ctrl+V; the previous clipboard text is
+   restored afterwards. For apps that ignore injected Unicode. */
+bool pasteTextPreservingClipboard(const QString &text);
+
+/* Press Backspace @count times (voice command "delete that"). */
+bool sendBackspaces(int count);
+
+/* Caret rectangle of the focused control in the foreground window, in Qt
+   logical (device independent) screen coordinates. Uses GetGUIThreadInfo,
+   then the accessibility caret (Chrome, Edge, Word, Electron apps). */
+bool caretRect(QRect *logicalRect);
+
+/* Logical geometry of a window (falls back to an empty rect). */
+QRect windowRect(quintptr hwnd);
+
+/* Make a Qt top-level never take activation / focus when shown or clicked
+   (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST). */
+void makeNonActivating(QWidget *window);
+
+/* Short audible cue (MessageBeep on Windows, QApplication::beep elsewhere). */
+void beep(bool start);
 
 /* Microphone privacy (Windows Settings -> Privacy -> Microphone). */
 bool microphoneBlockedByPrivacy();
@@ -77,6 +113,28 @@ private:
   int id_ = 0;
   bool registered_ = false;
   bool filterInstalled_ = false;
+};
+
+/**
+ * Watches the Esc key system-wide while voice typing listens (low-level
+ * keyboard hook installed only between start() and stop()). Esc is
+ * swallowed so it does not also close a dialog in the target app.
+ */
+class EscapeKeyWatcher : public QObject {
+  Q_OBJECT
+public:
+  explicit EscapeKeyWatcher(QObject *parent = nullptr);
+  ~EscapeKeyWatcher() override;
+  void start();
+  void stop();
+  bool isActive() const { return active_; }
+  void notifyPressed() { emit pressed(); }
+
+signals:
+  void pressed();
+
+private:
+  bool active_ = false;
 };
 
 #endif // WININTEGRATION_H

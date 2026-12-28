@@ -23,9 +23,14 @@ set(SRC_GUI TopBar.cpp
         SettingsDialog.cpp
         AutoCorrectDialog.cpp
         VoiceTypingDialog.cpp
+        VoiceRecognizer.cpp
+        VoiceCommands.cpp
+        VoicePill.cpp
+        DirectVoiceTyping.cpp
         WinIntegration.cpp
         ScreenFit.cpp
-        images.qrc)
+        images.qrc
+        sounds.qrc)
 
 set(SRC_MAIN main.cpp
         Layout.cpp
@@ -54,7 +59,7 @@ if(Qt5Multimedia_FOUND)
 endif()
 
 if(WIN32)
-    target_link_libraries(matraki-gui riti user32 ws2_32 userenv bcrypt ntdll advapi32 synchronization)
+    target_link_libraries(matraki-gui riti user32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization)
     set_target_properties(matraki-gui PROPERTIES
         WIN32_EXECUTABLE TRUE
         OUTPUT_NAME "MatraKi"
@@ -72,3 +77,11 @@ endif()
 install(TARGETS matraki-gui
         RUNTIME DESTINATION ${PROJECT_DATADIR}
         BUNDLE DESTINATION .)
+
+# Unit test for the spoken-command parser: cmake -DMATRAKI_BUILD_TESTS=ON
+option(MATRAKI_BUILD_TESTS "Build MatraKi unit tests" OFF)
+if(MATRAKI_BUILD_TESTS)
+    add_executable(voice-commands-test tests/VoiceCommandsTest.cpp VoiceCommands.cpp)
+    target_link_libraries(voice-commands-test Qt5::Core)
+    add_test(NAME voice-commands COMMAND voice-commands-test)
+endif()

@@ -95,6 +95,9 @@ public:
   /* Stylesheets — Onyx Design System. */
   /* @scale shrinks every metric so the toolbar keeps its 100 % physical
      size on scaled displays (see TopBar::applyMetrics). */
+  /* Chevron for QComboBox drop-downs (Fluent style sheets hide the native one). */
+  QString comboArrowStyle() const;
+
   QString topBarStyle(qreal scale = 1.0) const;
   QString settingsDialogStyle() const;
   QString aboutDialogStyle() const;

@@ -76,7 +76,7 @@ jobs:
           data["release_title"] = title
           data["github_release_url"] = rel_url
           if body:
-              data["changelog"] = body[:1200]
+              data["changelog"] = body[:12000]
           linux = data.setdefault("updates", {}).setdefault("linux", {})
           linux["latest-version"] = ver
           linux["download-url"] = deb or rel_url

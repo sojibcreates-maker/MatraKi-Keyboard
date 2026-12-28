@@ -1,5 +1,29 @@
 # Change Log
 
+## [1.3.2] - 2026-12-28 — Direct voice typing, clean light design, one-click updates / সরাসরি ভয়েস টাইপিং, নতুন হালকা ডিজাইন ও এক-ক্লিক আপডেট
+
+### বাংলা
+* **যেখানে কার্সর, সেখানেই ভয়েস টাইপিং**: টুলবারের মাইক বাটন বা Ctrl+Shift+Space চাপলেই সাথে সাথে শোনা শুরু — বড় উইন্ডো আর খোলে না। Notepad, Chrome, Word, WhatsApp-সহ যেকোনো অ্যাপে কার্সরের জায়গায় বলা কথা সরাসরি লেখা হয়। আবার চাপলে, Esc চাপলে বা ১৫ সেকেন্ড চুপ থাকলে বন্ধ হয়।
+* **ছোট ভাসমান পিল**: কার্সরের পাশে ছোট একটি পিল দেখায় — মাইকের লেভেল, "শুনছি… / লিখছি…", বাংলা/EN বদলানোর চিপ ও থামানোর বাটন। এটি কখনো ফোকাস কেড়ে নেয় না।
+* **ক্লিপবোর্ড অক্ষত**: লেখা সরাসরি ইউনিকোড কী হিসেবে টাইপ হয় (বাংলা, ইমোজি সব), তাই আপনার কপি করা জিনিস হারায় না। কোনো অ্যাপ লেখা না নিলে সেটিংসে "পেস্ট" পদ্ধতি আছে।
+* **ভয়েস কমান্ড**: "দাঁড়ি" → ।, "কমা" → ,, "প্রশ্নবোধক" → ?, "নতুন লাইন" → Enter, "মুছে ফেলো" → শেষ অংশ মুছে যায় (ইংরেজিতে full stop, comma, question mark, new line, delete that)।
+* **ভয়েস সেটিংস**: ভাষা, সরাসরি লেখা বা নোটপ্যাড, লেখার পদ্ধতি, শর্টকাট, কত সেকেন্ড চুপ থাকলে বন্ধ হবে, শুরু/শেষের ছোট শব্দ। লম্বা লেখার জন্য "ভয়েস নোটপ্যাড" ট্রে ও মেনুতে আছে (অটো-পেস্ট চালু)।
+* **নতুন আধুনিক হালকা ডিজাইন**: Windows 11-এর মতো পরিষ্কার সাদা চেহারা ডিফল্ট, একটি নীল অ্যাকসেন্ট, পাতলা বর্ডার, ছোট ও মিনিমাল টুলবার (লোগো · লেআউট · মাইক · সেটিংস · বন্ধ)। ডার্ক থিম ও "Auto (Windows অনুসরণ)" আগের মতোই আছে।
+* **সব বাংলা লেখা Tiro Bangla ফন্টে**: টুলবার, মেনু, সেটিংস, ট্রে, সাজেশন পপআপ সব জায়গায়; ভুয়া বোল্ড আর ঝাপসা লেখা নেই, যুক্তাক্ষর (ক্ষ, ন্ত্র, স্ক্র) সঠিক।
+* **আপডেট সত্যিই কাজ করে**: GitHub থেকে লাইভ সর্বশেষ সংস্করণ ও তার আসল পরিবর্তন-তালিকা দেখায়; "এখনই আপডেট করুন" চাপলে প্রোগ্রেস বারসহ ডাউনলোড (বাতিল করা যায়), আকার যাচাই, তারপর ইনস্টলার নিজেই চলে, মাত্রা-কী বন্ধ হয়ে আপডেট শেষে আবার চালু হয়। ইন্টারনেট না থাকলে ভুল করে "সর্বশেষ আছে" না বলে পরিষ্কার কারণ ও "আবার চেষ্টা করুন" দেখায়। দিনে একবার নিজে থেকে চেক করে ট্রে নোটিফিকেশন দেয়।
+
+### English
+* **Direct voice typing at the cursor**: the toolbar mic and Ctrl+Shift+Space (configurable) start listening instantly — no big dialog. Recognised phrases are typed straight into the focused field of any app (Notepad, Chrome, Word, WhatsApp desktop…). Press again, Esc (low-level hook only while listening), the pill's stop button, or 15 s of silence (configurable) to stop. If you click into another text field while listening, the next phrase goes there; MatraKi's own windows are skipped.
+* **Floating, non-activating pill** next to the text caret (GetGUIThreadInfo, then the accessibility caret for Chrome/Word/Electron, DPI-converted; bottom-centre fallback): live level bars, status (শুনছি… / লিখছি… / errors in Bangla), বাংলা/EN chip and stop button. WS_EX_NOACTIVATE + WM_MOUSEACTIVATE → MA_NOACTIVATE, so clicking it never takes focus. Repaints only while listening.
+* **Clipboard untouched**: text is injected with SendInput KEYEVENTF_UNICODE (Bangla, surrogate pairs, "\n" → Enter); a clipboard-paste method (which restores your clipboard) is available for apps that reject Unicode injection. Injected keys carry an 'MKVT' dwExtraInfo marker and are ignored by the phonetic keyboard hook; a half-typed phonetic word is committed first.
+* **Voice commands** (whole phrase or trailing word): দাঁড়ি/full stop → । or ., কমা/comma, প্রশ্নবোধক/question mark, নতুন লাইন/new line, মুছে ফেলো/delete that (backspaces the last typed phrase). Unit-tested parser (`-DMATRAKI_BUILD_TESTS=ON`).
+* **Faster phrase ends**: 0.1 s VAD frames, phrase ends after ~0.7 s of silence. Capture/VAD/recognition moved into a shared `VoiceRecognizer`; one session at a time, resources freed on stop/exit. Start/stop sound cue (optional).
+* **Voice settings**: language (bn-BD default), direct typing vs notepad, Unicode vs paste, shortcut, auto-stop seconds, sound cue. The old dialog lives on as **Voice Notepad** (tray / logo menu) with auto-paste on by default.
+* **Modern, minimal light design**: Fluent-style light theme as the default (white surfaces, hairline borders, 8–10 px radii, one Windows-blue accent), slimmer toolbar (logo · layout chip · mic · settings · close; the "MatraKi" label is optional), flat menus, three-column Settings with a Voice card, redesigned notepad and update dialog; dark theme and Auto (follows Windows) kept. Light-weight: no gradients or blur effects, no idle animations; the Linux theme probe runs every 15 s instead of spawning processes every 3.5 s.
+* **Tiro Bangla everywhere**: every Bengali glyph (toolbar, menus, tray, tooltips, message boxes, Settings, pill, notepad, updater, candidate popup) comes from the bundled Tiro Bangla; Latin stays Segoe UI (Variable). All bold/semibold requests are removed (Tiro Bangla has no bold face — that caused the smeared faux-bold text).
+* **Real one-click updater**: reads the newest desktop release live from the GitHub Releases API (skipping android-* tags and releases whose installer is not uploaded yet) with the website feed as fallback, shows that version's actual release notes, and on "এখনই আপডেট করুন" downloads `MatraKi-Keyboard-<ver>-windows-setup.exe` with a cancelable progress bar, verifies its size, runs it elevated with `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /relaunch=1` and quits; the installer relaunches MatraKi. Network failures show the real reason in Bangla with Retry instead of claiming "latest". Optional automatic check once a day with a tray notification.
+* Settings header no longer shows the stale "v1.2.0 · Onyx AI Edition".
+
 ## [1.3.1] - 2026-12-28 — Windows display scaling & layout menu fixes / উইন্ডোজ স্কেলিং ও লেআউট মেনু ঠিক
 
 ### বাংলা

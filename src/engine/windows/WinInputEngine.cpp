@@ -12,6 +12,7 @@
 
 #include "WinInputEngine.h"
 #include "../common/MatraKiCoreEngine.h"
+#include "ThemeManager.h"
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -36,20 +37,30 @@ public:
 
         card_ = new QWidget(this);
         card_->setObjectName(QStringLiteral("onyxPopup"));
-        card_->setStyleSheet(QStringLiteral(
-            "#onyxPopup { background:#121416; border:1px solid #C9A961; border-radius:10px; padding:6px 10px; }"
-            "QLabel { color:#F2EEE6; font-family:'Tiro Bangla','Segoe UI',sans-serif; font-size:13px; }"));
         auto *lay = new QVBoxLayout(card_);
         lay->setContentsMargins(10, 7, 10, 7);
         lay->setSpacing(3);
 
         preeditLbl_ = new QLabel(card_);
-        preeditLbl_->setStyleSheet(QStringLiteral("color:#D2B372; font-weight:700; font-size:14px;"));
         candsLbl_ = new QLabel(card_);
-        candsLbl_->setStyleSheet(QStringLiteral("color:#F2EEE6; font-size:13px;"));
+        applyPalette();
         lay->addWidget(preeditLbl_);
         lay->addWidget(candsLbl_);
         root->addWidget(card_);
+    }
+
+    /* Light / dark like the rest of the app; Bangla in Tiro Bangla
+       (application font), Regular weight only. */
+    void applyPalette() {
+        const MatraKiPalette p = ThemeManager::instance().palette();
+        if (int(p.dark) == lastDark_) return;
+        lastDark_ = int(p.dark);
+        accent_ = p.accent;
+        muted_ = p.textMuted;
+        card_->setStyleSheet(QStringLiteral(
+            "#onyxPopup { background:%1; border:1px solid %2; border-radius:8px; }"
+            "QLabel { color:%3; font-size:14px; background:transparent; }").arg(p.surface, p.border, p.text));
+        preeditLbl_->setStyleSheet(QStringLiteral("color:%1; font-size:15px;").arg(p.accent));
     }
 
     void showCandidates(const QString &preedit, const QStringList &cands, int selIndex) {
@@ -57,14 +68,15 @@ public:
             hide();
             return;
         }
+        applyPalette();
         preeditLbl_->setText(preedit);
         QStringList formatted;
         int limit = qMin(cands.size(), 9);
         for (int i = 0; i < limit; ++i) {
             if (i == selIndex) {
-                formatted << QStringLiteral("<b style='color:#D2B372;'>%1. %2</b>").arg(i + 1).arg(cands[i].toHtmlEscaped());
+                formatted << QStringLiteral("<span style='color:%3;'>%1. %2</span>").arg(i + 1).arg(cands[i].toHtmlEscaped(), accent_);
             } else {
-                formatted << QStringLiteral("<span style='color:#96988F;'>%1.</span> %2").arg(i + 1).arg(cands[i].toHtmlEscaped());
+                formatted << QStringLiteral("<span style='color:%3;'>%1.</span> %2").arg(i + 1).arg(cands[i].toHtmlEscaped(), muted_);
             }
         }
         candsLbl_->setText(formatted.join(QStringLiteral(" &nbsp; ")));
@@ -125,6 +137,9 @@ private:
         return QPoint(100, 100);
     }
     QWidget *card_ = nullptr;
+    int lastDark_ = -1;
+    QString accent_;
+    QString muted_;
     QLabel *preeditLbl_ = nullptr;
     QLabel *candsLbl_ = nullptr;
 };
@@ -216,11 +231,22 @@ struct WinInputEngine::Impl {
 
 static WinInputEngine *gWinEngine = nullptr;
 
+void WinInputEngine::endComposition() {
+    if (!d) return;
+    d->core.reset();
+    d->activePreedit.clear();
+    d->candidates.clear();
+    d->selectedIndex = 0;
+    if (d->popup) d->popup->hide();
+}
+
 static LRESULT CALLBACK lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode == HC_ACTION && gWinEngine) {
         auto *kb = reinterpret_cast<KBDLLHOOKSTRUCT *>(lParam);
         const bool keyDown = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
-        const bool injected = (kb->flags & LLKHF_INJECTED) != 0;
+        /* Injected keys (our own phonetic output, and voice typing's Unicode
+           text marked with 'MKVT' in dwExtraInfo) are never re-processed. */
+        const bool injected = (kb->flags & LLKHF_INJECTED) != 0 || kb->dwExtraInfo == 0x4D4B5654;
         if (gWinEngine->processHookKey(kb->vkCode, kb->scanCode, keyDown, injected)) {
             return 1;
         }

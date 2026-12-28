@@ -261,7 +261,7 @@
                  <item>
                   <widget class="QLabel" name="lblBadge">
                    <property name="text">
-                    <string>v1.2.0 · Onyx AI Edition</string>
+                    <string>v1.3.2</string>
                    </property>
                   </widget>
                  </item>
@@ -283,7 +283,7 @@
                <item>
                 <widget class="QLabel" name="lblTagline">
                  <property name="text">
-                  <string>Type Smarter. Write Better. — Next-gen phonetic &amp; fixed-layout input suite for Linux</string>
+                  <string>Type Smarter. Write Better. — Next-gen phonetic &amp; fixed-layout input suite for Windows, Linux &amp; macOS</string>
                  </property>
                  <property name="wordWrap">
                   <bool>true</bool>

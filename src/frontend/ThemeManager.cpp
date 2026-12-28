@@ -18,11 +18,41 @@
 #include <QPalette>
 #include <QProcess>
 #include <QSettings>
+#include <QRegularExpression>
 #include <QTimer>
 #include "ThemeManager.h"
 #include "Settings.h"
 
 namespace {
+
+/**
+ * 1.3.2 "Fluent" pass over every style sheet of the app:
+ *  - no font-family: every widget uses the application font, whose family
+ *    list routes Bengali glyphs to the bundled Tiro Bangla (main.cpp);
+ *  - no font-weight: Tiro Bangla has no bold face, a requested bold was
+ *    synthesised and looked smeared. Hierarchy comes from size + colour;
+ *  - corner radii capped at 10 px (pills / circles with large radii kept).
+ */
+QString fluentize(QString css) {
+  static const QRegularExpression family(QStringLiteral("font-family\\s*:[^;}]*;?"));
+  static const QRegularExpression weight(QStringLiteral("font-weight\\s*:[^;}]*;?"));
+  static const QRegularExpression radius(QStringLiteral("border-radius\\s*:\\s*(\\d+)px"));
+  css.remove(family);
+  css.remove(weight);
+  QString out;
+  out.reserve(css.size());
+  int last = 0;
+  auto it = radius.globalMatch(css);
+  while (it.hasNext()) {
+    const auto m = it.next();
+    const int r = m.captured(1).toInt();
+    out += css.mid(last, m.capturedStart() - last);
+    out += QStringLiteral("border-radius: %1px").arg((r > 10 && r < 15) ? 10 : (r >= 15 && r < 99 ? 10 : r));
+    last = m.capturedEnd();
+  }
+  out += css.mid(last);
+  return out;
+}
 
 /**
  * Tiny token formatter — lets every stylesheet below be written with
@@ -42,7 +72,7 @@ struct Tokens {
       out.replace(QString("[@%1]").arg(it.key()), it.value());
       out.replace(QString("[%1]").arg(it.key()), it.value());
     }
-    return out;
+    return fluentize(out);
   }
 };
 
@@ -54,7 +84,11 @@ ThemeManager::ThemeManager(QObject *parent) : QObject(parent) {
   // Watch for OS theme changes every 3.5 seconds
   pollTimer = new QTimer(this);
   connect(pollTimer, &QTimer::timeout, this, &ThemeManager::checkSystemThemeChange);
-  pollTimer->start(3500);
+#ifdef _WIN32
+  pollTimer->start(3500);  // one registry read: cheap
+#else
+  pollTimer->start(15000); // spawns dbus-send / gsettings: keep it rare
+#endif
 }
 
 ThemeManager &ThemeManager::instance() {
@@ -200,56 +234,57 @@ MatraKiPalette ThemeManager::palette() const {
   p.dark = isDark();
 
   if (p.dark) {
-    /* Onyx — warm ivory type on graphite, brass hardware. */
-    p.bg = QStringLiteral("#0A0B0C");
-    p.surface = QStringLiteral("#121416");
-    p.surfaceAlt = QStringLiteral("#191C1F");
-    p.border = QStringLiteral("#2C3033");
-    p.borderSoft = QStringLiteral("#212528");
-    p.text = QStringLiteral("#F2EEE6");
-    p.textMuted = QStringLiteral("#96988F");
-    p.icon = QStringLiteral("#BDBCB2");
-    p.accent = QStringLiteral("#D2B372");
-    p.accentSoft = QStringLiteral("#282216");
-    p.brand = QStringLiteral("#C9A961");
-    p.brandHover = QStringLiteral("#DCC288");
-    p.onBrand = QStringLiteral("#15130E");
-    p.danger = QStringLiteral("#D96A55");
-    p.dangerSoft = QStringLiteral("#2B1A16");
-    p.shadow = QStringLiteral("rgba(0, 0, 0, 0.58)");
+    /* Fluent dark: neutral greys, one sky-blue accent. */
+    p.bg = QStringLiteral("#1F1F1F");
+    p.surface = QStringLiteral("#2B2B2B");
+    p.surfaceAlt = QStringLiteral("#333333");
+    p.border = QStringLiteral("#3F3F3F");
+    p.borderSoft = QStringLiteral("#363636");
+    p.text = QStringLiteral("#F3F3F3");
+    p.textMuted = QStringLiteral("#A6A6A6");
+    p.icon = QStringLiteral("#D6D6D6");
+    p.accent = QStringLiteral("#60CDFF");
+    p.accentSoft = QStringLiteral("#2E3A42");
+    p.brand = QStringLiteral("#60CDFF");
+    p.brandHover = QStringLiteral("#7DD6FF");
+    p.onBrand = QStringLiteral("#0A1A24");
+    p.danger = QStringLiteral("#FF7A85");
+    p.dangerSoft = QStringLiteral("#3E2427");
+    p.shadow = QStringLiteral("rgba(0, 0, 0, 0.45)");
 
-    p.keyBg = QStringLiteral("#1B1E20");
-    p.keyBorder = QStringLiteral("#383C3F");
-    p.keyText = QStringLiteral("#F3EFE6");
-    p.keyMuted = QStringLiteral("#A3A69F");
-    p.keyAccent = QStringLiteral("#D8BC80");
-    p.keyShadow = QStringLiteral("#070809");
-    p.keyHighlight = QStringLiteral("#2F3336");
+    p.keyBg = QStringLiteral("#2D2D2D");
+    p.keyBorder = QStringLiteral("#454545");
+    p.keyText = QStringLiteral("#F3F3F3");
+    p.keyMuted = QStringLiteral("#A6A6A6");
+    p.keyAccent = QStringLiteral("#60CDFF");
+    p.keyShadow = QStringLiteral("#151515");
+    p.keyHighlight = QStringLiteral("#3A3A3A");
   } else {
-    /* Paper — ink type on warm stone, aged-brass hardware. */
-    p.bg = QStringLiteral("#EDE9E0");
-    p.surface = QStringLiteral("#FAF8F3");
-    p.surfaceAlt = QStringLiteral("#F1EDE4");
-    p.border = QStringLiteral("#D8D1C2");
-    p.borderSoft = QStringLiteral("#E6E0D5");
-    p.text = QStringLiteral("#1A1A18");
-    p.textMuted = QStringLiteral("#6E6A60");
-    p.icon = QStringLiteral("#4C4B45");
-    p.accent = QStringLiteral("#8A6A2F");
-    p.accentSoft = QStringLiteral("#EFE6D1");
-    p.brand = QStringLiteral("#202124");
-    p.brandHover = QStringLiteral("#34363A");
-    p.onBrand = QStringLiteral("#FAF7F0");
-    p.danger = QStringLiteral("#A8452F");
-    p.dangerSoft = QStringLiteral("#F3E3DD");
-    p.shadow = QStringLiteral("rgba(40, 34, 22, 0.16)");
+    /* Fluent light (default): white surfaces on a soft grey window,
+       hairline borders, one Windows-blue accent. */
+    p.bg = QStringLiteral("#F5F5F5");
+    p.surface = QStringLiteral("#FFFFFF");
+    p.surfaceAlt = QStringLiteral("#F7F7F7");
+    p.border = QStringLiteral("#E3E3E3");
+    p.borderSoft = QStringLiteral("#EDEDED");
+    p.text = QStringLiteral("#1A1A1A");
+    p.textMuted = QStringLiteral("#616161");
+    p.icon = QStringLiteral("#3B3B3B");
+    p.accent = QStringLiteral("#0F6CBD");
+    p.accentSoft = QStringLiteral("#EAF2FB");
+    p.brand = QStringLiteral("#0F6CBD");
+    p.brandHover = QStringLiteral("#115EA3");
+    p.onBrand = QStringLiteral("#FFFFFF");
+    p.danger = QStringLiteral("#C42B1C");
+    p.dangerSoft = QStringLiteral("#FDE7E9");
+    p.shadow = QStringLiteral("rgba(0, 0, 0, 0.10)");
 
-    p.keyBg = QStringLiteral("#FBF9F4");
-    p.keyBorder = QStringLiteral("#D6CFC0");
-    p.keyText = QStringLiteral("#1B1B19");
-    p.keyMuted = QStringLiteral("#7A756A");
-    p.keyAccent = QStringLiteral("#8A6A2F");
-    p.keyShadow = QStringLiteral("#CFC6B6");
+    p.keyBg = QStringLiteral("#FFFFFF");
+    p.keyBorder = QStringLiteral("#D9D9D9");
+    p.keyText = QStringLiteral("#1A1A1A");
+    p.keyMuted = QStringLiteral("#6B6B6B");
+    p.keyAccent = QStringLiteral("#0F6CBD");
+    p.keyShadow = QStringLiteral("#D4D4D4");
     p.keyHighlight = QStringLiteral("#FFFFFF");
   }
 
@@ -257,19 +292,15 @@ MatraKiPalette ThemeManager::palette() const {
 }
 
 QString ThemeManager::fontStack() {
-  return QStringLiteral("'Inter', 'SF Pro Text', 'Segoe UI', 'Noto Sans', "
-                       "'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', "
-                       "'DejaVu Sans', sans-serif");
+  return QStringLiteral("'Segoe UI Variable Text', 'Segoe UI', 'Tiro Bangla', sans-serif");
 }
 
 QString ThemeManager::displayFontStack() {
-  return QStringLiteral("'Tiro Bangla', 'Noto Serif Bengali', Georgia, "
-                       "'Times New Roman', 'Noto Sans Bengali', serif");
+  return QStringLiteral("'Segoe UI Variable Display', 'Segoe UI', 'Tiro Bangla', sans-serif");
 }
 
 QString ThemeManager::bengaliFontStack() {
-  return QStringLiteral("'Tiro Bangla', 'Noto Serif Bengali', 'Noto Sans Bengali', "
-                       "'Hind Siliguri', 'Kalpurush', 'SolaimanLipi', 'Nirmala UI', sans-serif");
+  return QStringLiteral("'Tiro Bangla', serif");
 }
 
 /* ------------------------------------------------------------------ */
@@ -298,7 +329,7 @@ QString ThemeManager::cardStyle() const {
       .put("display", displayFontStack())
       .put("bengali", bengaliFontStack());
 
-  return t.format(QStringLiteral(R"(
+  return comboArrowStyle() + t.format(QStringLiteral(R"(
 QFrame#root {
     background-color: [@bg];
     border: 1px solid [@border];
@@ -495,8 +526,8 @@ QComboBox {
     color: [@text];
     background-color: [@surfaceAlt];
     border: 1px solid [@border];
-    border-radius: 8px;
-    padding: 8px 12px;
+    border-radius: 6px;
+    padding: 5px 10px;
     font-size: 13px;
     outline: none;
 }
@@ -581,87 +612,87 @@ QToolTip {
 
 QString ThemeManager::primaryButtonStyle() const {
   const MatraKiPalette p = palette();
-  return QStringLiteral(
+  return fluentize(QStringLiteral(
       "QPushButton#primary { color: %1; background-color: %2; border: 1px solid %2; "
       "border-radius: 10px; padding: 9px 22px; font-size: 13px; font-weight: 600; }\n"
       "QPushButton#primary:hover { background-color: %3; border-color: %3; }")
-      .arg(p.onBrand, p.brand, p.brandHover);
+      .arg(p.onBrand, p.brand, p.brandHover));
 }
 
 QString ThemeManager::inputStyle() const {
   const MatraKiPalette p = palette();
-  return QStringLiteral(
+  return fluentize(QStringLiteral(
       "QLineEdit, QPlainTextEdit, QTextEdit { color: %1; background-color: %2; "
       "border: 1px solid %3; border-radius: 10px; padding: 9px 12px; font-size: 13px; }")
-      .arg(p.text, p.surfaceAlt, p.border);
+      .arg(p.text, p.surfaceAlt, p.border));
 }
 
 /* ------------------------------------------------------------------ */
 /*  Toolbar                                                           */
 /* ------------------------------------------------------------------ */
 
+QString ThemeManager::comboArrowStyle() const {
+  return QStringLiteral(
+      "QComboBox { padding-right: 26px; }"
+      "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 24px; border: none; background: transparent; }"
+      "QComboBox::down-arrow { image: url(:/images/chevron-down-%1.png); width: 12px; height: 12px; }"
+      "QComboBox::down-arrow:on { top: 1px; }")
+      .arg(isDark() ? QStringLiteral("dark") : QStringLiteral("light"));
+}
+
 QString ThemeManager::topBarStyle(qreal scale) const {
   const MatraKiPalette p = palette();
   if (scale <= 0) scale = 1.0;
   auto px = [scale](int v) { return QString::number(qMax(1, qRound(v * scale))); };
 
-  /* A whisper of vertical light gives the floating bar the milled,
-     anodised look of a premium keyboard chassis. */
-  const QString top = p.dark ? QStringLiteral("#1B1D1F") : QStringLiteral("#FEFCF8");
-  const QString bottom = p.dark ? QStringLiteral("#0E1011") : QStringLiteral("#F2EEE5");
-
-  return QString(
+  /* Flat surface, one hairline, 10 px corners — no gradients. */
+  return fluentize(QString(
       "#centralwidget {"
-      "    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
-      "                                stop:0 %1, stop:1 %2);"
-      "    border: 1px solid %3;"
-      "    border-top: 1px solid %4;"
-      "    border-radius: " + px(18) + "px;"
+      "    background-color: %1;"
+      "    border: 1px solid %2;"
+      "    border-radius: " + px(10) + "px;"
       "}"
       "QLabel#lblBrand {"
-      "    color: %5;"
-      "    font-family: 'Tiro Bangla', 'Noto Serif Bengali', Georgia, serif;"
-      "    font-size: " + px(14) + "px;"
-      "    font-weight: 600;"
+      "    color: %3;"
+      "    font-size: " + px(13) + "px;"
       "    background: transparent;"
       "}"
       "QLabel#lblBrandSub {"
-      "    color: %6;"
-      "    font-size: " + px(9) + "px;"
+      "    color: %4;"
+      "    font-size: " + px(10) + "px;"
       "    background: transparent;"
       "}"
       "QPushButton {"
       "    background-color: transparent;"
       "    border: none;"
-      "    border-radius: " + px(8) + "px;"
+      "    border-radius: " + px(6) + "px;"
       "    padding: 0px;"
       "    outline: none;"
       "}"
-      "QPushButton:hover {"
-      "    background-color: %7;"
+      "QPushButton:hover { background-color: %5; }"
+      "QPushButton:pressed { background-color: %6; }"
+      "QPushButton:checked { background-color: %5; }"
+      "#buttonSetLayout {"
+      "    color: %3;"
+      "    background-color: %6;"
+      "    border: 1px solid %2;"
+      "    border-radius: " + px(6) + "px;"
+      "    padding: 0px " + px(8) + "px;"
+      "    text-align: center;"
       "}"
-      "QPushButton:pressed {"
-      "    background-color: %8;"
-      "}"
-      "QPushButton:checked {"
-      "    background-color: %7;"
-      "}"
-      "#buttonShutdown:hover {"
-      "    background-color: %9;"
-      "}"
-      "#buttonIcon:focus {"
-      "    background-color: %7;"
-      "}"
+      "#buttonSetLayout:hover { background-color: %5; }"
+      "#buttonShutdown:hover { background-color: %7; }"
+      "#buttonIcon:focus { background-color: %5; }"
       "QToolTip {"
-      "    color: %5;"
-      "    background-color: %10;"
-      "    border: 1px solid %3;"
+      "    color: %3;"
+      "    background-color: %1;"
+      "    border: 1px solid %2;"
       "    border-radius: 6px;"
-      "    padding: 6px 10px;"
-      "    font-size: 11px;"
+      "    padding: 5px 9px;"
+      "    font-size: 12px;"
       "}")
-      .arg(top, bottom, p.border, p.keyHighlight, p.text, p.textMuted,
-           p.accentSoft, p.surfaceAlt, p.dangerSoft, p.surface);
+      .arg(p.surface, p.border, p.text, p.textMuted, p.dark ? QStringLiteral("#3A3A3A") : QStringLiteral("#F0F0F0"),
+           p.surfaceAlt, p.dangerSoft));
 }
 
 /* ------------------------------------------------------------------ */
@@ -675,12 +706,12 @@ QString ThemeManager::popupMenuStyle() const {
       "    background-color: %1;"
       "    color: %2;"
       "    border: 1px solid %3;"
-      "    border-radius: 12px;"
-      "    padding: 6px;"
+      "    border-radius: 8px;"
+      "    padding: 4px;"
       "}"
       "QMenu::item {"
-      "    padding: 9px 12px;"
-      "    border-radius: 9px;"
+      "    padding: 7px 12px;"
+      "    border-radius: 5px;"
       "    color: %2;"
       "}"
       "QMenu::item:selected {"
@@ -689,14 +720,13 @@ QString ThemeManager::popupMenuStyle() const {
       "}"
       "QMenu::item:checked {"
       "    color: %5;"
-      "    font-weight: 600;"
       "}"
       "QMenu::separator {"
       "    height: 1px;"
       "    background-color: %3;"
-      "    margin: 5px 6px;"
+      "    margin: 4px 8px;"
       "}")
-      .arg(p.surface, p.text, p.border, p.accentSoft, p.accent);
+      .arg(p.surface, p.text, p.border, p.dark ? QStringLiteral("#3A3A3A") : QStringLiteral("#F0F0F0"), p.accent);
 }
 
 QString ThemeManager::iconMenuStyle() const {
@@ -728,7 +758,7 @@ QString ThemeManager::settingsDialogStyle() const {
       .put("font", fontStack())
       .put("display", displayFontStack());
 
-  return t.format(QStringLiteral(R"(
+  return comboArrowStyle() + t.format(QStringLiteral(R"(
 QDialog#SettingsDialog {
     background-color: transparent;
     color: [@text];
@@ -739,7 +769,7 @@ QFrame#root {
     border: 1px solid [@border];
     border-radius: 14px;
 }
-QFrame#card, QFrame#cardPhonetic, QFrame#cardGeneral, QFrame#cardFixed, QFrame#cardSupport {
+QFrame#card, QFrame#cardPhonetic, QFrame#cardGeneral, QFrame#cardFixed, QFrame#cardSupport, QFrame#cardVoice {
     background-color: [@surface];
     border: 1px solid [@border];
     border-radius: 12px;
@@ -762,7 +792,8 @@ QLabel#sectionTitle,
 QLabel#lblSectionPhonetic,
 QLabel#lblSectionGeneral,
 QLabel#lblSectionFixed,
-QLabel#lblSectionSupport {
+QLabel#lblSectionSupport,
+QLabel#lblSectionVoice {
     color: [@text];
     font-size: 13px;
     font-weight: 600;
@@ -819,8 +850,8 @@ QComboBox {
     color: [@text];
     background-color: [@surfaceAlt];
     border: 1px solid [@border];
-    border-radius: 8px;
-    padding: 8px 12px;
+    border-radius: 6px;
+    padding: 5px 10px;
     font-size: 13px;
     outline: none;
 }
@@ -848,6 +879,15 @@ QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selec
     color: [@accent];
     background-color: [@accentSoft];
 }
+QSpinBox {
+    color: [@text];
+    background-color: [@surfaceAlt];
+    border: 1px solid [@border];
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 13px;
+}
+QSpinBox:hover { border-color: [@accent]; }
 QToolTip {
     color: [@text];
     background-color: [@surface];
@@ -1570,13 +1610,13 @@ QToolTip {
 
 QString ThemeManager::messageBoxStyle() const {
   const MatraKiPalette p = palette();
-  return QStringLiteral(
+  return fluentize(QStringLiteral(
       "QMessageBox { background-color: %1; color: %2; font-family: %6; }"
       "QLabel { color: %2; font-size: 13px; }"
       "QPushButton { color: %2; background-color: %3; border: 1px solid %4; border-radius: 10px; "
       "padding: 9px 18px; font-size: 13px; font-weight: 500; }"
       "QPushButton:hover { color: %5; border-color: %5; }")
-      .arg(p.surface, p.text, p.surfaceAlt, p.border, p.accent, fontStack());
+      .arg(p.surface, p.text, p.surfaceAlt, p.border, p.accent, fontStack()));
 }
 
 QString ThemeManager::updateDialogStyle() const {

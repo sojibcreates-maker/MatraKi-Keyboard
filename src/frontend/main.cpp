@@ -43,6 +43,11 @@
 #include "MatraKiToggle.h"
 #include "ThemeManager.h"
 #include "ScreenFit.h"
+#include "VoicePill.h"
+#include "VoiceTypingDialog.h"
+#include <QLabel>
+#include <QPainter>
+#include <QThread>
 
 namespace {
 
@@ -113,6 +118,74 @@ void renderUiPreviews(const QString &dirPath) {
       menu.hide();
     }
 
+    /* ---- Voice pill (states on a neutral backdrop) ---- */
+    {
+      VoicePill pill;
+      const struct { VoicePill::State st; const char *text; int level; const char *lang; const char *hint; } states[] = {
+          {VoicePill::Listening, "", 10, "bn-BD", ""},
+          {VoicePill::Hearing, "", 80, "bn-BD", ""},
+          {VoicePill::Typed, "✓ আমি ভালো আছি।", 30, "bn-BD", ""},
+          {VoicePill::Listening, "শুনছি…", 5, "en-US", "৫ সে."},
+          {VoicePill::Error, "ইন্টারনেট সংযোগ নেই — ভয়েস টাইপিংয়ে ইন্টারনেট লাগে।", 0, "bn-BD", ""},
+      };
+      QList<QPixmap> frames;
+      for (const auto &stt : states) {
+        pill.setLanguage(QString::fromLatin1(stt.lang));
+        pill.setState(stt.st, QString::fromUtf8(stt.text));
+        pill.setHint(QString::fromUtf8(stt.hint));
+        pill.setLevel(stt.level);
+        pill.resize(pill.sizeHint());
+        pill.show();
+        for (int i = 0; i < 8; ++i) { QApplication::processEvents(); QThread::msleep(65); }
+        frames << pill.grab();
+        pill.hide();
+      }
+      int w = 0, h = 0;
+      const qreal dpr = frames.first().devicePixelRatio();
+      for (const QPixmap &f : frames) { w = qMax(w, int(f.width() / dpr)); h += int(f.height() / dpr) + 6; }
+      QPixmap sheet(QSize(w + 40, h + 34) * dpr);
+      sheet.setDevicePixelRatio(dpr);
+      sheet.fill(QColor(p.bg));
+      QPainter painter(&sheet);
+      int y = 14;
+      for (const QPixmap &f : frames) { painter.drawPixmap(20, y, f); y += int(f.height() / dpr) + 6; }
+      painter.end();
+      sheet.save(dir.filePath(QString("voice-pill-%1.png").arg(mode)));
+    }
+
+    /* ---- Bangla rendering close-up (Tiro Bangla, conjuncts) ---- */
+    {
+      QLabel sample;
+      sample.setStyleSheet(QStringLiteral("QLabel { background:%1; color:%2; padding:18px; font-size:30px; }").arg(p.surface, p.text));
+      sample.setText(QStringLiteral("ক্ষ  ন্ত্র  স্ক্র  জ্ঞ  ষ্ণ  দ্ধ  র‍্যাব\nমাত্রা-কী বাংলা কীবোর্ড · Settings\nভয়েস টাইপিং: কার্সরে সরাসরি লিখুন"));
+      sample.ensurePolished();
+      sample.resize(sample.sizeHint() + QSize(40, 10));
+      sample.show();
+      QApplication::processEvents();
+      sample.grab().save(dir.filePath(QString("bangla-closeup-%1.png").arg(mode)));
+      sample.hide();
+    }
+
+    /* ---- Tray menu ---- */
+    {
+      QMenu tray;
+      tray.addAction(QStringLiteral("টুলবার দেখান / লুকান"));
+      QAction *bn = tray.addAction(QStringLiteral("বাংলা টাইপিং (Ctrl+Space)"));
+      bn->setCheckable(true);
+      bn->setChecked(true);
+      tray.addAction(QStringLiteral("ভয়েস টাইপিং  (Ctrl+Shift+Space)"));
+      tray.addAction(QStringLiteral("ভয়েস নোটপ্যাড"));
+      tray.addAction(QStringLiteral("সেটিংস"));
+      tray.addSeparator();
+      tray.addAction(QStringLiteral("বন্ধ করুন (Quit)"));
+      tray.setStyleSheet(ThemeManager::instance().popupMenuStyle());
+      tray.move(0, 0);
+      tray.show();
+      QApplication::processEvents();
+      tray.grab().save(dir.filePath(QString("tray-menu-%1.png").arg(mode)));
+      tray.hide();
+    }
+
     struct Shot {
       QString name;
       QWidget *widget;
@@ -126,8 +199,31 @@ void renderUiPreviews(const QString &dirPath) {
     AutoCorrectDialog autoCorrect;
     HarperDialog harper;
     LayoutViewer viewer;
+    VoiceTypingDialog notepad;
+    /* Update dialog previews: "available" (fake next version, real notes
+       text from MATRAKI_UI_NOTES if given), "up to date" and "failed". */
+    QString notesText = QStringLiteral("## বাংলা\n\n* **সরাসরি ভয়েস টাইপিং** — কার্সরের জায়গায় বলে লিখুন\n* **নতুন হালকা ডিজাইন**\n\n## English\n\n* Direct voice typing at the cursor\n* New light design");
+    {
+      QFile nf(qEnvironmentVariable("MATRAKI_UI_NOTES"));
+      if (nf.open(QIODevice::ReadOnly)) notesText = QString::fromUtf8(nf.readAll());
+    }
+    QStringList vp = QStringLiteral(PROJECT_VERSION).split('.');
+    while (vp.size() < 3) vp << QStringLiteral("0");
+    vp[2] = QString::number(vp[2].toInt() + 1);
+    MatraKiRelease next;
+    next.version = vp.join('.');
+    next.notes = notesText;
+    next.source = QStringLiteral("GitHub");
+    next.assets << MatraKiReleaseAsset{QStringLiteral("MatraKi-Keyboard-%1-windows-setup.exe").arg(next.version),
+                                       QStringLiteral("https://example.invalid/setup.exe"), 31 * 1048576};
     UpdateDialog updateDlg;
-    updateDlg.setUpdateInfo(false, QStringLiteral(PROJECT_VERSION), QString(), QString(), QString());
+    updateDlg.showRelease(next);
+    MatraKiRelease current = next;
+    current.version = QStringLiteral(PROJECT_VERSION);
+    UpdateDialog updateLatest;
+    updateLatest.showRelease(current);
+    UpdateDialog updateFailed;
+    updateFailed.showFailure(QStringLiteral("ইন্টারনেট সংযোগ পাওয়া যায়নি"));
 
     shots << Shot{"about", &about};
     shots << Shot{"about-layout", &aboutLayout};
@@ -136,6 +232,9 @@ void renderUiPreviews(const QString &dirPath) {
     shots << Shot{"harper", &harper};
     shots << Shot{"layout-viewer", &viewer};
     shots << Shot{"update", &updateDlg};
+    shots << Shot{"update-latest", &updateLatest};
+    shots << Shot{"update-failed", &updateFailed};
+    shots << Shot{"voice-notepad", &notepad};
 
     for (const Shot &shot : shots) {
       shot.widget->show();
@@ -176,27 +275,27 @@ int main(int argc, char *argv[]) {
     if (!fams.isEmpty()) tiro = fams.first();
   }
 
-  /* Interface font. Windows ships "Segoe UI" (Latin) and "Nirmala UI"
-     (Bengali); other systems usually have Inter/Noto. Fonts without
-     Bengali glyphs fall back through the substitution table below, so
-     Bangla text never renders as empty boxes, blank rows or a synthetic
-     bold face (the v1.3.0 layout menu on Windows). */
+  /* Interface font (1.3.2): Latin in Segoe UI (Variable) / the system UI
+     face, every Bengali glyph in the bundled Tiro Bangla. Qt takes missing
+     glyphs from the next family of the list, and from the substitution
+     table for widgets whose style sheet names one family, so Bangla never
+     falls back to Nirmala UI or a synthetic bold face. */
 #ifdef _WIN32
-  const QStringList uiFamilies = {QStringLiteral("Segoe UI"), QStringLiteral("Nirmala UI"), tiro};
-  const QStringList bengaliFallback = {QStringLiteral("Nirmala UI"), QStringLiteral("Vrinda"), tiro};
+  const QStringList uiFamilies = {QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI"), tiro};
+#elif defined(__APPLE__)
+  const QStringList uiFamilies = {QStringLiteral(".AppleSystemUIFont"), QStringLiteral("Helvetica Neue"), tiro};
 #else
-  const QStringList uiFamilies = {QStringLiteral("Inter"), QStringLiteral("Noto Sans"),
-                                  QStringLiteral("Noto Sans Bengali"), QStringLiteral("Hind Siliguri"),
-                                  QStringLiteral("DejaVu Sans"), tiro};
-  const QStringList bengaliFallback = {QStringLiteral("Noto Sans Bengali"), QStringLiteral("Hind Siliguri"),
-                                       QStringLiteral("Nirmala UI"), tiro};
+  const QStringList uiFamilies = {QStringLiteral("Inter"), QStringLiteral("Noto Sans"), QStringLiteral("DejaVu Sans"), tiro};
 #endif
-  const QStringList latinFaces = {QStringLiteral("Inter"), QStringLiteral("SF Pro Text"),
-                                  QStringLiteral("Segoe UI"), QStringLiteral("Noto Sans"),
+  const QStringList bengaliFallback = {tiro};
+  const QStringList latinFaces = {QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI Variable Display"),
+                                  QStringLiteral("Segoe UI Variable"), QStringLiteral("Segoe UI"),
+                                  QStringLiteral("Inter"), QStringLiteral("SF Pro Text"), QStringLiteral(".AppleSystemUIFont"),
+                                  QStringLiteral("Helvetica Neue"), QStringLiteral("Noto Sans"),
                                   QStringLiteral("DejaVu Sans"), QStringLiteral("Georgia"),
                                   QStringLiteral("Times New Roman"), QStringLiteral("Arial"),
-                                  QStringLiteral("Consolas"), QStringLiteral("Sans Serif"),
-                                  QStringLiteral("MS Shell Dlg 2")};
+                                  QStringLiteral("Tahoma"), QStringLiteral("Consolas"), QStringLiteral("Sans Serif"),
+                                  QStringLiteral("MS Shell Dlg 2"), QStringLiteral("MS Shell Dlg")};
   for (const QString &face : latinFaces) {
     QFont::insertSubstitutions(face, bengaliFallback);
   }
@@ -205,9 +304,19 @@ int main(int argc, char *argv[]) {
   defaultFont.setFamily(uiFamilies.first());
   defaultFont.setFamilies(uiFamilies);
   defaultFont.setStyleHint(QFont::SansSerif);
+#ifdef _WIN32
+  /* ClearType-hinted glyphs are the crispest at 100–150 % on Windows. */
+  defaultFont.setHintingPreference(QFont::PreferDefaultHinting);
+#else
   defaultFont.setHintingPreference(QFont::PreferNoHinting);
+#endif
   defaultFont.setPixelSize(13);
+  defaultFont.setWeight(QFont::Normal);
   app.setFont(defaultFont);
+  /* Menus, tooltips and message boxes get the same font explicitly. */
+  app.setFont(defaultFont, "QMenu");
+  app.setFont(defaultFont, "QToolTip");
+  app.setFont(defaultFont, "QMessageBox");
 
   /* Application / taskbar / tray icon (the exe itself carries the same
      icon through matraki.rc on Windows). */

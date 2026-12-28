@@ -10,7 +10,14 @@
 
 #include "WinIntegration.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QPointer>
+#include <QScreen>
+#include <QTimer>
+#include <QWidget>
 #include <QDesktopServices>
 #include <QDir>
 #include <QStringList>
@@ -27,6 +34,10 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <ole2.h>
+#include <oleauto.h>
+#include <oleacc.h>
+#include <vector>
 #endif
 
 namespace {
@@ -42,6 +53,78 @@ void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idOb
   DWORD pid = 0;
   GetWindowThreadProcessId(hwnd, &pid);
   if (pid != GetCurrentProcessId()) gLastExternal = hwnd;
+}
+
+/* Win32 reports physical pixels; Qt (High-DPI on) places windows in
+   logical pixels per screen. */
+QPoint nativeToLogical(const QPoint &native) {
+  const QList<QScreen *> screens = QGuiApplication::screens();
+  for (QScreen *scr : screens) {
+    const qreal dpr = scr->devicePixelRatio();
+    const QRect g = scr->geometry();
+    const QRect nativeGeo(g.topLeft(), QSize(qRound(g.width() * dpr), qRound(g.height() * dpr)));
+    if (nativeGeo.contains(native)) {
+      return g.topLeft() + QPoint(qRound((native.x() - g.x()) / dpr), qRound((native.y() - g.y()) / dpr));
+    }
+  }
+  QScreen *prim = QGuiApplication::primaryScreen();
+  const qreal dpr = prim ? prim->devicePixelRatio() : 1.0;
+  return QPoint(qRound(native.x() / dpr), qRound(native.y() / dpr));
+}
+
+QRect nativeRectToLogical(const RECT &r) {
+  const QPoint tl = nativeToLogical(QPoint(r.left, r.top));
+  const QPoint br = nativeToLogical(QPoint(r.right, r.bottom));
+  return QRect(tl, br).normalized();
+}
+
+INPUT keyInput(WORD vk, WORD scan, DWORD flags) {
+  INPUT in;
+  ZeroMemory(&in, sizeof(in));
+  in.type = INPUT_KEYBOARD;
+  in.ki.wVk = vk;
+  in.ki.wScan = scan;
+  in.ki.dwFlags = flags;
+  in.ki.dwExtraInfo = static_cast<ULONG_PTR>(WinIntegration::kInjectedMarker);
+  return in;
+}
+
+/* Release modifiers still held from the hotkey so they do not combine
+   with the synthesized keys. */
+void releaseStrayModifiers(std::vector<INPUT> &inputs) {
+  const WORD stray[] = {VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN};
+  for (WORD vk : stray) {
+    if (GetAsyncKeyState(vk) & 0x8000) inputs.push_back(keyInput(vk, 0, KEYEVENTF_KEYUP));
+  }
+}
+
+bool sendAll(std::vector<INPUT> &inputs) {
+  /* Modest batches: some apps drop events from one huge SendInput. */
+  size_t i = 0;
+  while (i < inputs.size()) {
+    const UINT n = static_cast<UINT>(qMin<size_t>(160, inputs.size() - i));
+    if (SendInput(n, inputs.data() + i, sizeof(INPUT)) != n) return false;
+    i += n;
+  }
+  return true;
+}
+
+HHOOK gEscHook = nullptr;
+QPointer<EscapeKeyWatcher> gEscWatcher;
+
+LRESULT CALLBACK escHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
+  if (nCode == HC_ACTION && gEscWatcher) {
+    const auto *kb = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
+    const bool injected = (kb->flags & LLKHF_INJECTED) != 0;
+    if (!injected && kb->vkCode == VK_ESCAPE) {
+      if (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN) {
+        EscapeKeyWatcher *w = gEscWatcher.data();
+        QTimer::singleShot(0, w, [w]() { w->notifyPressed(); });
+      }
+      return 1;  // swallow Esc while listening
+    }
+  }
+  return CallNextHookEx(nullptr, nCode, wParam, lParam);
 }
 
 QString autoStartCommand() {
@@ -182,6 +265,7 @@ bool sendPasteShortcut() {
     in.type = INPUT_KEYBOARD;
     in.ki.wVk = vk;
     in.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+    in.ki.dwExtraInfo = static_cast<ULONG_PTR>(kInjectedMarker);
   };
 
   /* Release modifiers that are still physically held (for example after
@@ -203,6 +287,160 @@ bool sendPasteShortcut() {
   return QProcess::startDetached(QStringLiteral("xdotool"),
                                  {QStringLiteral("key"), QStringLiteral("--clearmodifiers"),
                                   QStringLiteral("ctrl+v")});
+#endif
+}
+
+bool typeUnicodeText(const QString &text) {
+  if (text.isEmpty()) return true;
+#ifdef _WIN32
+  std::vector<INPUT> inputs;
+  inputs.reserve(size_t(text.size()) * 2 + 10);
+  releaseStrayModifiers(inputs);
+  for (int i = 0; i < text.size(); ++i) {
+    const QChar c = text.at(i);
+    if (c == QLatin1Char('\r')) continue;
+    if (c == QLatin1Char('\n')) {
+      inputs.push_back(keyInput(VK_RETURN, 0, 0));
+      inputs.push_back(keyInput(VK_RETURN, 0, KEYEVENTF_KEYUP));
+      continue;
+    }
+    /* Each UTF-16 unit is sent on its own; a surrogate pair arrives as two
+       consecutive WM_CHAR units, which Windows recombines. */
+    inputs.push_back(keyInput(0, c.unicode(), KEYEVENTF_UNICODE));
+    inputs.push_back(keyInput(0, c.unicode(), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+  }
+  return sendAll(inputs);
+#elif defined(__APPLE__)
+  return false;
+#else
+  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
+  return QProcess::startDetached(QStringLiteral("xdotool"),
+                                 {QStringLiteral("type"), QStringLiteral("--clearmodifiers"),
+                                  QStringLiteral("--delay"), QStringLiteral("6"), QStringLiteral("--"), text});
+#endif
+}
+
+bool pasteTextPreservingClipboard(const QString &text) {
+  if (text.isEmpty()) return true;
+  QClipboard *cb = QApplication::clipboard();
+  if (!cb) return false;
+  const QString previous = cb->text();
+  const bool hadText = !previous.isEmpty();
+  QString body = text;
+  const bool trailingEnter = body.endsWith(QLatin1Char('\n'));
+  if (trailingEnter) body.chop(1);
+  bool ok = true;
+  if (!body.isEmpty()) {
+    cb->setText(body);
+    ok = sendPasteShortcut();
+  }
+  if (trailingEnter) {
+    QTimer::singleShot(120, []() { typeUnicodeText(QStringLiteral("\n")); });
+  }
+  /* Give the target time to read the clipboard, then put the user's text back. */
+  QTimer::singleShot(450, [previous, hadText, body]() {
+    QClipboard *c = QApplication::clipboard();
+    if (c && c->text() == body && hadText) c->setText(previous);
+  });
+  return ok;
+}
+
+bool sendBackspaces(int count) {
+  if (count <= 0) return true;
+#ifdef _WIN32
+  std::vector<INPUT> inputs;
+  inputs.reserve(size_t(count) * 2 + 10);
+  releaseStrayModifiers(inputs);
+  for (int i = 0; i < count; ++i) {
+    inputs.push_back(keyInput(VK_BACK, 0, 0));
+    inputs.push_back(keyInput(VK_BACK, 0, KEYEVENTF_KEYUP));
+  }
+  return sendAll(inputs);
+#elif defined(__APPLE__)
+  return false;
+#else
+  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
+  return QProcess::startDetached(QStringLiteral("xdotool"),
+                                 {QStringLiteral("key"), QStringLiteral("--clearmodifiers"),
+                                  QStringLiteral("--repeat"), QString::number(count), QStringLiteral("BackSpace")});
+#endif
+}
+
+bool caretRect(QRect *logicalRect) {
+#ifdef _WIN32
+  HWND fg = GetForegroundWindow();
+  if (!fg) return false;
+  GUITHREADINFO gti;
+  ZeroMemory(&gti, sizeof(gti));
+  gti.cbSize = sizeof(gti);
+  const DWORD tid = GetWindowThreadProcessId(fg, nullptr);
+  if (tid && GetGUIThreadInfo(tid, &gti)) {
+    if (gti.hwndCaret && (gti.rcCaret.bottom > gti.rcCaret.top || gti.rcCaret.right > gti.rcCaret.left ||
+                          gti.rcCaret.left || gti.rcCaret.top)) {
+      POINT tl{gti.rcCaret.left, gti.rcCaret.top};
+      POINT br{gti.rcCaret.right, gti.rcCaret.bottom};
+      if (ClientToScreen(gti.hwndCaret, &tl) && ClientToScreen(gti.hwndCaret, &br)) {
+        RECT r{tl.x, tl.y, qMax(br.x, tl.x + 1), qMax(br.y, tl.y + 1)};
+        if (logicalRect) *logicalRect = nativeRectToLogical(r);
+        return true;
+      }
+    }
+  }
+  /* Accessibility caret: browsers, Office and Electron apps draw their own
+     caret but publish it as OBJID_CARET. */
+  HWND focus = gti.hwndFocus ? gti.hwndFocus : fg;
+  IAccessible *acc = nullptr;
+  bool found = false;
+  if (SUCCEEDED(AccessibleObjectFromWindow(focus, static_cast<DWORD>(OBJID_CARET), IID_IAccessible,
+                                           reinterpret_cast<void **>(&acc))) && acc) {
+    VARIANT self;
+    VariantInit(&self);
+    self.vt = VT_I4;
+    self.lVal = CHILDID_SELF;
+    long x = 0, y = 0, w = 0, h = 0;
+    if (SUCCEEDED(acc->accLocation(&x, &y, &w, &h, self)) && (x != 0 || y != 0) && h > 0) {
+      RECT r{x, y, x + qMax(1L, w), y + h};
+      if (logicalRect) *logicalRect = nativeRectToLogical(r);
+      found = true;
+    }
+    acc->Release();
+  }
+  return found;
+#else
+  Q_UNUSED(logicalRect);
+  return false;
+#endif
+}
+
+QRect windowRect(quintptr hwnd) {
+#ifdef _WIN32
+  RECT r;
+  if (hwnd && GetWindowRect(reinterpret_cast<HWND>(hwnd), &r)) return nativeRectToLogical(r);
+#else
+  Q_UNUSED(hwnd);
+#endif
+  return QRect();
+}
+
+void makeNonActivating(QWidget *window) {
+  if (!window) return;
+  window->setAttribute(Qt::WA_ShowWithoutActivating, true);
+#ifdef _WIN32
+  HWND h = reinterpret_cast<HWND>(window->winId());
+  LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+  ex |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+  ex &= ~static_cast<LONG_PTR>(WS_EX_APPWINDOW);
+  SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
+  SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#endif
+}
+
+void beep(bool start) {
+#ifdef _WIN32
+  MessageBeep(start ? MB_OK : MB_ICONASTERISK);
+#else
+  Q_UNUSED(start);
+  QApplication::beep();
 #endif
 }
 
@@ -291,4 +529,33 @@ bool GlobalHotkey::nativeEventFilter(const QByteArray &eventType, void *message,
   Q_UNUSED(result);
 #endif
   return false;
+}
+
+/* ------------------------------------------------------------------ */
+/*  EscapeKeyWatcher                                                   */
+/* ------------------------------------------------------------------ */
+
+EscapeKeyWatcher::EscapeKeyWatcher(QObject *parent) : QObject(parent) {}
+
+EscapeKeyWatcher::~EscapeKeyWatcher() { stop(); }
+
+void EscapeKeyWatcher::start() {
+  if (active_) return;
+  active_ = true;
+#ifdef _WIN32
+  gEscWatcher = this;
+  if (!gEscHook) gEscHook = SetWindowsHookExW(WH_KEYBOARD_LL, escHookProc, GetModuleHandleW(nullptr), 0);
+#endif
+}
+
+void EscapeKeyWatcher::stop() {
+  if (!active_) return;
+  active_ = false;
+#ifdef _WIN32
+  if (gEscHook) {
+    UnhookWindowsHookEx(gEscHook);
+    gEscHook = nullptr;
+  }
+  if (gEscWatcher == this) gEscWatcher = nullptr;
+#endif
 }

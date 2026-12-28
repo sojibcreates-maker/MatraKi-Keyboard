@@ -1,6 +1,6 @@
 /*
  *  MatraKi Keyboard
- *  Update checker — Onyx Design System
+ *  Update checker
  *  Copyright (C) 2026 Md Sojib Hossain
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -19,10 +19,12 @@
 
 #include <QList>
 #include <QString>
+#include <functional>
 
+class QObject;
 class QWidget;
 
-/** One downloadable file attached to a GitHub release. */
+/** One downloadable file attached to a release. */
 struct MatraKiReleaseAsset {
   QString name;
   QString url;
@@ -33,26 +35,38 @@ struct MatraKiReleaseAsset {
 
 using MatraKiReleaseAssets = QList<MatraKiReleaseAsset>;
 
-/**
- * MatraKiUpdater checks GitHub Releases first and falls back to the
- * official updates.json feed, then presents the result with the Onyx
- * dialog styling. The dialog can download the matching package itself
- * and install it without leaving the app.
- */
+/** The newest desktop release, as read live from GitHub (or the feed). */
+struct MatraKiRelease {
+  QString version;   // "1.3.2"
+  QString title;
+  QString notes;     // Markdown release notes of that version
+  QString pageUrl;   // release page
+  MatraKiReleaseAssets assets;
+  QString source;    // "GitHub" / "feed"
+
+  bool isValid() const { return !version.isEmpty(); }
+};
+
 class MatraKiUpdater {
 public:
-  /* Run the check. When @silent is true the dialog is only shown if a newer
-     release actually exists. */
+  /* The URLs the app reads, in order. */
+  static QString githubReleasesApiUrl();
+  static QString feedUrl();
+
+  /* Interactive check: opens the update dialog at once ("checking…"), which
+     then shows the live result, an honest error with retry, or the update.
+     With @silent the dialog only appears when a newer version exists. */
   static void check(QWidget *parent, bool silent = false);
+
+  /* Fetch the newest desktop release: GitHub Releases API first (skipping
+     android-* and releases whose installer for this OS is not uploaded
+     yet), the website feed second. @done gets ok=false and a Bangla
+     reason when neither answered. */
+  using Callback = std::function<void(bool ok, const MatraKiRelease &release, const QString &error)>;
+  static void fetchLatest(QObject *context, const Callback &done);
 
   /* True when @remoteVer is newer than @localVer. */
   static bool isRemoteVersionNewer(const QString &remoteVer, const QString &localVer);
-
-private:
-  static void showDialog(QWidget *parent, bool updateAvailable, const QString &latestVer,
-                          const QString &releaseTitle, const QString &changelog,
-                          const QString &releaseUrl, const MatraKiReleaseAssets &assets,
-                          bool silent, bool checkFailed = false);
 };
 
 #endif // MATRAKIUPDATER_H

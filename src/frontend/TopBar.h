@@ -21,6 +21,7 @@
 #define TOPBAR_H
 
 #include <QMainWindow>
+#include "MatraKiUpdater.h"
 
 namespace Ui {
 class TopBar;
@@ -56,6 +57,10 @@ class QSimpleUpdater;
 
 class GlobalHotkey;
 
+class DirectVoiceTyping;
+
+class QTimer;
+
 class TopBar : public QMainWindow {
 Q_OBJECT
 
@@ -74,6 +79,13 @@ public slots:
   /* Open the voice typing panel / start-stop it from the global hotkey. */
   void openVoiceTyping();
   void toggleVoiceTypingHotkey();
+  /* Mic button / shortcut: direct typing at the cursor (default) or the
+     notepad, as chosen in Settings. */
+  void toggleVoice();
+  /* Re-read the voice settings (shortcut, mode) after Settings saved. */
+  void reloadVoiceSettings();
+  /* Show / hide the "MatraKi · বাংলা কীবোর্ড" text next to the logo. */
+  void setBrandTextVisible(bool visible);
 
 protected:
   void closeEvent(QCloseEvent *event) override;
@@ -136,6 +148,11 @@ private:
   HarperDialog *harperDialog = nullptr;
   BijoyConverterDialog *bijoyDialog = nullptr;
   VoiceTypingDialog *voiceDialog = nullptr;
+  DirectVoiceTyping *directVoice = nullptr;
+  QTimer *voicePulse = nullptr;
+  bool voicePulseOn = false;
+  void setVoiceActive(bool active);
+  void styleVoiceButton();
 
   /* Layout Popup Menu */
   MatraKiMenu *layoutMenu = nullptr;
@@ -165,6 +182,7 @@ private:
   QAction *trayMenuRestore = nullptr;
   QAction *trayMenuBangla = nullptr;
   QAction *trayMenuVoice = nullptr;
+  QAction *trayMenuNotepad = nullptr;
   QAction *trayMenuAutoStart = nullptr;
 
   LayoutViewer *ensureLayoutViewer();
@@ -179,6 +197,9 @@ private:
   void SetupTrayIcon();
 
   void checkForUpdate(bool silent = false);
+  void backgroundUpdateCheck();
+  void openPendingUpdate();
+  MatraKiRelease pendingRelease_;
 
   void RefreshLayouts();
 

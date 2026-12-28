@@ -40,7 +40,10 @@
 #include "MatraKiWindowChrome.h"
 #include "ThemeManager.h"
 #include "WinIntegration.h"
+#include "VoiceSettings.h"
+#include <QFrame>
 #include <QGridLayout>
+#include <QSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
 
@@ -78,12 +81,37 @@ SettingsDialog::SettingsDialog(QWidget *parent) :
 
   ui->cmbOrientation->insertItems(0, {"Horizontal", "Vertical"});
   ui->cmbThemeMode->insertItems(0, {
-    "Auto (System Detect)",
-    "Dark Onyx",
-    "Light Paper"
+    "Auto (follow Windows)",
+    "Dark",
+    "Light"
   });
 
+  /* Honest header (it still said v1.2.0 / "Onyx AI Edition"). */
+  ui->lblHeaderTitle->setText(QStringLiteral("Settings"));
+  ui->lblHeaderSub->setText(QStringLiteral("মাত্রা-কী কীবোর্ড, ভয়েস টাইপিং ও চেহারা"));
+  ui->lblBadge->setText(QStringLiteral("v%1").arg(QStringLiteral(PROJECT_VERSION)));
+
   buildToggles();
+  buildVoiceCard();
+
+  /* 1.3.2 compact rhythm: tighter rows, narrower pickers. */
+  for (QGridLayout *g : findChildren<QGridLayout *>()) {
+    g->setVerticalSpacing(6);
+    g->setHorizontalSpacing(12);
+  }
+  for (QComboBox *cb : findChildren<QComboBox *>()) {
+    cb->setMinimumWidth(0);
+    cb->setFixedWidth(178);
+  }
+  /* The "Detected Computer Mode" row is folded into the theme picker's
+     tooltip (one row less). */
+  if (QWidget *row = ui->lblThemeDetected) {
+    row->setVisible(false);
+    for (QLabel *l : findChildren<QLabel *>()) {
+      if (l->text() == QLatin1String("Detected Computer Mode")) l->setVisible(false);
+    }
+  }
+  resize(1180, 660);
 
   connect(ui->btnSave, &QPushButton::clicked, this, &SettingsDialog::saveSettings);
   connect(ui->btnCancel, &QPushButton::clicked, this, [this]() {
@@ -152,10 +180,19 @@ void SettingsDialog::buildToggles() {
     ui->gridLayout->addWidget(lbl, row, 0);
     ui->gridLayout->addWidget(slot, row, 1);
 
-    QLabel *hk = new QLabel(QStringLiteral("ভয়েস টাইপিং: Ctrl+Shift+Space  ·  বাংলা/English: Ctrl+Space"), this);
-    hk->setWordWrap(true);
-    hk->setEnabled(false);
-    ui->gridLayout->addWidget(hk, row + 1, 0, 1, 2);
+  }
+
+  {
+    const int row = ui->gridLayout->rowCount();
+    QLabel *lbl = new QLabel(QStringLiteral("Show “MatraKi” name on the toolbar"), this);
+    lbl->setWordWrap(true);
+    QWidget *slot = new QWidget(this);
+    slot->setMinimumSize(38, 22);
+    auto *slotLayout = new QHBoxLayout(slot);
+    slotLayout->setContentsMargins(0, 0, 0, 0);
+    m_brandText = installToggle(slot, gSettings->getShowBrandText());
+    ui->gridLayout->addWidget(lbl, row, 0);
+    ui->gridLayout->addWidget(slot, row, 1);
   }
 
   /* The English suggestion switch only makes sense while suggestions are
@@ -166,17 +203,109 @@ void SettingsDialog::buildToggles() {
   });
 }
 
+void SettingsDialog::buildVoiceCard() {
+  /* Third column: the voice card keeps every setting visible without
+     scrolling on 1080p at 150 %. */
+  auto *column = new QVBoxLayout();
+  column->setSpacing(ui->leftColumn->spacing());
+  column->addStretch(1);
+  ui->columnsLayout->addLayout(column, 1);
+  ui->columnsLayout->setStretch(0, 1);
+  ui->columnsLayout->setStretch(1, 1);
+  QFrame *card = new QFrame(this);
+  card->setObjectName(QStringLiteral("cardVoice"));
+  auto *box = new QVBoxLayout(card);
+  box->setContentsMargins(16, 14, 16, 14);
+  box->setSpacing(10);
+
+  auto *header = new QHBoxLayout();
+  header->setSpacing(8);
+  QLabel *icon = new QLabel(card);
+  icon->setObjectName(QStringLiteral("iconVoice"));
+  icon->setFixedSize(18, 18);
+  QLabel *title = new QLabel(QStringLiteral("ভয়েস টাইপিং (Voice typing)"), card);
+  title->setObjectName(QStringLiteral("lblSectionVoice"));
+  header->addWidget(icon);
+  header->addWidget(title, 1);
+  box->addLayout(header);
+
+  auto *grid = new QGridLayout();
+  grid->setHorizontalSpacing(12);
+  grid->setVerticalSpacing(8);
+  grid->setColumnStretch(0, 1);
+  int row = 0;
+  auto addRow = [&](const QString &label, QWidget *w) {
+    QLabel *l = new QLabel(label, card);
+    l->setWordWrap(true);
+    grid->addWidget(l, row, 0);
+    grid->addWidget(w, row, 1, Qt::AlignRight | Qt::AlignVCenter);
+    ++row;
+  };
+
+  m_voiceLang = new QComboBox(card);
+  m_voiceLang->addItem(QStringLiteral("বাংলা"), QStringLiteral("bn-BD"));
+  m_voiceLang->addItem(QStringLiteral("English"), QStringLiteral("en-US"));
+  m_voiceLang->setMinimumWidth(170);
+  addRow(QStringLiteral("ভাষা (Language)"), m_voiceLang);
+
+  m_voiceMode = new QComboBox(card);
+  m_voiceMode->addItem(QStringLiteral("কার্সরে সরাসরি লিখুন"));
+  m_voiceMode->addItem(QStringLiteral("ভয়েস নোটপ্যাড খুলুন"));
+  m_voiceMode->setMinimumWidth(170);
+  addRow(QStringLiteral("মাইক বাটন ও শর্টকাট"), m_voiceMode);
+
+  m_voiceMethod = new QComboBox(card);
+  m_voiceMethod->addItem(QStringLiteral("সরাসরি টাইপ"));
+  m_voiceMethod->addItem(QStringLiteral("পেস্ট (Ctrl+V)"));
+  m_voiceMethod->setToolTip(QStringLiteral("সরাসরি টাইপ ক্লিপবোর্ড ছোঁয় না। কোনো অ্যাপ লেখা না নিলে ‘পেস্ট’ বেছে নিন।"));
+  m_voiceMethod->setMinimumWidth(170);
+  addRow(QStringLiteral("লেখা পাঠানোর পদ্ধতি"), m_voiceMethod);
+
+  if (WinIntegration::autoStartSupported()) {
+    m_voiceHotkey = new QComboBox(card);
+    m_voiceHotkey->addItems(VoiceSettings::hotkeyChoices());
+    m_voiceHotkey->setMinimumWidth(170);
+    addRow(QStringLiteral("শর্টকাট (Shortcut)"), m_voiceHotkey);
+  }
+
+  m_voiceAutoStop = new QComboBox(card);
+  const int stops[] = {5, 10, 15, 20, 30, 60, 0};
+  for (int sec : stops) {
+    QString label = sec == 0 ? QStringLiteral("কখনো না") : QString::number(sec);
+    if (sec) {
+      for (QChar &c : label) c = QChar(0x09E6 + (c.unicode() - '0'));
+      label += QStringLiteral(" সেকেন্ড");
+    }
+    m_voiceAutoStop->addItem(label, sec);
+  }
+  addRow(QStringLiteral("চুপ থাকলে বন্ধ হবে"), m_voiceAutoStop);
+
+  QWidget *slot = new QWidget(card);
+  slot->setMinimumSize(38, 22);
+  auto *slotLayout = new QHBoxLayout(slot);
+  slotLayout->setContentsMargins(0, 0, 0, 0);
+  m_voiceSound = installToggle(slot, VoiceSettings::soundCue());
+  addRow(QStringLiteral("শুরু ও শেষে ছোট শব্দ"), slot);
+
+  box->addLayout(grid);
+  /* Above the column's bottom spacer. */
+  column->insertWidget(qMax(0, column->count() - 1), card);
+}
+
 void SettingsDialog::applyTheme() {
   const MatraKiPalette p = ThemeManager::instance().palette();
 
   this->setStyleSheet(ThemeManager::instance().settingsDialogStyle());
 
   ui->btnCloseIcon->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, p.icon, 16)));
-  ui->logoSlot->setPixmap(MatraKiLogo::render(44, p.brand, p.danger));
+  ui->logoSlot->setPixmap(MatraKiLogo::render(36, p.brand, p.danger));
   ui->iconPhonetic->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Sparkles, p.accent, 18));
   ui->iconGeneral->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Settings, p.accent, 18));
   ui->iconFixed->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Grid, p.accent, 18));
   ui->iconSupport->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Info, p.accent, 18));
+  if (QLabel *iv = findChild<QLabel *>(QStringLiteral("iconVoice"))) {
+    iv->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18));
+  }
 
   ui->btnSave->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Check, p.onBrand, 16)));
   ui->btnACUpdate->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Search, p.accent, 16)));
@@ -287,6 +416,24 @@ void SettingsDialog::updateSettings() {
 
   syncToggle(m_updateCheck, gSettings->getUpdateCheck());
   if (m_autoStart) syncToggle(m_autoStart, WinIntegration::isAutoStartEnabled());
+  if (m_brandText) syncToggle(m_brandText, gSettings->getShowBrandText());
+
+  if (m_voiceLang) {
+    m_voiceLang->setCurrentIndex(qMax(0, m_voiceLang->findData(VoiceSettings::language())));
+    m_voiceMode->setCurrentIndex(VoiceSettings::directMode() ? 0 : 1);
+    m_voiceMethod->setCurrentIndex(VoiceSettings::pasteMethod() ? 1 : 0);
+    if (m_voiceHotkey) m_voiceHotkey->setCurrentText(VoiceSettings::hotkey());
+    {
+      const int want = VoiceSettings::autoStopSeconds();
+      int idx = m_voiceAutoStop->findData(want);
+      if (idx < 0) {
+        m_voiceAutoStop->addItem(QStringLiteral("%1 s").arg(want), want);
+        idx = m_voiceAutoStop->count() - 1;
+      }
+      m_voiceAutoStop->setCurrentIndex(idx);
+    }
+    syncToggle(m_voiceSound, VoiceSettings::soundCue());
+  }
 
   m_includeEnglish->setEnabled(m_suggestionPhonetic->isChecked());
   ui->btnACUpdate->setEnabled(m_suggestionPhonetic->isChecked());
@@ -299,6 +446,7 @@ void SettingsDialog::updateSettings() {
   ui->cmbThemeMode->blockSignals(false);
 
   ui->lblThemeDetected->setText("System: " + ThemeManager::instance().detectedModeName());
+  ui->cmbThemeMode->setToolTip(QStringLiteral("Windows এখন: %1").arg(ThemeManager::instance().detectedModeName()));
   applyTheme();
 }
 
@@ -320,6 +468,21 @@ void SettingsDialog::saveSettings() {
   gSettings->setUpdateCheck(m_updateCheck->isChecked());
   if (m_autoStart && m_autoStart->isChecked() != WinIntegration::isAutoStartEnabled()) {
     WinIntegration::setAutoStart(m_autoStart->isChecked());
+  }
+
+  if (m_brandText && m_brandText->isChecked() != gSettings->getShowBrandText()) {
+    gSettings->setShowBrandText(m_brandText->isChecked());
+    emit interfaceSettingsChanged();
+  }
+  if (m_voiceLang) {
+    VoiceSettings::setLanguage(m_voiceLang->currentData().toString());
+    VoiceSettings::setDirectMode(m_voiceMode->currentIndex() == 0);
+    VoiceSettings::setPasteMethod(m_voiceMethod->currentIndex() == 1);
+    if (m_voiceHotkey) VoiceSettings::setHotkey(m_voiceHotkey->currentText());
+    VoiceSettings::setAutoStopSeconds(m_voiceAutoStop->currentData().toInt());
+    VoiceSettings::setSoundCue(m_voiceSound->isChecked());
+    VoiceSettings::store().sync();
+    emit voiceSettingsChanged();
   }
 
   int tIndex = ui->cmbThemeMode->currentIndex();

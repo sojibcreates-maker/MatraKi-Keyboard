@@ -1,6 +1,6 @@
 /*
  *  MatraKi Keyboard
- *  Software Update Dialog — Onyx Design System
+ *  Software Update dialog
  *  Copyright (C) 2026 Md Sojib Hossain
  *
  *  This program is free software: you can redistribute it and/or modify
@@ -12,6 +12,15 @@
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  *  GNU General Public License for more details.
+ *
+ *  Live check (GitHub Releases, then the website feed), the real release
+ *  notes of the new version, one-click "এখনই আপডেট করুন": download with
+ *  progress (cancelable) + size check, then
+ *   - Windows: run the Inno Setup installer silently
+ *     (/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /relaunch=1) and quit
+ *     so it can replace the files; the installer starts MatraKi again;
+ *   - Linux: AppImage / portable / .deb / .rpm in place, then restart;
+ *   - macOS: open the downloaded .dmg.
  */
 
 #ifndef UPDATEDIALOG_H
@@ -24,12 +33,13 @@
 #include "MatraKiUpdater.h"
 
 class QFile;
+class QLabel;
 class QNetworkAccessManager;
 class QNetworkReply;
-
-namespace Ui {
-class UpdateDialog;
-}
+class QProgressBar;
+class QPushButton;
+class QTextBrowser;
+class MatraKiLogo;
 
 class UpdateDialog : public QDialog {
   Q_OBJECT
@@ -38,32 +48,41 @@ public:
   explicit UpdateDialog(QWidget *parent = nullptr);
   ~UpdateDialog() override;
 
-  void setUpdateInfo(bool updateAvailable, const QString &latestVer,
-                     const QString &releaseTitle, const QString &changelog,
-                     const QString &releaseUrl,
-                     const MatraKiReleaseAssets &assets = MatraKiReleaseAssets(),
-                     bool checkFailed = false);
+  /* Run a live check and show its result. */
+  void startCheck();
+  /* Show a release found by a background check. */
+  void showRelease(const MatraKiRelease &release);
+  /* Developer previews: show a failure without touching the network. */
+  void showFailure(const QString &reason);
 
 protected:
   void showEvent(QShowEvent *event) override;
   void closeEvent(QCloseEvent *event) override;
-
-private slots:
-  void on_btnCloseIcon_clicked();
-  void on_btnLater_clicked();
-  void on_btnGitHub_clicked();
-  void on_btnAction_clicked();
+  void keyPressEvent(QKeyEvent *event) override;
 
 private:
-  enum class PackageKind { None, AppImage, Deb, Rpm, PortableTarball, RawBinary };
+  enum class State { Checking, UpToDate, Available, Failed, Downloading, Installing };
+  enum class PackageKind { None, WindowsSetup, MacDmg, AppImage, Deb, Rpm, PortableTarball, RawBinary };
 
-  Ui::UpdateDialog *ui;
-  bool m_updateAvailable = false;
-  bool m_checkFailed = false;
-  QString m_latestVersion;
-  QString m_releaseUrl;
-  QString m_downloadPageUrl;
-  MatraKiReleaseAssets m_assets;
+  /* Widgets */
+  QWidget *m_card = nullptr;
+  QLabel *m_logo = nullptr;
+  QLabel *m_title = nullptr;
+  QPushButton *m_btnClose = nullptr;
+  QLabel *m_badge = nullptr;
+  QLabel *m_headline = nullptr;
+  QLabel *m_subline = nullptr;
+  QLabel *m_notesTitle = nullptr;
+  QTextBrowser *m_notes = nullptr;
+  QProgressBar *m_progress = nullptr;
+  QLabel *m_status = nullptr;
+  QPushButton *m_btnLink = nullptr;
+  QPushButton *m_btnSecondary = nullptr;
+  QPushButton *m_btnPrimary = nullptr;
+
+  State m_state = State::Checking;
+  MatraKiRelease m_release;
+  QString m_error;
 
   /* Download state. */
   QNetworkAccessManager *m_network = nullptr;
@@ -73,22 +92,22 @@ private:
   QString m_downloadPath;
   PackageKind m_packageKind = PackageKind::None;
   qint64 m_expectedSize = 0;
-  qint64 m_receivedBytes = 0;
-  bool m_busy = false;
   bool m_readyToRestart = false;
+  int m_checkSerial = 0;
 
   void applyTheme();
-  void retranslate();
+  void setState(State state);
   void setStatus(const QString &text, bool error = false);
-  void setProgressVisible(bool visible);
-  void setProgressValue(qint64 received, qint64 total);
-  void setBusy(bool busy);
+  void onPrimary();
+  void onSecondary();
 
   PackageKind choosePackage(MatraKiReleaseAsset *asset) const;
   void startDownload();
+  void cancelDownload();
   void onDownloadProgress(qint64 received, qint64 total);
   void onDownloadFinished();
   bool installDownloaded(QString *errorMessage);
+  bool runWindowsSetup(const QString &setup, QString *errorMessage);
   bool installPortable(const QString &archive, QString *errorMessage);
   bool installAppImage(const QString &archive, QString *errorMessage);
   void installSystemPackage(const QString &archive);

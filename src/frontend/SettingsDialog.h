@@ -36,6 +36,9 @@ class SettingsDialog;
  * into three onyx cards: phonetic & AI typing, general interface and the
  * fixed keyboard layout behaviour.
  */
+class QComboBox;
+class QSpinBox;
+
 class SettingsDialog : public QDialog {
   Q_OBJECT
 
@@ -51,6 +54,12 @@ public:
 
 public slots:
   void applyTheme();
+
+signals:
+  /* Saved: voice shortcut / mode / method changed. */
+  void voiceSettingsChanged();
+  /* Saved: toolbar appearance options changed. */
+  void interfaceSettingsChanged();
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -78,6 +87,16 @@ private:
   MatraKiToggle *m_karJoining = nullptr;
   MatraKiToggle *m_numberpad = nullptr;
   MatraKiToggle *m_autoStart = nullptr;  // Windows only
+  MatraKiToggle *m_brandText = nullptr;
+
+  /* Voice typing card (1.3.2). */
+  QComboBox *m_voiceLang = nullptr;
+  QComboBox *m_voiceMode = nullptr;
+  QComboBox *m_voiceMethod = nullptr;
+  QComboBox *m_voiceHotkey = nullptr;
+  QComboBox *m_voiceAutoStop = nullptr;
+  MatraKiToggle *m_voiceSound = nullptr;
+  void buildVoiceCard();
 
   /* Build the switch widgets and drop them into their placeholders. */
   void buildToggles();

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "GitHub Release tag to attach builds to (e.g. v1.3.1)"
+        description: "GitHub Release tag to attach builds to (e.g. v1.3.2)"
         required: false
-        default: "v1.3.1"
+        default: "v1.3.2"
   release:
     types: [published]
 
@@ -140,6 +140,8 @@ jobs:
           SetupIconFile=$PWD\src\frontend\matraki.ico
           UninstallDisplayIcon={app}\MatraKi.exe
           CloseApplications=yes
+          CloseApplicationsFilter=*.exe,*.dll
+          RestartApplications=yes
           DefaultDirName={autopf}\MatraKi-Keyboard
           DefaultGroupName=MatraKi Keyboard
           OutputDir=$PWD\artifacts
@@ -163,6 +165,15 @@ jobs:
 
           [Run]
           Filename: "{app}\MatraKi.exe"; Description: "Launch MatraKi Keyboard"; Flags: nowait postinstall skipifsilent
+          Filename: "{app}\MatraKi.exe"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+
+          [Code]
+          { In-app updater: MatraKi runs this setup with /SILENT ... /relaunch=1 and quits;
+            start it again once the files are replaced. }
+          function ShouldRelaunch(): Boolean;
+          begin
+            Result := WizardSilent() and (ExpandConstant('{param:relaunch|0}') = '1');
+          end;
           "@
           Set-Content -Path "$PWD/matraki_setup.iss" -Value $iss -Encoding UTF8
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$PWD/matraki_setup.iss"
@@ -170,7 +181,7 @@ jobs:
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.1' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.2' }}
         shell: pwsh
         run: |
           gh release upload "$env:TAG" artifacts/* --clobber
@@ -235,6 +246,6 @@ jobs:
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.1' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.3.2' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber

@@ -28,6 +28,9 @@ public:
     void setBanglaMode(bool enabled);
     bool isBanglaMode() const { return banglaMode_; }
     void setLayoutFile(const QString &layoutFile);
+    /* Forget a half-typed phonetic word (its text stays in the app) so
+       voice typing can insert text without the two mixing. */
+    void endComposition();
 
     bool processHookKey(unsigned int vkCode, unsigned int scanCode, bool keyDown, bool injected);
 
