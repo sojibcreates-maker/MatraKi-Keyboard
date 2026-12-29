@@ -397,8 +397,7 @@ class V321Test {
         // quick help mentions the new things
         val set = src("SettingsActivity.kt").substringAfter("private fun help()").substringBefore("private fun confirm(")
         for (w in listOf("রিরাইট", "=100 qar", "কার্সর ও এডিট", "প্রাইভেট মোড", "ব্যাকআপ", "অফলাইন বাংলা ভয়েস", "ইমোজি")) assertTrue(w, set.contains(w))
-        // the toolbar is still exactly the six tools
-        val bar = src("Panels.kt").substringAfter("fun showTools()").substringBefore("spread evenly")
-        assertEquals(listOf("emoji", "clip", "mic", "translate", "onehand", "settings"), Regex("to \"([a-z]+)\"").findAll(bar).map { it.groupValues[1] }.toList())
+        // v4.1: the default toolbar is still exactly the six tools (the user can change it)
+        assertEquals(listOf("emoji", "clip", "mic", "translate", "onehand", "settings"), ToolbarTools.DEFAULT)
     }
 }

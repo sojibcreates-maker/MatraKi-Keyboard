@@ -62,11 +62,10 @@ class V319Test {
 
     @Test fun toolbarMatchesTheKeyboard() {
         assertEquals(listOf("emoji", "clip", "mic", "translate", "onehand", "settings"), HelpTour.tools.map { it.id })
-        // the same six ids, in the same order, as CandidateBar.showTools()
+        // v4.1: the toolbar is the user's own (ToolbarTools); its default is the same six ids, in the same order
+        assertEquals(HelpTour.tools.map { it.id }, ToolbarTools.DEFAULT)
         val src = listOf(File("src/main/java/com/sojib/matraki/Panels.kt"), File("app/src/main/java/com/sojib/matraki/Panels.kt")).first { it.exists() }.readText()
-        val block = src.substringAfter("fun showTools()").substringBefore("spread evenly")
-        val ids = Regex("to \"([a-z]+)\"").findAll(block).map { it.groupValues[1] }.toList()
-        assertEquals(HelpTour.tools.map { it.id }, ids)
+        assertTrue(src.substringAfter("fun showTools()").substringBefore("spread evenly").contains("toolIds.map"))
         // no tip points at toolbar icons that are gone (wand, fancy-font T, select/edit, calculator)
         val all = (bnTexts() + HelpTour.items.map { HelpTour.howOf(it, true) }).joinToString("\n")
         for (bad in listOf("জাদুদণ্ড", "🪄", "টুলবারের T", "সিলেক্ট আইকন", "টুলবারের ক্যালকুলেটর", "wand", "Tap T", "select icon", "Toolbar calculator", "𝐁"))
