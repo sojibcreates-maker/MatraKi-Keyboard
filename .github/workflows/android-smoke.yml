@@ -25,6 +25,8 @@ jobs:
           adb install -r app.apk
           adb logcat -c
           P=com.sojib.matraki
+          # the notification prompt (Android 13+) would cover the intro: grant it up front
+          adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true
           adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 || true
           sleep 12
           SZ=$(adb shell wm size | tail -1 | sed 's/.*: //')
