@@ -72,19 +72,42 @@ Desktop **v1.2.0** · Android **v3.23** · all builds are free.
 
 ---
 
-## 🖼️ Screenshots (Onyx Design System)
+## 🖼️ Screenshots (Windows, v1.5.1)
 
-| About dialog & AI engine status | Software update & GitHub sync |
-| :---: | :---: |
-| ![MatraKi Bangla keyboard About dialog showing AI engine status and vocabulary stats](docs/screenshots/about_dark.png) | ![MatraKi software update dialog with in-app download progress](docs/screenshots/update_dark.png) |
+Real screenshots of MatraKi Keyboard 1.5.1 installed on Windows (100 % scaling, light theme), taken by the [`windows-screenshots`](.github/workflows/windows-screenshots.yml) workflow.
 
-| AI settings & appearance theming | Harper contextual grammar checker |
-| :---: | :---: |
-| ![MatraKi Bangla keyboard settings dialog with AI and appearance options](docs/screenshots/settings_dark.png) | ![Harper grammar checker dialog in MatraKi suggesting contextual fixes](docs/screenshots/harper_dark.png) |
+**Floating toolbar** — logo menu, **বাং / EN** language button, layout picker, mic, settings:
 
-| Theme-adaptive layout viewer | Floating toolbar & menu |
+![MatraKi Bangla keyboard toolbar on Windows in Bangla mode with the বাং button, Avro Phonetic layout picker, mic and settings](docs/screenshots/windows/toolbar.png)
+![MatraKi toolbar switched to English mode with the EN button](docs/screenshots/windows/toolbar-en.png)
+
+| Clickable suggestion window (Tiro Bangla) | `!` snippets in the suggestion window |
 | :---: | :---: |
-| ![MatraKi keyboard layout viewer for Avro phonetic, Probhat and other Bangla layouts](docs/screenshots/layout_dark.png) | ![MatraKi tray menu with Bangla and English layout switching](docs/screenshots/menu_dark.png) |
+| ![MatraKi Avro phonetic suggestion window on Windows showing ভালোবাসি, ভালবাসি and valobashi, first suggestion highlighted](docs/screenshots/windows/candidate-popup.png) | ![MatraKi suggestion window listing Bangla greeting snippets such as !salam and !olikum](docs/screenshots/windows/candidate-popup-snippets.png) |
+
+| Clipboard history (Ctrl+Alt+V) | Emoji & Bangla symbols (Ctrl+Alt+E) |
+| :---: | :---: |
+| ![MatraKi clipboard history panel on Windows with recent Bangla copies, search, pin and clear buttons](docs/screenshots/windows/clipboard-history.png) | ![MatraKi emoji and Bangla symbols picker with taka sign, dari and Bangla digits](docs/screenshots/windows/emoji.png) |
+
+| Keyboard shortcuts sheet (Ctrl+Alt+K) | First-run guide |
+| :---: | :---: |
+| ![MatraKi searchable keyboard shortcuts sheet in Bangla on Windows](docs/screenshots/windows/shortcuts.png) | ![MatraKi first-run welcome guide listing the main Bangla keyboard shortcuts](docs/screenshots/windows/welcome.png) |
+
+| Settings | About |
+| :---: | :---: |
+| ![MatraKi Bangla keyboard Settings window on Windows, light Fluent design, smart typing and layout options](docs/screenshots/windows/settings-light.png) | ![MatraKi About window showing version 1.5.1 and dictionary statistics](docs/screenshots/windows/about.png) |
+
+| Software update (up to date) | Voice typing pill (Ctrl+Shift+Space) |
+| :---: | :---: |
+| ![MatraKi software update dialog saying version 1.5.1 is up to date, with release notes in Bangla](docs/screenshots/windows/update.png) | ![MatraKi voice typing pill listening for Bangla speech at the cursor](docs/screenshots/windows/voice-pill.png) |
+
+| Logo menu | Layout picker | Tray menu |
+| :---: | :---: | :---: |
+| ![MatraKi logo menu with About, Harper grammar check, voice typing, clipboard history and update check](docs/screenshots/windows/logo-menu.png) | ![MatraKi keyboard layout picker with Avro Phonetic, Probhat, National, Borno and Munir Optima](docs/screenshots/windows/layout-menu.png) | ![MatraKi system tray menu with Bangla typing toggle, voice typing and settings](docs/screenshots/windows/tray-menu.png) |
+
+Voice typing asks once before it is turned on:
+
+![MatraKi voice typing consent dialog explaining that audio is sent to Google speech recognition only while the mic is on](docs/screenshots/windows/voice-consent.png)
 
 ---
 

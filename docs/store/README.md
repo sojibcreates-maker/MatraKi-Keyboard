@@ -5,7 +5,7 @@
 | `listing.md` | Store listing text in English and Bangla (name, short + long description, features, search terms, “what's new”, additional info) |
 | `privacy-policy.md` | Privacy policy text (the published page is `docs/privacy-windows.html`) |
 | `certification-notes.md` | Notes for the certification testers + `runFullTrust` justification + policy checklist |
-| `screenshots/` | 8 screenshots, 1920 × 1080 PNG, rendered offscreen from the real app (`MATRAKI_STORE_SHOTS=dir QT_SCALE_FACTOR=1.5 ./matraki-gui`) |
+| `screenshots/` | 8 screenshots, 1920 × 1080 PNG, the real widgets of MatraKi 1.5.1 rendered on Windows (`MATRAKI_STORE_SHOTS=dir QT_SCALE_FACTOR=1.5 MatraKi.exe`, run by `.github/workflows/windows-screenshots.yml`) |
 
 Privacy policy URL for Partner Center:
 **https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy-windows.html**
