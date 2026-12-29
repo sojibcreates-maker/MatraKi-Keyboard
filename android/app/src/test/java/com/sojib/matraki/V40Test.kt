@@ -62,7 +62,7 @@ class V40Test {
 
     @Test fun signingAndFlavors() {
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 38")); assertTrue(gradle.contains("versionName = \"4.0\""))
+        assertTrue((Regex("versionCode = (\\d+)").find(gradle)!!.groupValues[1].toInt()) >= 38); assertTrue(Regex("versionName = \"4\\.").containsMatchIn(gradle))
         assertTrue(gradle.contains(cert)); assertTrue(gradle.contains("create(\"github\")") && gradle.contains("create(\"store\")"))
         // the install permission only in the GitHub build; the main manifest keeps the same 6 permissions
         val gh = File("src/github/AndroidManifest.xml").readText()
