@@ -1,5 +1,38 @@
 # Change Log
 
+## [1.6.0] - 2026-12-29 — Compact toolbar, on-screen keyboard, spell check everywhere, recent sentences, backup, word manager, layout editor, appearance, optional Google / Gemini suggestions, new installer / কমপ্যাক্ট টুলবার, অন-স্ক্রিন কীবোর্ড, সব অ্যাপে বানান যাচাই, সাম্প্রতিক বাক্য, ব্যাকআপ, শব্দ ম্যানেজার, লেআউট এডিটর, চেহারা, ঐচ্ছিক Google / Gemini সাজেশন, নতুন ইনস্টলার
+
+### বাংলা
+* **নতুন কমপ্যাক্ট টুলবার**: আগের চেয়ে ছোট (১০০%-এ ২৬ px উঁচু) — শুধু মাইক, «বাংলা / English» বোতাম আর মেনু। মাউস আনলে ডান দিকে মসৃণভাবে খুলে বাকি বোতাম দেখায়: লেআউট, বিরতি (মাত্রা-কী সাময়িক বন্ধ), ক্লিপবোর্ড, অন-স্ক্রিন কীবোর্ড, ভয়েস নোটপ্যাড, সেটিংস ও বন্ধ; মাউস সরালে ১ সেকেন্ডে আবার ছোট হয় (মেনু খোলা থাকলে নয়)। সেটিংসে «টপবার: কমপ্যাক্ট / সবসময় পুরো»।
+* **অন-স্ক্রিন কীবোর্ড** (Ctrl+Alt+O, টুলবার ও ট্রে মেনু): সবসময় উপরে, বড়-ছোট করা যায়, ফোকাস কাড়ে না — ক্লিক করলে যে অ্যাপে লিখছেন সেখানেই লেখা যায়। ফনেটিকে ইংরেজি কী-র সাথে বাংলা ইঙ্গিত, ফিক্সড লেআউটে (প্রভাত, জাতীয় …) বাংলা অক্ষর, Shift ও AltGr; আসল কীবোর্ডে চাপলে কী-টি জ্বলে ওঠে; সাজেশনও কাজ করে। জায়গা ও আকার মনে রাখে।
+* **বানান যাচাই, যেকোনো অ্যাপে**: সাজেশন তালিকায় অচেনা বাংলা শব্দের নিচে লাল ঢেউ, আর «বানান» চিহ্নসহ সঠিক রূপ (যেমন দীন → দিন)।
+* **সাম্প্রতিক বাক্য**: আগে লেখা বাক্যের প্রথম শব্দগুলো লিখে Space দিলে বাকিটা «বাক্য» চিহ্নসহ সাজেশনে আসে, Tab-এ বসে (শেষ ৫০০টি, শুধু এই কম্পিউটারে, পাসওয়ার্ডের ঘর থেকে কখনো নয়; বন্ধ করা ও মুছে ফেলা যায়)।
+* **সাম্প্রতিক শব্দ আগে**: শুধু কতবার নয়, কত সম্প্রতি লিখেছেন সেটাও সাজেশনের ক্রমে গোনা হয়।
+* **শব্দ ম্যানেজার**: শেখা শব্দ খুঁজুন, «কতবার» বদলান, «শেষ ব্যবহার» দেখুন, মুছুন, সব মুছুন, ইমপোর্ট / এক্সপোর্ট।
+* **ব্যাকআপ ও রিস্টোর**: শেখা শব্দ (শব্দে শব্দে, কতবার ও কবে), অটো-কারেক্ট, স্নিপেট, ভয়েস ম্যাপিং, সাম্প্রতিক বাক্য, নিজের লেআউট ও সব সেটিংস একটি `.matrakibackup` ফাইলে; নতুন কম্পিউটারে ইমপোর্ট করলেই সব ফিরে আসে।
+* **ভয়েস ম্যাপিং**: «আমার ইমেইল» বললে আপনার ইমেইল ঠিকানা লেখা হবে — নিজের শব্দ ও লেখা যোগ করুন (ভয়েস টাইপিং ও নোটপ্যাডে)।
+* **লেআউট এডিটর**: নিজের ফিক্সড লেআউট বানান বা কোনো লেআউট কপি করে বদলান — প্রতিটি কী-র সাধারণ / Shift / AltGr লেখা, সাথে কীবোর্ড প্রিভিউ; সংরক্ষণ করলেই লেআউট তালিকায় আসে।
+* **চেহারা**: সাজেশন উইন্ডো ও টুলবারের রং, লেখার আকার, কোণ ও স্বচ্ছতা, ৭টি থিম প্রিসেট, সাথে সাথে প্রিভিউ।
+* **ঐচ্ছিক অনলাইন সাজেশন (দুটিই ডিফল্টভাবে বন্ধ)**: Google Input Tools-এর বাংলা বানান («G» চিহ্ন), আর নিজের API key দিয়ে Gemini — পরের শব্দ («AI» চিহ্ন) ও Ctrl+Alt+G-তে সিলেক্ট করা লেখার বানান-ব্যাকরণ ঠিক করা। চালু করার সময় গোপনীয়তার কথা লেখা থাকে; পাসওয়ার্ডের ঘরে কিছু পাঠানো হয় না; ধীর হলে টাইপিং আটকায় না; key এই Windows ব্যবহারকারীর জন্য এনক্রিপ্ট করা (DPAPI) এবং ব্যাকআপে যায় না।
+* **নতুন ইনস্টলার**: হালকা, পরিষ্কার নকশা — বাঁ পাশে ধাপগুলো (স্বাগতম · অপশন · ইনস্টল · শেষ), Tiro Bangla-য় বাংলা; ফোল্ডার, ডেস্কটপ শর্টকাট, Windows-এর সাথে চালু, স্বয়ংক্রিয় আপডেট ও অন-স্ক্রিন কীবোর্ডের অপশন এক পাতায়।
+* **দ্রুততর**: বানানের শব্দ-তালিকা পেছনে লোড হয়, লেআউট তালিকা ক্যাশ হয়, নতুন উইন্ডোগুলো প্রথম ব্যবহারে তৈরি হয়; অনলাইন অনুরোধ কখনো কী-বোর্ড হুকের ভেতরে নয়।
+
+### English
+* **Compact toolbar** (26 px high at 100 %): mic · «বাংলা / English» pill · menu. Hovering expands it smoothly to the right with layout, pause (MatraKi steps aside completely), clipboard, on-screen keyboard, voice notepad, settings and close; it collapses 1 s after the mouse leaves (never while a menu is open). Settings › «টপবার: কমপ্যাক্ট (হোভারে খোলে) / সবসময় পুরো», compact by default. Right-click the pill for the layout list.
+* **On-screen keyboard** (Ctrl+Alt+O, toolbar, tray, logo menu): floating, resizable, always on top and non-activating (WS_EX_NOACTIVATE, MA_NOACTIVATE), so clicks type into the focused app. Phonetic shows English keys with Bangla hints; fixed layouts show their Bangla letters with Shift / AltGr; physical presses light up. Keys go through the MatraKi engine (suggestions keep working); AltGr letters of fixed layouts are typed as Unicode. Position and size are remembered.
+* **Spell check everywhere**: unknown Bangla words get a red wavy line in the suggestion window, with corrections (one edit away, classic ি/ী, ু/ূ, ন/ণ, শ/ষ/স confusions first) offered as candidates marked «বানান». The word list loads on a worker thread.
+* **Recent sentences**: the last 500 sentences are kept locally (never from password fields) and the rest of a sentence is offered after its first words (Space → Tab); viewable, can be switched off and cleared.
+* **Recent words**: suggestion ranking now uses frequency plus a recency boost (fades over ~2 weeks); the word list stores last use (old 2-column files still load).
+* **Word manager**: search, edit counts in place, last-used column, delete, clear, import / export.
+* **Backup / restore** (`.matrakibackup` JSON): learned words with counts and last use, riti's remembered choices, auto-correct, snippets, speech map, recent sentences, own layouts and all settings. The Gemini key is never included.
+* **Speech mapping**: own spoken phrase → text replacements for voice typing and the voice notepad, with an editor.
+* **Layout / encoder editor**: create or copy-and-edit a fixed layout (Normal / Shift / AltGr / Shift+AltGr per key) with a live keyboard preview; saved as layout JSON in the user layouts folder, validated, listed at once.
+* **Appearance**: accent, background and text colour, font size, corner radius and opacity of the suggestion window (and toolbar pill / background), 7 presets, live preview.
+* **Optional online suggestions — both OFF by default, explicit opt-in with a privacy note**: Google Input Tools (`inputtools.google.com`, only the Banglish word being typed is sent; results marked «G», 1.2 s timeout, cache) and Google Gemini with the user's own API key (next-word suggestions marked «AI», debounced; Ctrl+Alt+G fixes the spelling / grammar of the selected text). Never used in password fields (ES_PASSWORD / accessibility "protected"), never inside the keyboard hook, never blocking typing. The key is stored with Windows DPAPI.
+* **New installer**: light, minimal Inno Setup wizard with a step sidebar, Bangla in Tiro Bangla, one options page (folder, desktop shortcut, start with Windows, automatic updates, on-screen keyboard). Uninstall key `MatraKi Keyboard_is1` and the silent flags used by the auto-updater are unchanged.
+* **Performance**: background spell-list load, cached layout list, dialogs created on first use, sentence history saved outside the hook.
+* Tests (Linux, `ctest`): new `smart-features` test — recency ranking, recent sentences, speech map, backup round trip, layout JSON validation, Google / Gemini parsing from fixtures (no network), spelling corrections, secret store; timing checks only with `MATRAKI_PERF=1`.
+
 ## [1.5.1] - 2026-12-29 — Suggestions can be picked again (click, numbers, arrows), compact suggestion list, typing fixes / সাজেশন আবার বাছা যায় (ক্লিক, নম্বর, তীর), ছোট সাজেশন তালিকা, টাইপিং ঠিক
 
 ### বাংলা

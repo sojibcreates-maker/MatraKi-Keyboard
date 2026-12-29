@@ -58,7 +58,7 @@ DisableFinishedPage=no
 ShowLanguageDialog=no
 
 [Messages]
-SetupWindowTitle=MatraKi Keyboard %1 Setup
+SetupWindowTitle=%1 Setup
 ButtonNext=পরবর্তী  →
 ButtonBack=←  পেছনে
 ButtonCancel=বাতিল
@@ -112,7 +112,8 @@ function RemoveFontResourceEx(FileName: String; Flags: Cardinal; Reserved: Cardi
 var
   BnFont: String;
   ArtPct: Integer;
-  SideW, FootH: Integer;
+  SideW, FootH, PageW: Integer;
+  FinishHead, FinishSub: TNewStaticText;
   Sidebar: TBitmapImage;
   WelcomePage, OptionsPage: TWizardPage;
   DirBox: TNewEdit;
@@ -270,7 +271,7 @@ var
 begin
   WelcomePage := CreateCustomPage(wpWelcome, '', '');
   S := WelcomePage.Surface;
-  W := S.Width;
+  W := PageW;
   T := MakeLabel(S, 'মাত্রা-কী-তে স্বাগতম', True, 20, ColText, 0, 0, W);
   T := MakeLabel(S, 'বাংলা ও ইংরেজিতে দ্রুত, নির্ভুল লেখার আধুনিক কীবোর্ড', True, 10, ColSub, 0, ScaleY(46), W);
   SetArrayLength(Bn, 4);
@@ -292,7 +293,7 @@ begin
     T := MakeLabel(S, En[I], False, 8, ColSub, ScaleX(20), Y + ScaleY(24), W - ScaleX(20));
     Y := Y + ScaleY(46);
   end;
-  PanelBox(S, 0, Y + ScaleY(8), W, ScaleY(74), Box);
+  PanelBox(S, 0, Y + ScaleY(8), W, ScaleY(78), Box);
   T := MakeLabel(Box, 'সংস্করণ', True, 9, ColSub, ScaleX(14), ScaleY(10), ScaleX(70));
   T := MakeLabel(Box, '{#AppVer}', False, 9, ColText, ScaleX(84), ScaleY(10), ScaleX(150));
   T := MakeLabel(Box, 'আকার', True, 9, ColSub, W div 2, ScaleY(10), ScaleX(60));
@@ -312,7 +313,7 @@ var
 begin
   OptionsPage := CreateCustomPage(WelcomePage.ID, '', '');
   S := OptionsPage.Surface;
-  W := S.Width;
+  W := PageW;
   T := MakeLabel(S, 'কোথায় ও কীভাবে ইনস্টল হবে', True, 20, ColText, 0, 0, W);
   T := MakeLabel(S, 'ফোল্ডার', True, 9, ColSub, 0, ScaleY(48), W);
   DirBox := TNewEdit.Create(WizardForm);
@@ -347,7 +348,7 @@ var
   W: Integer;
 begin
   P := WizardForm.InstallingPage;
-  W := P.Width;
+  W := PageW;
   InstallTitle := MakeLabel(P, 'ইনস্টল হচ্ছে…', True, 20, ColText, 0, 0, W);
   WizardForm.StatusLabel.Font.Name := BnFont;
   WizardForm.StatusLabel.Font.Size := 10;
@@ -368,26 +369,11 @@ begin
 end;
 
 procedure PlaceFinished();
-var
-  W: Integer;
 begin
-  W := WizardForm.FinishedPage.Width;
-  with WizardForm.FinishedHeadingLabel do
-  begin
-    Font.Name := BnFont;
-    Font.Size := 20;
-    Font.Style := [];
-    Font.Color := ColText;
-  end;
-  CenterLabel(WizardForm.FinishedHeadingLabel, FinishHeadY, W);
-  with WizardForm.FinishedLabel do
-  begin
-    Font.Name := BnFont;
-    Font.Size := 10;
-    Font.Color := ColSub;
-    Caption := 'মাত্রা-কী এখন ব্যবহারের জন্য প্রস্তুত।';
-  end;
-  CenterLabel(WizardForm.FinishedLabel, FinishLabelY, W);
+  { Inno's own heading / text labels are replaced by FinishHead / FinishSub
+    (the stock heading is taller than it looks and painted over the text). }
+  WizardForm.FinishedHeadingLabel.Visible := False;
+  WizardForm.FinishedLabel.Visible := False;
   with WizardForm.RunList do
   begin
     Font.Name := BnFont;
@@ -418,10 +404,12 @@ begin
   FinishTick.Left := (W - FinishTick.Width) div 2;
   FinishTick.Top := ScaleY(26);
   Y := FinishTick.Top + FinishTick.Height + ScaleY(10);
-  FinishHeadY := Y;
-  Y := Y + ScaleY(44);
-  FinishLabelY := Y;
-  Y := Y + ScaleY(34);
+  FinishHead := MakeLabel(P, 'ইনস্টল সম্পূর্ণ!', True, 20, ColText, 0, Y, W);
+  CenterLabel(FinishHead, Y, W);
+  Y := Y + FinishHead.Height + ScaleY(2);
+  FinishSub := MakeLabel(P, 'মাত্রা-কী এখন ব্যবহারের জন্য প্রস্তুত।', True, 10, ColSub, 0, Y, W);
+  CenterLabel(FinishSub, Y, W);
+  Y := Y + FinishSub.Height + ScaleY(16);
   CW := W - ScaleX(120);
   X := (W - CW) div 2;
   PanelBox(P, X, Y, CW, ScaleY(110), Box);
@@ -450,7 +438,7 @@ begin
       Font.Color := ColText;
       Caption := Keys[I];
     end;
-    KL := MakeLabel(Box, UseText[I], True, 10, ColText, ScaleX(198), ScaleY(11) + I * ScaleY(32), CW - ScaleX(210));
+    KL := MakeLabel(Box, UseText[I], True, 10, ColText, ScaleX(198), ScaleY(13) + I * ScaleY(32), CW - ScaleX(210));
   end;
   Y := Y + ScaleY(124);
   FinishRunY := Y;
@@ -517,6 +505,8 @@ begin
   ContentW := WizardForm.OuterNotebook.Width - ScaleX(64);
   ContentH := WizardForm.OuterNotebook.Height - ScaleY(36);
   WizardForm.InnerNotebook.SetBounds(ScaleX(32), ScaleY(28), ContentW, ContentH);
+  { custom page surfaces still report the pre-resize width here }
+  PageW := ContentW;
 
   with WizardForm.NextButton do
   begin
