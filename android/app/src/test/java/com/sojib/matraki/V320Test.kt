@@ -191,7 +191,7 @@ class V320Test {
         assertEquals(ClipKind.PHONE, ClipKind.of("01712-345678"))
         assertEquals(ClipKind.PHONE, ClipKind.of("+8801712345678"))
         assertEquals(ClipKind.PHONE, ClipKind.of("০১৭১২৩৪৫৬৭৮"))
-        assertEquals(ClipKind.PHONE, ClipKind.of("+974 7141 1438"))
+        assertEquals(ClipKind.PHONE, ClipKind.of("+880 1700-000000"))
         assertEquals(ClipKind.CODE, ClipKind.of("482913"))
         assertEquals(ClipKind.CODE, ClipKind.of("Your bKash verification code is 482913. Do not share it."))
         assertEquals(ClipKind.CODE, ClipKind.of("আপনার ওটিপি কোড ৪৮২৯১৩"))
@@ -268,10 +268,10 @@ class V320Test {
 
     // ------------------------------------------------------------------ 6. new features
     @Test fun myDetailsAndShortcuts() {
-        val me = mapOf("name" to "Md Sojib Hossain", "phone" to "+97471411438", "email" to "sojib@example.com", "addr" to "Doha")
+        val me = mapOf("name" to "Md Sojib Hossain", "phone" to "+8801700000000", "email" to "sojib@example.com", "addr" to "Doha")
         assertEquals(listOf("sojib@example.com"), SmartTools.smart("@email", false, emptyList(), me))
         assertEquals(listOf("sojib@example.com"), SmartTools.smart("@ma", false, emptyList(), me))
-        assertEquals(listOf("+97471411438"), SmartTools.smart("@phone", true, emptyList(), me))
+        assertEquals(listOf("+8801700000000"), SmartTools.smart("@phone", true, emptyList(), me))
         assertEquals(listOf("Md Sojib Hossain"), SmartTools.smart("@name", true, emptyList(), me))
         assertEquals(listOf("Doha"), SmartTools.smart("@addr", true, emptyList(), me))
         assertTrue(SmartTools.smart("@email", false, emptyList(), emptyMap()).isEmpty())

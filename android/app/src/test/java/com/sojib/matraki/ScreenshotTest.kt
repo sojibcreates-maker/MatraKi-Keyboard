@@ -102,7 +102,7 @@ class ScreenshotTest {
         val ctx = RuntimeEnvironment.getApplication()
         InfoStore.keyOverride = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(); InfoStore.reset()
         InfoStore.save(ctx, listOf(InfoEntry("n1", InfoType.NAME, "", "Md Sojib Hossain"), InfoEntry("n2", InfoType.NAME, "বাড়ি", "মোঃ সজীব হোসেন"),
-            InfoEntry("p1", InfoType.PHONE, "কাতার", "+974 7141 1438"), InfoEntry("e1", InfoType.EMAIL, "", "sojib@example.com"),
+            InfoEntry("p1", InfoType.PHONE, "কাতার", "+880 1700-000000"), InfoEntry("e1", InfoType.EMAIL, "", "sojib@example.com"),
             InfoEntry("e2", InfoType.EMAIL, "অফিস", "sojib.office@example.com"), InfoEntry("a1", InfoType.ADDR, "বাসা", "Ezdan Village 29, Al Wukair, Al Wakrah")))
         val p = Prefs(ctx)
         p.introSeen = true; p.appLook = "light"; p.theme = "rose"; p.keyShape = KeyShape.SQUIRCLE; p.rimOn = false; p.rgbLabels = false
