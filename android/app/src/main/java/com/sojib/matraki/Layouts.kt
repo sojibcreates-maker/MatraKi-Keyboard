@@ -14,6 +14,8 @@ class Key(
     var x = 0f; var y = 0f; var w = 0f; var h = 0f
     /** v3.14: row index, set by KeyboardView.layoutKeys (no per-frame search for the pressed key's row) */
     var row = -1
+    /** v4.1: where the label was drawn (RGB-wave labels are drawn live there); ls = 0 until drawn. */
+    var lx = 0f; var ly = 0f; var ls = 0f
     fun hint(shift: Boolean): String? = (if (shift) shiftPopup else popup).firstOrNull()
     // v3.14: what a swipe-up types, worked out once per key and shift state (it was a filtered list on every move event)
     private var swipeDone = 0; private var swipeN: String? = null; private var swipeS: String? = null

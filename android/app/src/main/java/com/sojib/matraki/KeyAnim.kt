@@ -26,9 +26,16 @@ object KeyAnim {
     const val POP = 2
     const val GLOW = 3
     const val SPARKLE = 4
-    val ids = intArrayOf(NONE, RIPPLE, POP, GLOW, SPARKLE)
+    /** v4.1 «কী-প্রেস ইফেক্ট» add-ons (any theme): circuit pulse, particle burst, flame, spider web, colour wave. */
+    const val CIRCUIT = 5
+    const val PARTICLE = 6
+    const val FLAME = 7
+    const val WEB = 8
+    const val WAVE = 9
+    val ids = intArrayOf(NONE, RIPPLE, POP, GLOW, SPARKLE, CIRCUIT, PARTICLE, FLAME, WEB, WAVE)
     /** Settings labels (Bangla, English) in [ids] order. */
-    val labels = listOf("কিছু না" to "None", "রিপল" to "Ripple", "পপ" to "Pop", "গ্লো" to "Glow", "স্পার্কল" to "Sparkle")
+    val labels = listOf("কিছু না" to "None", "রিপল" to "Ripple", "পপ" to "Pop", "নিয়ন গ্লো" to "Neon glow", "স্পার্কল" to "Sparkle",
+        "সার্কিট পালস" to "Circuit pulse", "পার্টিকেল বার্স্ট" to "Particle burst", "অগ্নিশিখা" to "Flame", "মাকড়সার জাল" to "Spider web", "কালার ওয়েভ" to "Colour wave")
     const val BASE_MS = 220L
     const val MIN_MS = 180L
     const val MAX_MS = 250L
@@ -154,6 +161,76 @@ class KeyAnimPainter(private val density: Float) {
                 fill.color = 0x00FFFFFF or (KeyAnim.fade(t, 0x90) shl 24)
                 c.drawCircle(cx, cy, dp(4f) * (1f - t) + dp(1.5f), fill)
             }
+            KeyAnim.CIRCUIT -> {
+                // traces leave the key to the sides and down, a bright pulse runs along them, pads light at the ends
+                val cx = key.centerX(); val cy = key.bottom + dp(3f)
+                val a = KeyAnim.fade(t, 0xE6)
+                stroke.strokeWidth = dp(2f); stroke.color = acc or (a shl 24)
+                val lx = key.width() * (0.4f + 1.3f * e); val dy = key.height() * 0.75f * e
+                c.drawLine(cx - lx, cy, cx + lx, cy, stroke)
+                c.drawLine(cx, key.top - dp(6f) - key.height() * 0.2f * e, cx, cy + dy, stroke)
+                fill.color = acc or (a shl 24)
+                val pr = dp(3.2f)
+                c.drawCircle(cx - lx, cy, pr, fill); c.drawCircle(cx + lx, cy, pr, fill); c.drawCircle(cx, cy + dy, pr, fill)
+                fill.color = 0x00FFFFFF or (KeyAnim.fade(t, 0xF0) shl 24)
+                c.drawCircle(cx + lx * e, cy, dp(2.2f), fill); c.drawCircle(cx - lx * e, cy, dp(2.2f), fill)
+            }
+            KeyAnim.PARTICLE -> {
+                val cx = touchX.coerceIn(key.left, key.right); val cy = touchY.coerceIn(key.top, key.bottom)
+                val base = minOf(key.width(), key.height()) * 0.35f
+                val pr = dp(3.4f) * (1f - 0.6f * t)
+                val a = KeyAnim.fade(t, 0xF0)
+                for (i in 0 until Burst.N) {
+                    val d = base + dp(36f) * e * Burst.speed[i]
+                    fill.color = (if (i % 3 == 0) 0xFF4F8B else acc) or (a shl 24)
+                    c.drawCircle(cx + Burst.cos[i] * d, cy + Burst.sin[i] * d, pr * (0.7f + 0.3f * Burst.speed[i]), fill)
+                }
+                stroke.strokeWidth = dp(1.4f); stroke.color = acc or (KeyAnim.fade(t, 0x60) shl 24)
+                c.drawCircle(cx, cy, base + dp(30f) * e, stroke)
+            }
+            KeyAnim.FLAME -> {
+                val a = KeyAnim.fade(t, 0xFF)
+                fill.color = 0xFF7A1A or (KeyAnim.fade(t, 0x38) shl 24); c.drawRoundRect(key, radius, radius, fill)
+                stroke.strokeWidth = dp(2f); stroke.color = 0xFF8A3D or (a shl 24); c.drawRoundRect(key, radius, radius, stroke)
+                val top = key.top + dp(2f)
+                for (i in 0 until 3) {
+                    val fx = key.left + key.width() * (0.28f + 0.22f * i)
+                    val hgt = key.height() * (0.55f + (if (i == 1) 0.35f else 0.1f)) * (0.35f + 0.65f * e)
+                    val fw = key.width() * (if (i == 1) 0.17f else 0.13f)
+                    flame(c, fx, top, fw, hgt, 0xFF5A1F or (a shl 24))
+                    flame(c, fx, top, fw * 0.55f, hgt * 0.6f, 0xFFD54F or (a shl 24))
+                }
+            }
+            KeyAnim.WEB -> {
+                val cx = touchX.coerceIn(key.left, key.right); val cy = touchY.coerceIn(key.top, key.bottom)
+                val rr = maxOf(key.width(), key.height()) * (0.35f + 0.6f * e)
+                stroke.strokeWidth = dp(1.1f); stroke.color = 0x9AA0A6 or (KeyAnim.fade(t, 0xE0) shl 24)
+                for (i in 0 until KeyAnim.SPARKS) c.drawLine(cx, cy, cx + KeyAnim.sparkCos[i] * rr, cy + KeyAnim.sparkSin[i] * rr, stroke)
+                for (ring in 1..3) {
+                    val q = rr * ring / 3f
+                    path.reset()
+                    for (i in 0..KeyAnim.SPARKS) { val j = i % KeyAnim.SPARKS; val x = cx + KeyAnim.sparkCos[j] * q; val y = cy + KeyAnim.sparkSin[j] * q; if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+                    c.drawPath(path, stroke)
+                }
+                fill.color = 0x5F6368 or (KeyAnim.fade(t, 0xF0) shl 24); c.drawCircle(cx, cy, dp(2.6f), fill)
+            }
+            KeyAnim.WAVE -> {
+                // a soft colour band spreads sideways from the key along its row, shifting hue as it goes
+                val hue = (140f + 160f * e) % 360f
+                val col = Backlight.hsv(hue) and 0x00FFFFFF
+                val wx = key.width() * (0.5f + 2.6f * e)
+                r2.set(key.centerX() - wx, key.top, key.centerX() + wx, key.bottom)
+                fill.color = col or (KeyAnim.fade(t, 0x58) shl 24); c.drawRoundRect(r2, radius, radius, fill)
+                fill.color = col or (KeyAnim.fade(t, 0x70) shl 24); c.drawRoundRect(key, radius, radius, fill)
+            }
         }
+    }
+    private fun flame(c: Canvas, cx: Float, base: Float, fw: Float, h: Float, color: Int) {
+        path.reset()
+        path.moveTo(cx - fw, base)
+        path.quadTo(cx - fw * 1.1f, base - h * 0.55f, cx, base - h)
+        path.quadTo(cx + fw * 1.1f, base - h * 0.55f, cx + fw, base)
+        path.close()
+        fill.color = color; c.drawPath(path, fill)
     }
 }

@@ -15,6 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Toast
 
 class MatraKiIME : InputMethodService(), KeyListener, HwHost {
@@ -194,6 +195,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val barH = Ui.dp(this, 46f)
         bar = CandidateBar(this, theme, barH, { i, w -> pickCandidate(CandPick.index(candWords, i, w), w) }, { id -> onTool(id) }, { i, w -> CandPick.index(candWords, i, w).let { j -> if (j >= 0) removeSuggestion(j) } }, prefs.showLogo)
         bar!!.incognito = privateOn; bar!!.fancyOn = prefs.fancy != 0
+        bar!!.toolIds = prefs.toolbar; bar!!.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; bar!!.animScale = animScale(); bar!!.showTools()
         r.addView(bar, LinearLayout.LayoutParams(-1, barH))
         content = FrameLayout(this)
         kb = KeyboardView(this, this).also { it.theme = theme; it.banglaFace = Ui.bangla; configureKb(it) }
@@ -256,6 +258,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val sc = animScale()
         v.animStyle = KeyAnim.effective(prefs.animOn, prefs.keyAnim, sc)
         v.animMs = KeyAnim.duration(sc)
+        // v4.1 key shape, popup shape, RGB-wave letters; toolbar shortcuts and its animated rim
+        v.keyShape = prefs.keyShape; v.popupShape = prefs.popupShape; v.rgbLabels = prefs.rgbLabels; v.animScale = sc
+        bar?.let { b -> b.toolIds = prefs.toolbar; b.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; b.animScale = sc }
         v.commitLook()
     }
     /** The phone's animator duration scale (Developer options › «অ্যানিমেশন স্কেল»); 0 turns MatraKi's animations off. */
@@ -291,9 +296,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      * v3.14: key spacing, corner roundness, letter size, height, borders and hints apply to a keyboard that is already
      * showing (e.g. Settings › «এখানে লিখে দেখুন» while moving the sliders), without reopening it.
      */
-    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup", "anim_on", "key_anim", "split_keys")
+    private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup", "anim_on", "key_anim", "split_keys",
+        "key_shape", "popup_shape", "rgb_labels", "rim_on", "rim_style", "toolbar_tools")
     private val lookListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key != null && key in lookKeys) kb?.let { v -> v.post { configureKb(v) } }
+        if (key != null && key in lookKeys) kb?.let { v -> v.post { configureKb(v); if (key == "toolbar_tools" && barQ == null && candWords.isEmpty()) bar?.showTools() } }
     }
 
     private var strip: EmojiStrip? = null
@@ -303,6 +309,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     /** Swaps the key area for a panel: commits the word being typed and leaves emoji search first. */
     private fun openPanel(v: View) {
         commitComposing(false)
+        barQ = null
         if (emojiQuery != null) endEmojiSearch()
         if (clipQuery != null) endClipSearch()
         val h = panelHeight()
@@ -359,12 +366,184 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             "convert" -> convertBanglish()
             "translate" -> openTranslate()
             "calc" -> safePanel("calc") { CalcPanel(this, theme, panelHeight(), prefs.banglaDigits, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }) }
+            // ---- v4.1 customizable toolbar
+            "more" -> openTools()
+            "theme" -> startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(SettingsActivity.EXTRA_TAB, 1))
+            "resize" -> startResize()
+            "floating" -> setFloating(!prefs.floating)
+            "layouts" -> showLayoutPicker()
+            "ai" -> openTranslate(rewrite = true)
+            "qr" -> showQr()
+            "find" -> startFind()
+            "secret" -> startSecret()
             "font" -> {
                 prefs.fancy = (prefs.fancy + 1) % Fancy.names.size
                 bar?.fancyOn = prefs.fancy != 0; bar?.showTools()
                 toast(if (prefs.fancy == 0) "Normal" else Fancy.names[prefs.fancy] + if (mode != Mode.ENGLISH) "  · English লেআউটে" else "")
             }
         }
+    }
+
+    // ---------------------------------------------------------------- v4.1 tools panel, QR, find & replace, secret message
+    /** «সব টুল»: every tool; the toolbar row on top is edited by Hold & drag ([ToolsView]). */
+    private fun openTools() = safePanel("tools") {
+        val tv = ToolsView(this, ToolPal.of(theme), prefs.uiEnglish, Ui.bangla ?: ClipPanel.tiroFace(this), prefs.toolbar, true,
+            { l -> prefs.toolbar = l; bar?.toolIds = l },
+            { id -> showKeyboard(); bar?.showTools(); onTool(id) },
+            { showKeyboard(); bar?.showTools() })
+        ScrollView(this).apply { isVerticalScrollBarEnabled = false; setBackgroundColor(ToolPal.of(theme).bg); addView(tv) }
+    }
+
+    /** A small text the bar collects from the keys (find, replace, passphrase) or the resize stepper. */
+    private class BarQ(val kind: Int) {
+        val raw = StringBuilder()
+        var fixed = ""
+        var find = ""
+        var count = 0
+        var secretSrc = ""
+        var open = false
+        var selOnly = false
+        companion object { const val FIND = 1; const val REPLACE = 2; const val SECRET = 3; const val RESIZE = 4 }
+    }
+    private var barQ: BarQ? = null
+    /** «গোপন বার্তা»: the passphrase used last in this field (memory only, gone when the keyboard closes). */
+    private var secretPass: String? = null
+    private fun barText(q: BarQ): String {
+        val r = q.raw.toString()
+        val typed = if (q.kind != BarQ.SECRET && mode == Mode.PHONETIC && r.any { it in 'a'..'z' || it in 'A'..'Z' }) Phonetic.convert(r, prefs.banglaDigits) else r
+        return q.fixed + typed
+    }
+    private fun fieldText(): Pair<String, Int>? {
+        val ic = currentInputConnection ?: return null
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0) ?: return null
+        val t = et.text?.toString() ?: return null
+        return t to et.startOffset
+    }
+    private fun replaceField(newText: String, start: Int, oldLen: Int) {
+        val ic = currentInputConnection ?: return
+        ic.beginBatchEdit(); ic.setSelection(start, start + oldLen); ic.commitText(newText, 1); ic.endBatchEdit()
+    }
+    private fun endBarQ() { barQ = null; candWords = emptyList(); defaultIdx = -1; bar?.showTools() }
+    private fun showBar(l: List<String>, def: Int) { candWords = l; defaultIdx = def; predictions = false; bar?.showCandidates(l, def) }
+    private fun updateBarQ() {
+        val q = barQ ?: return
+        when (q.kind) {
+            BarQ.FIND -> {
+                val t = barText(q)
+                q.count = if (t.isEmpty()) 0 else FindReplace.count(fieldText()?.first ?: "", t)
+                showBar(listOf("✕ 🔍 " + t.ifEmpty { L("কী খুঁজবেন লিখুন…", "Type what to find…") },
+                    L("পরের ধাপ › ${SmartTools.bnDigits(q.count.toString())}টি মিল", "Next › ${q.count} found")), if (q.count > 0) 1 else -1)
+            }
+            BarQ.REPLACE -> {
+                val t = barText(q)
+                showBar(listOf("✕ ${q.find} → " + t.ifEmpty { L("নতুন লেখা…", "new text…") },
+                    L("✓ সব বদলান (${SmartTools.bnDigits(q.count.toString())})", "✓ Replace all (${q.count})"), L("‹ আবার খুঁজুন", "‹ Find again")), 1)
+            }
+            BarQ.SECRET -> {
+                val n = q.raw.length
+                showBar(listOf("✕ 🔒 " + (if (n == 0) L("পাসফ্রেজ লিখুন…", "Type the passphrase…") else "•".repeat(minOf(n, 16))),
+                    if (q.open) L("🔓 খুলে পড়ুন", "🔓 Open") else L("🔒 লুকিয়ে ফেলুন", "🔒 Lock it")), if (n >= 4) 1 else -1)
+            }
+            BarQ.RESIZE -> showBar(listOf("✕", L("− ছোট", "− Smaller"), num(prefs.heightPct) + "%", L("+ বড়", "+ Bigger"), L("↺ আগের মতো", "↺ Reset")), -1)
+        }
+    }
+    private fun num(n: Int) = if (prefs.uiEnglish) n.toString() else SmartTools.bnDigits(n.toString())
+    private fun barQAction(i: Int) {
+        val q = barQ ?: return
+        if (i == 0) { endBarQ(); return }
+        when (q.kind) {
+            BarQ.FIND -> if (i == 1) {
+                val t = barText(q)
+                if (q.count <= 0) { toast(L("এই ঘরে «$t» পাওয়া যায়নি", "«$t» isn't in this field")); return }
+                barQ = BarQ(BarQ.REPLACE).also { it.find = t; it.count = q.count }; updateBarQ()
+            }
+            BarQ.REPLACE -> when (i) {
+                1 -> {
+                    val (txt, start) = fieldText() ?: run { toast(L("এই ঘরের লেখা পড়া গেল না", "Couldn't read this field")); return }
+                    val (out, n) = FindReplace.replaceAll(txt, q.find, barText(q))
+                    if (n > 0) replaceField(out, start, txt.length)
+                    toast(L("${SmartTools.bnDigits(n.toString())}টি বদলানো হয়েছে", "$n replaced")); endBarQ()
+                }
+                2 -> { barQ = BarQ(BarQ.FIND).also { it.fixed = q.find }; updateBarQ() }
+            }
+            BarQ.SECRET -> if (i == 1) runSecret(q)
+            BarQ.RESIZE -> {
+                prefs.heightPct = when (i) { 1 -> prefs.heightPct - 5; 3 -> prefs.heightPct + 5; 4 -> 100; else -> prefs.heightPct }
+                kb?.let { configureKb(it) }; updateBarQ()
+            }
+        }
+    }
+    private fun startResize() { commitComposing(false); showKeyboard(); barQ = BarQ(BarQ.RESIZE); updateBarQ() }
+    private fun startFind() {
+        commitComposing(false); showKeyboard()
+        if (passwordField) { toast(L("পাসওয়ার্ডের ঘরে খোঁজা যায় না", "Not in password fields")); return }
+        val sel = currentInputConnection?.getSelectedText(0)?.toString()
+        barQ = BarQ(BarQ.FIND).also { if (!sel.isNullOrEmpty() && sel.length <= 60 && '\n' !in sel) it.fixed = sel }
+        updateBarQ()
+    }
+    private fun showQr() {
+        commitComposing(false)
+        if (passwordField) { toast(L("পাসওয়ার্ডের QR বানানো হয় না", "No QR codes of passwords")); return }
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        val text = (if (!sel.isNullOrBlank()) sel else fieldText()?.first ?: ((ic.getTextBeforeCursor(3000, 0) ?: "").toString() + (ic.getTextAfterCursor(3000, 0) ?: ""))).trim()
+        if (text.isEmpty()) { toast(L("QR বানাতে আগে কিছু লিখুন বা বাছাই করুন", "Type or select something to make a QR code")); return }
+        if (text.toByteArray(Charsets.UTF_8).size > QrMaker.MAX_BYTES) { toast(L("লেখাটা QR-এর জন্য অনেক বড়; একটা অংশ বাছাই করুন", "Too long for a QR code; select a part")); return }
+        val h = panelHeight()
+        val px = maxOf(240, minOf(h - Ui.dp(this, 100f), resources.displayMetrics.widthPixels - Ui.dp(this, 40f)))
+        val bmp = QrMaker.bitmap(text, px) ?: run { toast(L("QR বানানো গেল না", "Couldn't make the QR code")); return }
+        safePanel("qr") { InfoPanel(this, theme, h, L("QR কোড · অন্য ফোনের ক্যামেরায় স্ক্যান করুন", "QR code · scan it with another phone"), bmp, null,
+            listOf(L("কিবোর্ডে ফিরুন", "Back to keys") to { showKeyboard() }), { showKeyboard() }) }
+    }
+    private fun startSecret() {
+        commitComposing(false); showKeyboard()
+        if (passwordField) { toast(L("পাসওয়ার্ডের ঘরে গোপন বার্তা চলে না", "Not in password fields")); return }
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        val clip = runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull()
+        val field = fieldText()?.first ?: ""
+        val q = BarQ(BarQ.SECRET)
+        when {
+            !sel.isNullOrBlank() -> { q.secretSrc = sel; q.open = SecretBox.isSecret(sel); q.selOnly = true }
+            clip != null && SecretBox.isSecret(clip) -> { q.secretSrc = clip; q.open = true }
+            SecretBox.isSecret(field) -> { q.secretSrc = field; q.open = true }
+            field.isNotBlank() -> { q.secretSrc = field; q.open = false }
+            else -> { toast(L("আগে বার্তাটা লিখুন (লুকাতে), বা পাওয়া গোপন বার্তা কপি করুন (খুলতে)", "Write a message first (to lock it), or copy a secret message you got (to open it)")); return }
+        }
+        secretPass?.let { q.raw.append(it) }
+        barQ = q; updateBarQ()
+        toast(if (q.open) L("গোপন বার্তা পাওয়া গেছে: পাসফ্রেজ লিখে খুলুন", "Secret message found: type the passphrase to open it")
+              else L("গোপন বার্তা: দুজনের জানা একটা পাসফ্রেজ লিখুন", "Secret message: type a passphrase you both know"))
+    }
+    private fun runSecret(q: BarQ) {
+        val pass = q.raw.toString()
+        if (pass.length < 4) { toast(L("পাসফ্রেজ কমপক্ষে ৪ অক্ষরের দিন", "Use at least 4 characters")); return }
+        secretPass = pass
+        val src = q.secretSrc; val open = q.open; val selOnly = q.selOnly
+        endBarQ()
+        val main = android.os.Handler(mainLooper)
+        Thread {
+            val res = runCatching { if (open) SecretBox.open(src, pass) else SecretBox.seal(src.trim(), pass) }
+            main.post {
+                val e = res.exceptionOrNull()
+                if (e != null) { toast(if (e is SecretBox.Bad) L(e.bn, e.en) else L("কাজটা হলো না", "That didn't work")); return@post }
+                val out = res.getOrThrow()
+                if (open) {
+                    safePanel("secret") { InfoPanel(this, theme, panelHeight(), L("🔓 গোপন বার্তা (শুধু আপনি দেখছেন)", "🔓 Secret message (only you see this)"), null, out,
+                        listOf(L("কপি", "Copy") to {
+                            runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MatraKi", out)) }
+                            toast(L("কপি হয়েছে", "Copied"))
+                        }, L("বন্ধ", "Close") to { showKeyboard() }), { showKeyboard() }) }
+                } else {
+                    val ic = currentInputConnection
+                    if (ic != null) {
+                        if (selOnly) ic.commitText(out, 1)
+                        else fieldText()?.let { (t, st) -> replaceField(out, st, t.length) }
+                    }
+                    toast(L("লুকানো হয়েছে। পাঠান; যিনি পাবেন তিনি মাত্রা-কী-তে একই পাসফ্রেজ দিয়ে খুলবেন", "Locked. Send it; the other person opens it in MatraKi with the same passphrase"))
+                }
+            }
+        }.apply { name = "matraki-secret" }.start()
     }
 
     override fun onOneHand(action: Int) {
@@ -457,7 +636,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      * line or the clipboard, and quick Bangla date / digit tools. The online part is blocked in incognito, when
      * translation is off and in restricted fields; the offline converters always work.
      */
-    private fun openTranslate() {
+    private fun openTranslate(rewrite: Boolean = false) {
         commitComposing(false)
         val ic = currentInputConnection ?: return
         val sel = ic.getSelectedText(0)?.toString()
@@ -507,7 +686,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                     }
                 }
                 showKeyboard(); afterNonWord()
-            }) }
+            }, startRewrite = rewrite) }
     }
 
     /** Quick tools of the smart panel: today's date (Bangla, Gregorian + বঙ্গাব্দ), the Bangabda date, ১২৩ ⇄ 123. */
@@ -1153,7 +1332,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         restricted = false; layer = 0; phoneField = false; passwordField = false
         noSuggestField = cls == InputType.TYPE_CLASS_TEXT && (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        emojiQuery = null; clipQuery = null; selecting = false; otp = null; pickList = null
+        emojiQuery = null; clipQuery = null; barQ = null; selecting = false; otp = null; pickList = null
         privAuto = PrivateMode.fieldAsks(info.inputType, info.imeOptions)
         bar?.incognito = privateOn; bar?.fancyOn = prefs.fancy != 0
         var forceEnglish = false
@@ -1219,7 +1398,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (phoneVoice != null) cancelPhoneVoice(keep = true)
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
-        roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null; selecting = false
+        roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null; barQ = null; secretPass = null; selecting = false
         cancelSugg(); wordCtx = null
         super.onFinishInputView(finishingInput); saveLearning()
     }
@@ -1291,6 +1470,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         undo = null; dropOffer()
         val ic = currentInputConnection ?: return
         emojiQuery?.let { q -> q.append(text.lowercase()); updateEmojiSearch(); return }
+        barQ?.let { q -> if (q.kind != BarQ.RESIZE) { q.raw.append(text); updateBarQ() }; return }
         clipQuery?.let { q -> q.append(text); updateClipSearch(); return }
         // smart tools (=calc, !snippet, @date, :emoji)
         if (smart.isNotEmpty()) { smart.append(if (text == "।") "." else SmartTools.asciiDigits(text)); updateSmart(); return }
@@ -1419,6 +1599,16 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onSpecial(k: Key) {
         dropOffer()
         val ic = currentInputConnection
+        barQ?.let { q ->
+            when (k.type) {
+                KType.DELETE -> if (q.raw.isEmpty() || q.kind == BarQ.RESIZE) endBarQ() else { q.raw.setLength(q.raw.length - 1); updateBarQ() }
+                KType.SPACE -> { if (q.kind != BarQ.RESIZE) { q.raw.append(' '); updateBarQ() } }
+                KType.ENTER -> barQAction(1)
+                KType.EMOJI, KType.LANG -> endBarQ()
+                else -> {}
+            }
+            if (k.type == KType.SHIFT || k.type == KType.SYMBOLS || k.type == KType.ALPHA || k.type == KType.SYMBOLS2) { /* fall through below */ } else return
+        }
         clipQuery?.let { q ->
             when (k.type) {
                 KType.DELETE -> if (q.isEmpty()) endClipSearch() else { q.setLength(q.length - 1); updateClipSearch() }
@@ -1891,7 +2081,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun pickCandidate(i: Int, tapped: String? = null) {
         // v4.0: the strip changed under the finger and the tapped word is gone: commit what the user saw
-        if (i < 0) { if (tapped != null && composing && !predictions && smart.isEmpty() && clipQuery == null && emojiQuery == null && pickList == null && spellList == null) finishWord(tapped, " ", null); return }
+        if (i < 0) { if (tapped != null && composing && !predictions && smart.isEmpty() && barQ == null && clipQuery == null && emojiQuery == null && pickList == null && spellList == null) finishWord(tapped, " ", null); return }
         val w = candWords.getOrNull(i) ?: return
         if (spellList != null && candWords === spellList) { applySpell(i); return }
         if (pickList != null && candWords === pickList) {
@@ -1917,6 +2107,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             currentInputConnection?.commitText(otp, 1); prefs.sp.edit().putString("otp_used", otp).apply(); otp = null; bar?.showTools(); return
         }
         otp = null
+        if (barQ != null) { barQAction(i); return }
         if (clipQuery != null) {
             if (i > 0) clipHits.getOrNull(i - 1)?.let { currentInputConnection?.commitText(it, 1) }
             endClipSearch(); return

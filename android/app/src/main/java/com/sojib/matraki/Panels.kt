@@ -404,11 +404,22 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     }
 
     var fancyOn = false
+    /** v4.1: the user's toolbar shortcuts ([ToolbarTools], at most 6); a last «সব টুল» button opens the rest. */
+    var toolIds: List<String> = ToolbarTools.DEFAULT
+    /** v4.1 «টুলবার আউটলাইন কানেক্টর» ([RimFx], OFF = none) and the phone's animator scale. */
+    var rim = RimFx.OFF; set(v) { field = v; invalidate() }
+    var animScale = 1f
+    private val rimPainter = RimPainter(resources.displayMetrics.density)
+    private val rimT0 = android.os.SystemClock.uptimeMillis()
+    override fun dispatchDraw(c: android.graphics.Canvas) {
+        super.dispatchDraw(c)
+        if (rim != RimFx.OFF && rimPainter.draw(c, width.toFloat(), height.toFloat(), rim, android.os.SystemClock.uptimeMillis() - rimT0, animScale))
+            postInvalidateDelayed(RimFx.FRAME_MS)
+    }
     fun showTools() {
         toolsShown = true; menuBtn.setImageResource(R.drawable.lc_chevron_left)
         list.removeAllViews()
-        val tools = listOf(R.drawable.lc_smile to "emoji", R.drawable.lc_clipboard to "clip", R.drawable.lc_mic to "mic", R.drawable.lc_languages to "translate",
-            R.drawable.lc_hand to "onehand", R.drawable.lc_settings to "settings")
+        val tools = toolIds.map { ToolIcons.res(it) to it } + (R.drawable.lc_layout_grid to "more")
         // spread evenly so every tool fits on screen without scrolling
         val cell = maxOf(Ui.dp(ctx, 34f), (screenW - Ui.dp(ctx, 46f) - logoW) / tools.size)
         val dot = minOf(Ui.dp(ctx, 36f), cell - Ui.dp(ctx, 2f))

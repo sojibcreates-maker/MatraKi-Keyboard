@@ -51,6 +51,44 @@ class ScreenshotTest {
         keyboard("m4_dark", "v40-keyboard-dark")
     }
 
+    /** v4.1: key shapes, toolbar rim, RGB letters, the all-tools panel and the new Themes / Toolbar pages. */
+    @Test fun v41() {
+        assumeTrue(System.getenv("MATRAKI_SHOTS") == "1")
+        val ctx = RuntimeEnvironment.getApplication()
+        val p = Prefs(ctx)
+        fun kb(theme: String, shape: Int, name: String, rim: Int = RimFx.OFF, rgb: Boolean = false, popup: Int = PopupShape.AUTO) {
+            p.theme = theme; p.keyShape = shape; p.rimOn = rim != RimFx.OFF; p.rimStyle = if (rim == RimFx.OFF) RimFx.AURORA else rim; p.rgbLabels = rgb; p.popupShape = popup
+            keyboard(theme, name)
+        }
+        kb("c_typewriter", KeyShape.TYPEWRITER, "v41-keyboard-typewriter", RimFx.AURORA)
+        kb("m4_dark", KeyShape.KEYCAP, "v41-keyboard-keycap-dark", RimFx.LAVA, rgb = true)
+        kb("c_pixel", KeyShape.PIXEL, "v41-keyboard-pixel", RimFx.SNOW)
+        kb("c_cyber", KeyShape.CYBER, "v41-keyboard-cyber", RimFx.DESK)
+        kb("m4_light", KeyShape.PILL, "v41-keyboard-pill", RimFx.LIQUID)
+        kb("c_pink", KeyShape.SOFT3D, "v41-keyboard-soft3d")
+        // the all-tools panel inside the keyboard
+        p.theme = "m4_light"; p.keyShape = KeyShape.NORMAL; p.rimOn = false; p.rgbLabels = false
+        val ime = Robolectric.buildService(MatraKiIME::class.java).create().get()
+        val v = ime.onCreateInputView(); ime.setInputView(v)
+        ime.onStartInputView(EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT; packageName = "com.example" }, false)
+        shot(v, 1080, "v41-keyboard-toolbar")
+        MatraKiIME::class.java.getDeclaredMethod("openTools").apply { isAccessible = true }.invoke(ime)
+        shot(v, 1080, "v41-tools-panel")
+        // Settings › Themes (whole page) and Settings › Toolbar
+        p.introSeen = true; p.appLook = "light"; p.theme = "c_typewriter"; p.keyShape = KeyShape.TYPEWRITER; p.rimOn = true
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        val show = SettingsActivity::class.java.getDeclaredMethod("show", Int::class.javaPrimitiveType).apply { isAccessible = true }
+        show.invoke(a, 1)
+        val body = SettingsActivity::class.java.getDeclaredField("body").apply { isAccessible = true }.get(a) as android.widget.FrameLayout
+        val page = (body.getChildAt(0) as android.widget.ScrollView).getChildAt(0)
+        shot(page, 1080, "v41-settings-themes")
+        show.invoke(a, 2)
+        val entries = SettingsActivity::class.java.getDeclaredField("entries").apply { isAccessible = true }.get(a) as List<*>
+        val e = entries.first { it.toString().contains("id=toolbar") }
+        SettingsActivity::class.java.declaredMethods.first { it.name == "openSub" }.apply { isAccessible = true }.invoke(a, e)
+        shot(a.window.decorView, 1080, "v41-settings-toolbar", 2340)
+    }
+
     @Test fun settingsWithUpdate() {
         assumeTrue(System.getenv("MATRAKI_SHOTS") == "1")
         val ctx = RuntimeEnvironment.getApplication()

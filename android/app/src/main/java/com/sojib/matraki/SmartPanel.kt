@@ -33,7 +33,9 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
                  rewriteMode: String = "polite",
                  private val saveRewriteMode: (String) -> Unit = {},
                  private val rewriter: (Rewrite.Mode, String, (String?, String?) -> Unit) -> Unit = { _, _, cb -> cb(null, null) },
-                 private val onRewriteInsert: (out: String, fromSel: Boolean, src: String) -> Unit = { _, _, _ -> }) : LinearLayout(ctx) {
+                 private val onRewriteInsert: (out: String, fromSel: Boolean, src: String) -> Unit = { _, _, _ -> },
+                 /** v4.1: the toolbar's «এআই রিরাইট» opens straight on the rewrite tab */
+                 startRewrite: Boolean = false) : LinearLayout(ctx) {
 
     enum class M { TRANSLATE, REWRITE, B2U, U2B, S2C, C2S }
     private fun L(bn: String, e: String) = if (en) e else bn
@@ -150,6 +152,7 @@ class SmartPanel(ctx: Context, private val th: Theme, height: Int, private val e
         copyBtn.setOnClickListener { result?.let(onCopy) }
         resTv.setOnClickListener { if (result == null && mode == M.TRANSLATE) run() }
         layoutParams = LayoutParams(-1, height)
+        if (startRewrite) mode = M.REWRITE
         select(mode)
     }
 

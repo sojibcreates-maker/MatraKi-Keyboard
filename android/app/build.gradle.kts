@@ -13,8 +13,8 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 39
-        versionName = "4.0.1"
+        versionCode = 40
+        versionName = "4.1"
         // v4.0: SHA-256 of the release signing certificate (CN=Md Sojib Hossain, O=MatraKi, C=BD). The built-in
         // updater installs only APKs signed with this certificate.
         buildConfigField("String", "UPDATE_CERT_SHA256", "\"d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00\"")
@@ -98,6 +98,8 @@ val genBuiltInKey = tasks.register("genBuiltInKey") {
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(genBuiltInKey) }
 dependencies {
+    // v4.1 «QR কোড»: QR codes of the typed text are generated on the phone (encoder only; no camera)
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     // v4.0: screenshots of the real views (ScreenshotTest, only with MATRAKI_SHOTS=1)
     testImplementation("org.robolectric:robolectric:4.11.1")

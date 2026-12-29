@@ -1,3 +1,17 @@
+## 4.1 (code 40) · 2026-12-29
+বাংলা
+• কাস্টম টুলবার: সর্বোচ্চ ৬টি শর্টকাট, চেপে ধরে টেনে সাজানো, রিসেট; টুলবারের শেষে ▦ «সব টুল» প্যানেল; সেটিংস › টুলবার।
+• নতুন টুল: QR কোড (বাছাই করা বা ঘরের লেখা থেকে, ফোনেই তৈরি, ক্যামেরা লাগে না), খুঁজে বদলান (এই ঘরে), «গোপন বার্তা» (AES-256-GCM, PBKDF2; দুজনের জানা পাসফ্রেজ), আকার (− / +), ভাসমান, লেআউট, থিম, এআই রিরাইট।
+• কী-গুলোর ৮টি শেপ (সাধারণ, পিল, আয়তক্ষেত্র, 3D কীক্যাপ, সফট 3D, টাইপরাইটার, পিক্সেল 3D, সাইবার ট্যাব) লাইভ প্রিভিউসহ; পপ-আপ ও সাব-কী শেপ: অটো + ৫টি।
+• থিম বানান: নতুন থিম, .matrakitheme ফাইল ইমপোর্ট/এক্সপোর্ট (রং, শেপ, ইফেক্ট, ছবি), ছবি/স্ক্রিনশট থেকে রং নিয়ে থিম; ১০টি ক্লাসিক থিম (ডট পপ, পিক্সেল রেট্রো, টাইপরাইটার ক্লাসিক, ভিন্টেজ টাইপরাইটার, উষ্ণ মাটি ও ম্যাচা, পুকি পিঙ্ক, ফ্রস্ট স্নো, ক্লাসিক চকলেট, RGB ওয়েভ, সাইবার ম্যাট্রিক্স)।
+• টুলবার আউটলাইন কানেক্টর (অরোরা, তরল ঢেউ, লাভা, ডেস্ক বাডি, তুষার গ্রাম); নতুন কী-প্রেস ইফেক্ট (সার্কিট পালস, পার্টিকেল বার্স্ট, অগ্নিশিখা, মাকড়সার জাল, কালার ওয়েভ); RGB Wave ফন্ট ইফেক্ট। সব অ্যানিমেশন ফোনের অ্যানিমেশন স্কেল মানে, কিবোর্ড লুকালে থামে।
+
+English
+- `V41.kt` (pure, `V41Test`): `ToolbarTools`, `KeyShape`, `PopupShape`, `RimFx`, `RgbLabels`, `FindReplace`, `B64`, `SecretBox` («🔒MK1.» + base64url(salt|iv|ct), PBKDF2-HMAC-SHA256 60k → AES-256-GCM; v2 = SHA1 for Android 7), `ThemeFile` (.matrakitheme JSON), `PhotoPalette`.
+- `V41Draw.kt`: `ShapePainter` (keyboard + previews), `RimPainter` (one shader per width, matrix slide, ~30 fps only while drawn), `ToolsView` (Hold & drag editor), `InfoPanel`, `QrMaker` (ZXing core 3.5.3 encoder), Settings previews.
+- KeyboardView: shapes, popup shapes, RGB-wave letters drawn live over the cached keys with one sliding shader; KeyAnim ids 5–9. CandidateBar: user toolbar + ▦, rim in `dispatchDraw`. IME: bar-driven find/replace, passphrase and resize steppers.
+- No new permissions. versionCode 40, versionName 4.1.
+
 ## 4.0.1 (2026-12-29)
 - Fixed: the app closed right after opening when the intro's «Skip» / last button was tapped (VelocityTracker recycled twice).
 

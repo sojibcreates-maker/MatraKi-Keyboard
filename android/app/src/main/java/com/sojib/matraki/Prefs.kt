@@ -125,12 +125,28 @@ object Themes {
         "w_fog" to ("শীতের সকাল · কুয়াশা" to art(0xFFE9EDEF, 0xFFF6F1E6, 0xFFFFFFFF, 0xFF1F2A2E, 0xFF667378, 0xFFA85A12, 0xFFFFFFFF, false, ThemeArt.WINTER_FOG, 0xFFFFB86B, 0xFFFFFFFF)),
         "w_khejur" to ("খেজুরের রস" to art(0xFF2B1E2E, 0xFF8C4A2F, 0xFF33242F, 0xFFFFF2E4, 0xFFD2B4A6, 0xFFFFA15C, 0xFF2B1E2E, true, ThemeArt.KHEJUR, 0xFFFFB066, 0xFF1A1014)),
         "w_pitha" to ("পিঠা উৎসব" to art(0xFFFFF5E6, 0xFFF6E2C4, 0xFFFFFFFF, 0xFF3D2614, 0xFF8A6A4E, 0xFFB5651D, 0xFFFFFFFF, false, ThemeArt.PITHA, 0xFFFFFBF2, 0xFF8B4513)),
-        "w_pine" to ("শীতের রাত" to art(0xFF0A1424, 0xFF14253B, 0xFF16233A, 0xFFEEF4FB, 0xFF93A5BC, 0xFFBFD9F2, 0xFF0A1424, true, ThemeArt.PINE_NIGHT, 0xFFF3F6FF, 0xFF1F4A3A))
+        "w_pine" to ("শীতের রাত" to art(0xFF0A1424, 0xFF14253B, 0xFF16233A, 0xFFEEF4FB, 0xFF93A5BC, 0xFFBFD9F2, 0xFF0A1424, true, ThemeArt.PINE_NIGHT, 0xFFF3F6FF, 0xFF1F4A3A)),
+        // ---- v4.1 classic: each one comes with its own key shape ([classicLook])
+        "c_dotpop" to ("ডট পপ" to t(0xFF0E0F12, 0xFF23262C, 0xFF353A42, 0xFF1A1C21, 0xFFF4F4F4, 0xFF9EA3AB, 0xFFE5383B, 0xFFFFFFFF, 0xFF0E0F12, 0x66000000, 0xFF2E3238, true)),
+        "c_pixel" to ("পিক্সেল রেট্রো" to t(0xFFD6D2C6, 0xFFF4F1E8, 0xFFDCD7CA, 0xFFC4BEAE, 0xFF1D1D24, 0xFF5A574F, 0xFF2D6CDF, 0xFFFFFFFF, 0xFFE0DCD1, 0x33000000, 0xFF2A2A33, false)),
+        "c_typewriter" to ("টাইপরাইটার ক্লাসিক" to t(0xFFE3E4E8, 0xFFF6F4EE, 0xFFE2DED3, 0xFFD5D7DD, 0xFF26262A, 0xFF66666E, 0xFF2F7D4F, 0xFFFFFFFF, 0xFFECEDF0, 0x1A000000, 0xFFC9CBD2, false)),
+        "c_vintage" to ("ভিন্টেজ টাইপরাইটার" to t(0xFFEDE3CF, 0xFFFBF6EA, 0xFFEADFC7, 0xFFE0D3B8, 0xFF3A2C20, 0xFF7A6A55, 0xFFB0352B, 0xFFFFFFFF, 0xFFF3EBDA, 0x1A000000, 0xFFD6C8AC, false)),
+        "c_matcha" to ("উষ্ণ মাটি ও ম্যাচা" to art(0xFFF4E8D8, 0xFFE8EFD9, 0xFFFFFFFF, 0xFF2E2A20, 0xFF6F6655, 0xFF5E8A2E, 0xFFFFFFFF, false, ThemeArt.BLOBS, 0xFFE9C9A8, 0xFFB9D39A)),
+        "c_pink" to ("পুকি পিঙ্ক" to art(0xFFFDE7F0, 0xFFF9D5E5, 0xFFFFFFFF, 0xFF4A1830, 0xFF8E5A72, 0xFFC93A74, 0xFFFFFFFF, false, ThemeArt.HEARTS, 0xFFF8A5C2, 0xFFFFD1E3)),
+        "c_frost" to ("ফ্রস্ট স্নো" to art(0xFFDCEFFC, 0xFFBFE1F7, 0xFFFFFFFF, 0xFF12324F, 0xFF55708A, 0xFF2F7BC8, 0xFFFFFFFF, false, ThemeArt.SNOWFALL, 0xFFFFFFFF, 0xFF9FD0F2)),
+        "c_choco" to ("ক্লাসিক চকলেট" to art(0xFF4A2A18, 0xFF2E190D, 0xFF6B3F24, 0xFFFFF1E0, 0xFFD9B99A, 0xFFF0A040, 0xFF2A160A, true, ThemeArt.GEOMETRIC, 0xFF8A5530, 0xFFC98A4B)),
+        "c_rgb" to ("RGB ওয়েভ" to t(0xFF0E1014, 0xFF1D2027, 0xFF2D323C, 0xFF171A20, 0xFFF2F4F8, 0xFF8D95A3, 0xFF7C5CFF, 0xFFFFFFFF, 0xFF0E1014, 0x66000000, 0xFF2A2E37, true)),
+        "c_cyber" to ("সাইবার ম্যাট্রিক্স" to art(0xFF04140A, 0xFF082414, 0xFF061C0F, 0xFF5CFF8A, 0xFF2FA85A, 0xFF39FF6A, 0xFF04140A, true, ThemeArt.NEON_GRID, 0xFF0F5A2A, 0xFF1E7A3C))
     )
+    /** v4.1 classic themes: the key shape each one sets, and whether it turns the RGB-wave letters on. */
+    val classicLook = mapOf("c_dotpop" to (KeyShape.PIXEL to false), "c_pixel" to (KeyShape.PIXEL to false), "c_typewriter" to (KeyShape.TYPEWRITER to false),
+        "c_vintage" to (KeyShape.TYPEWRITER to false), "c_matcha" to (KeyShape.SOFT3D to false), "c_pink" to (KeyShape.SOFT3D to false),
+        "c_frost" to (KeyShape.SOFT3D to false), "c_choco" to (KeyShape.KEYCAP to false), "c_rgb" to (KeyShape.NORMAL to true), "c_cyber" to (KeyShape.CYBER to false))
     class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
     /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
     val groups = listOf(
         Group("modern", "মডার্ন", "Modern", listOf("auto", "m4_light", "m4_dark", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
+        Group("classic", "ক্লাসিক থিম", "Classic themes", listOf("c_dotpop", "c_pixel", "c_typewriter", "c_vintage", "c_matcha", "c_pink", "c_frost", "c_choco", "c_rgb", "c_cyber")),
         Group("winter", "শীতকাল", "Winter", listOf("w_snow", "w_fog", "w_khejur", "w_pitha", "w_pine")),
         Group("minimal", "মিনিমাল", "Minimal", listOf("kagoj", "mono", "mono_dark", "slate", "stone", "sage", "mist", "pure_black", "pure_white")),
         Group("color", "রঙিন", "Colourful", listOf("rose", "sky", "mint", "lavender", "sand", "plum", "coffee", "teal")),
@@ -152,7 +168,9 @@ object Themes {
         "l_hearts" to "Hearts", "l_rose" to "Roses", "l_glow" to "Pink Glow", "l_line" to "Love Line",
         "mukti71" to "Liberation War 1971", "shikha" to "Eternal Flame", "rayer" to "Martyred Intellectuals Memorial", "bijoy16" to "16 December · Victory",
         "q_flag" to "Qatar Flag", "q_doha" to "Doha Nights", "q_dunes" to "Desert Sunset", "q_national" to "18 December · Qatar National Day", "q_pearl" to "Pearls & Sea",
-        "w_snow" to "Snowfall", "w_fog" to "Winter morning · Fog", "w_khejur" to "Date-palm sap", "w_pitha" to "Pitha festival", "w_pine" to "Winter night")
+        "w_snow" to "Snowfall", "w_fog" to "Winter morning · Fog", "w_khejur" to "Date-palm sap", "w_pitha" to "Pitha festival", "w_pine" to "Winter night",
+        "c_dotpop" to "Dot pop", "c_pixel" to "Pixel retro", "c_typewriter" to "Typewriter classic", "c_vintage" to "Vintage typewriter", "c_matcha" to "Warm earth & matcha",
+        "c_pink" to "Pookie pink", "c_frost" to "Frost snow", "c_choco" to "Classic chocolate", "c_rgb" to "RGB wave", "c_cyber" to "Cyber matrix")
 }
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
@@ -274,6 +292,17 @@ class Prefs(ctx: Context) {
     var backlightLevel: Int get() = sp.getInt("backlight_lvl", 2).coerceIn(1, 3); set(v) = sp.edit().putInt("backlight_lvl", v).apply()
     var keyStyle: Int get() = sp.getInt("key_style", 1); set(v) = sp.edit().putInt("key_style", v).apply()
     var keyAnim: Int get() = sp.getInt("key_anim", KeyAnim.RIPPLE); set(v) = sp.edit().putInt("key_anim", v).apply()
+    // ---- v4.1
+    /** «কী-গুলোর শেপ» ([KeyShape]) and «পপ-আপ ও সাব-কী শেপ» ([PopupShape], 0 = auto). */
+    var keyShape: Int get() = KeyShape.valid(sp.getInt("key_shape", KeyShape.NORMAL)); set(v) = sp.edit().putInt("key_shape", KeyShape.valid(v)).apply()
+    var popupShape: Int get() = PopupShape.valid(sp.getInt("popup_shape", PopupShape.AUTO)); set(v) = sp.edit().putInt("popup_shape", PopupShape.valid(v)).apply()
+    /** «RGB Wave ফন্ট ইফেক্ট»: a rainbow sliding over the key letters (off by default). */
+    var rgbLabels: Boolean get() = sp.getBoolean("rgb_labels", false); set(v) = sp.edit().putBoolean("rgb_labels", v).apply()
+    /** «টুলবার আউটলাইন কানেক্টর»: animated rim on the toolbar's top edge (off by default) and its style ([RimFx]). */
+    var rimOn: Boolean get() = sp.getBoolean("rim_on", false); set(v) = sp.edit().putBoolean("rim_on", v).apply()
+    var rimStyle: Int get() = RimFx.valid(sp.getInt("rim_style", RimFx.AURORA)); set(v) = sp.edit().putInt("rim_style", RimFx.valid(v)).apply()
+    /** The toolbar's shortcuts, in order (at most 6, [ToolbarTools]). */
+    var toolbar: List<String> get() = ToolbarTools.parse(sp.getString("toolbar_tools", null)); set(v) = sp.edit().putString("toolbar_tools", ToolbarTools.encode(v)).apply()
     var animOpen: Boolean get() = sp.getBoolean("anim_open", false); set(v) = sp.edit().putBoolean("anim_open", v).apply()
     /** v3.15 first-open intro slideshow shown */
     var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
