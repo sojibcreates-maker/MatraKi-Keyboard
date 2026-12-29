@@ -102,15 +102,9 @@ function RunHook($vars, $secs) {
   $pp = [System.Diagnostics.Process]::Start($psi)
   if (-not $pp.WaitForExit($secs * 1000)) { Log "hook timeout $($vars.Keys)"; $pp.Kill() } else { Log "hook done $($vars.Keys) exit $($pp.ExitCode)" }
 }
-# ---- 1. the app's own render hooks (real Qt on Windows, real fonts) ----
-RunHook @{ MATRAKI_UI_SHOTS = "$out\hook\ui" } 240
-RunHook @{ MATRAKI_POPUP_SHOT = "$out\hook\popup.png" } 60
-RunHook @{ MATRAKI_STORE_SHOTS = "$out\hook\store"; QT_SCALE_FACTOR = "1.5" } 240
-# The hooks leave the theme on light and seed sample clipboard items.
-
 # ---- 2. the installed app, live on the desktop ----
 $global:n = 0
-function Full($name) { $global:n++; [W]::Grab(0, 0, [W]::GetSystemMetrics(0), [W]::GetSystemMetrics(1), ("$out\debug\{0:D2}-{1}.png" -f $global:n, $name)) }
+function Full($name) { Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; $global:n++; [W]::Grab(0, 0, [W]::GetSystemMetrics(0), [W]::GetSystemMetrics(1), ("$out\debug\{0:D2}-{1}.png" -f $global:n, $name)) }
 function MkWins { $ids = @(Get-Process MatraKi -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }); [W]::Windows() | Where-Object { $ids -contains [int]$_.Pid } }
 function DumpWins($tag) { Log "--- windows ($tag)"; foreach ($w in [W]::Windows()) { if ($w.Title -or $w.Cls -like 'Qt*') { Log ("  " + $w) } } }
 function Snap($w, $name, $m = 24) {
@@ -128,12 +122,14 @@ function SnapUnion($ws, $name, $m = 20) {
   $x = [Math]::Max(0, $l - $m); $y = [Math]::Max(0, $t - $m)
   [W]::Grab($x, $y, [Math]::Min([W]::GetSystemMetrics(0) - $x, $r - $l + 2 * $m), [Math]::Min([W]::GetSystemMetrics(1) - $y, $b - $t + 2 * $m), "$out\live\$name.png"); Log "snap-union $name"
 }
+function NoEdge { Get-Process msedge, MicrosoftEdgeUpdate -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 function CloseW($w) { if ($w -and ($w.R.B - $w.R.T) -gt 120) { [void][W]::PostMessage($w.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } }
 function Bar { @(MkWins) | Where-Object { ($_.R.R - $_.R.L) -gt 150 -and ($_.R.B - $_.R.T) -lt 120 } | Sort-Object { $_.R.T } | Select-Object -First 1 }
 # x offsets of the toolbar buttons at 100 % (bar 313 px wide): logo, বাং, layout, mic, settings
 $BX = @{ logo = 20; lang = 62; layout = 140; mic = 218; settings = 254 }
 function ClickBar($k) { $b = Bar; if (-not $b) { Log "no toolbar"; return }; $s = ($b.R.R - $b.R.L) / 313.0; [W]::Click([int]($b.R.L + $BX[$k] * $s), [int](($b.R.T + $b.R.B) / 2), $false); Log "click bar $k" }
 
+NoEdge
 Start-Process $exe
 Start-Sleep 8
 DumpWins "after launch"; Full "launch"
@@ -151,15 +147,15 @@ $before = @(MkWins); ClickBar layout; Start-Sleep 1.5; $w = NewWin $before; Full
 $before = @(MkWins); ClickBar logo; Start-Sleep 1.5; $menu = NewWin $before; Full "logo-menu"
 if ($menu) {
   SnapUnion @((Bar), $menu) "logo-menu"
-  $mh = $menu.R.B - $menu.R.T; $s = $mh / 220.0
-  $before = @(MkWins); [W]::Click([int]($menu.R.L + 90 * $s), [int]($menu.R.T + 52 * $s), $false); Start-Sleep 2
+  $mh = $menu.R.B - $menu.R.T; Log "menu height $mh"
+  $before = @(MkWins); [W]::Click([int]($menu.R.L + 90), [int]($menu.R.T + 0.177 * $mh), $false); Start-Sleep 2
   $w = NewWin $before; Full "about"; if ($w) { Snap $w "about"; CloseW $w }; Start-Sleep 1
 }
 # logo menu → check for updates (1.5.1 is the newest: "up to date" dialog)
 $before = @(MkWins); ClickBar logo; Start-Sleep 1.5; $menu = NewWin $before
 if ($menu) {
-  $mh = $menu.R.B - $menu.R.T; $s = $mh / 220.0
-  $before = @(MkWins); [W]::Click([int]($menu.R.L + 90 * $s), [int]($menu.R.T + 201 * $s), $false); Start-Sleep 8
+  $mh = $menu.R.B - $menu.R.T
+  $before = @(MkWins); [W]::Click([int]($menu.R.L + 90), [int]($menu.R.T + 0.954 * $mh), $false); Start-Sleep 8
   $w = NewWin $before; Full "update"; if ($w) { Snap $w "update"; CloseW $w }; Start-Sleep 1
 }
 # settings
@@ -207,4 +203,12 @@ Chord @(0x11, 0x10) 0x20; Start-Sleep 1; Esc
 
 DumpWins "end"; Full "end"
 Get-Process MatraKi -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 2
+# Hooks run after the live part, so the live app starts from a clean first run.
+# ---- 1. the app's own render hooks (real Qt on Windows, real fonts) ----
+RunHook @{ MATRAKI_UI_SHOTS = "$out\hook\ui" } 240
+RunHook @{ MATRAKI_POPUP_SHOT = "$out\hook\popup.png" } 60
+RunHook @{ MATRAKI_STORE_SHOTS = "$out\hook\store"; QT_SCALE_FACTOR = "1.5" } 240
+# The hooks leave the theme on light and seed sample clipboard items.
+
 Log "done"
