@@ -16,14 +16,14 @@
     },
     "windows": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "1.5.0",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.0/MatraKi-Keyboard-1.5.0-windows-setup.exe",
-      "zip-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.0/MatraKi-Keyboard-1.5.0-windows-x86_64.zip",
-      "changelog": "MatraKi v1.5.0 for Windows",
-      "download-size": 30521093,
-      "download-sha256": "20de3ce98b18c5d212ee8d3d43b8369326972a209a9d7e58822e0516525203a0",
-      "zip-size": 39346687,
-      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.0/MatraKi-Keyboard-1.5.0-windows-SHA256SUMS.txt"
+      "latest-version": "1.5.1",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.1/MatraKi-Keyboard-1.5.1-windows-setup.exe",
+      "zip-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.1/MatraKi-Keyboard-1.5.1-windows-x86_64.zip",
+      "changelog": "MatraKi v1.5.1 for Windows",
+      "download-size": 30532683,
+      "download-sha256": "e3483b47091493046b2d8e9c7474ebba8204c52911feecec19217d6cac8d72c6",
+      "zip-size": 39355518,
+      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.1/MatraKi-Keyboard-1.5.1-windows-SHA256SUMS.txt"
     },
     "macos": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
