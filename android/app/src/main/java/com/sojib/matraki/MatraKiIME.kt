@@ -86,6 +86,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         prefs.sp.registerOnSharedPreferenceChangeListener(lookListener)
         // keep the 12-hour update check scheduled (off the typing path, on its own thread; never checks the network here)
         Thread { Updater.schedule(applicationContext) }.apply { priority = Thread.MIN_PRIORITY }.start()
+        // v4.2 «আমার তথ্য»: opened once off the main thread (Keystore), then read from memory while typing
+        Thread { runCatching { InfoStore.load(applicationContext) } }.apply { priority = Thread.NORM_PRIORITY - 1; name = "matraki-info" }.start()
         vib = if (Build.VERSION.SDK_INT >= 31) (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
               else @Suppress("DEPRECATION") (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
         audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -180,7 +182,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     // ---------------------------------------------------------------- views
-    private fun currentSig() = "${prefs.theme}|${prefs.baseTheme(this).hashCode()}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.bgFocus}|${prefs.bgBlur}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}|${prefs.floating}|${prefs.floatW}"
+    private fun currentSig() = "${prefs.theme}|${ThemeSig.of(prefs.baseTheme(this))}|${prefs.banglaFont}|${prefs.bottomPad}|${prefs.bgImage}|${prefs.bgDim}|${prefs.bgStamp}|${prefs.bgFocus}|${prefs.bgBlur}|${prefs.customSig()}|${prefs.bnFontName}|${prefs.showLogo}|${prefs.floating}|${prefs.floatW}"
 
     override fun onCreateInputView(): View {
         floatCard = null; floatHost = null
@@ -374,6 +376,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             "layouts" -> showLayoutPicker()
             "ai" -> openTranslate(rewrite = true)
             "qr" -> showQr()
+            "myinfo" -> showMyInfo()
             "find" -> startFind()
             "secret" -> startSecret()
             "font" -> {
@@ -481,6 +484,23 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         barQ = BarQ(BarQ.FIND).also { if (!sel.isNullOrEmpty() && sel.length <= 60 && '\n' !in sel) it.fixed = sel }
         updateBarQ()
     }
+    /** v4.2 «আমার তথ্য» tool: every saved detail (one tap types it) and the date / time chips. */
+    private fun showMyInfo() {
+        commitComposing(false)
+        val f = infoFieldNow()
+        val blocked = when {
+            passwordField -> L("পাসওয়ার্ডের ঘরে «আমার তথ্য» দেখানো হয় না", "«My details» are hidden in password fields")
+            privateOn -> L("প্রাইভেট মোড চালু, তাই «আমার তথ্য» লুকানো", "Private mode is on, so «My details» are hidden")
+            else -> null
+        }
+        val dates = runCatching { SmartTools.smart("@today", true, emptyList()) + SmartTools.smart("@time", true, emptyList()) }.getOrDefault(emptyList()).distinct()
+        val list = InfoStore.load(applicationContext)
+        safePanel("myinfo") { MyInfoPanel(this, theme, panelHeight(), prefs.uiEnglish, list, blocked, dates,
+            { t -> showKeyboard(); currentInputConnection?.commitText(if (f == Field.PHONE || f == Field.NUMBER) list.firstOrNull { it.value == t }?.let { InfoMatch.insertText(it, f) } ?: t else t, 1); afterNonWord() },
+            { showKeyboard(); startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(SettingsActivity.EXTRA_SUB, "myinfo")) },
+            { showKeyboard() }) }
+    }
+
     private fun showQr() {
         commitComposing(false)
         if (passwordField) { toast(L("পাসওয়ার্ডের QR বানানো হয় না", "No QR codes of passwords")); return }
@@ -1325,7 +1345,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         super.onStartInputView(info, restarting)
         if (viewSig.isNotEmpty() && viewSig != currentSig()) setInputView(onCreateInputView())
         kb?.let { configureKb(it) }
-        cacheFeedback(); cancelSugg(); wordCtx = null
+        cacheFeedback(); cancelSugg(); wordCtx = null; xCtx = null
         ai?.enabled = prefs.aiOn
         if (prefs.aiStamp != seenAiStamp) { seenAiStamp = prefs.aiStamp; sg?.post { ai?.let { a -> val lm = a.lm; if (a.ready && lm != null) a.personal.load(lm.tok) } } }
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
@@ -1356,13 +1376,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         bar?.showTools()
         if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload() }
         if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
-        // v3.20 «আমার তথ্য»: an empty email / phone field offers the user's own address / number
-        offerChip = null; offerText = null
-        if (otp == null && !privateOn && !passwordField) {
+        // v4.2 «আমার তথ্য»: an empty e-mail / phone / address / name field offers the saved ones of that kind
+        offerChip = null; offerText = null; xchips = emptyList()
+        if (otp == null) {
+            val f = infoFieldNow()
             val empty = currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
-            val email = cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
-            if (empty && email && prefs.meEmail.isNotBlank()) showOffer("✉ " + prefs.meEmail, prefs.meEmail)
-            else if (empty && phoneField && prefs.mePhone.isNotBlank()) showOffer("☎ " + prefs.mePhone, SmartTools.asciiDigits(prefs.mePhone))
+            if (empty && f != Field.BLOCKED && prefs.infoChips) {
+                val l = InfoMatch.offers(InfoStore.cached(), f).map { e -> Xchip(InfoCodec.chip(e), InfoMatch.insertText(e, f), 0, e.type.ordinal + 1) }
+                if (l.isNotEmpty()) showX(l)
+            }
         }
         // v3.20 pre-warm: load the model (if needed) and run it once on the text before the cursor, off the main thread,
         // so the first suggestion in this field doesn't pay for it
@@ -1375,7 +1397,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var seenDictStamp = -1L
     private var seenAiStamp = -1L
     private var otp: String? = null
-    /** A verification code copied in the last 3 minutes shows as a one-tap chip. */
+    /** A verification code copied in the last 2 minutes (v4.2, was 3) shows as a one-tap chip. */
     private fun showOtp() {
         otp = null
         if (!prefs.otpCards || prefs.incognito) return // (a copied code is read on the phone only, so it still shows in private fields)
@@ -1386,7 +1408,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val now = System.currentTimeMillis()
         val seen = prefs.sp.getString("otp_seen", "")!!.split('|')
         val first = if (seen.size == 2 && seen[0] == code) seen[1].toLongOrNull() ?: now else now.also { prefs.sp.edit().putString("otp_seen", "$code|$now").apply() }
-        if (now - first > 180_000 || prefs.sp.getString("otp_used", "") == code) return
+        if (!Smart42.otpFresh(now, first) || prefs.sp.getString("otp_used", "") == code) return
         otp = code
         candWords = listOf("📋 $code"); defaultIdx = -1
         bar?.showCandidates(candWords, -1)
@@ -1399,7 +1421,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null; barQ = null; secretPass = null; selecting = false
-        cancelSugg(); wordCtx = null
+        cancelSugg(); wordCtx = null; xCtx = null
         super.onFinishInputView(finishingInput); saveLearning()
     }
     override fun onFinishInput() {
@@ -1410,7 +1432,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onUpdateSelection(oss: Int, ose: Int, nss: Int, nse: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(oss, ose, nss, nse, cs, ce)
         if (composing && System.currentTimeMillis() - lastEdit > 300 && (cs == -1 || nss != ce || nse != ce)) {
-            cancelSugg(); wordCtx = null
+            cancelSugg(); wordCtx = null; xCtx = null
             roman.clear(); clearWord(); smart.clear(); currentInputConnection?.finishComposingText()
             bar?.showTools()
         }
@@ -1478,7 +1500,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             val before = ic.getTextBeforeCursor(1, 0)
             if (before.isNullOrEmpty() || before[0].isWhitespace()) { smart.append(text); updateSmart(); return }
         }
-        if (layer != 0) { commitComposing(false); ic.commitText(text, 1); afterNonWord(); return }
+        if (layer != 0) { commitComposing(false); ic.commitText(text, 1); afterNonWord(); xAfter(); return }
         // a new letter after a glided word: auto space like Gboard
         if (fromGlide && (isAsciiLetter(text) || isBangla(text))) { commitComposing(true, " "); fromGlide = false }
         when (mode) {
@@ -1500,6 +1522,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             Mode.ARABIC -> { commitComposing(false); ic.commitText(text, 1); afterNonWord() }
         }
         if (shift == 1) { shift = 0; kb?.shift = 0 }
+        if (!composing) xAfter()
     }
 
     /** Probhat (v3.11): kar at word start / after হসন্ত / after a vowel → full vowel; ে + া → ো (ProbhatCompose). */
@@ -1594,7 +1617,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         ic.commitText(text, 1); afterNonWord()
     }
 
-    private fun afterNonWord() { cancelSugg(); wordCtx = null; lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
+    private fun afterNonWord() { xchips = emptyList(); cancelSugg(); wordCtx = null; xCtx = null; lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
 
     override fun onSpecial(k: Key) {
         dropOffer()
@@ -1728,8 +1751,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             }
             else -> {
                 val sel = ic.getSelectedText(0)
+                val hadX = xchips.isNotEmpty()
                 if (sel != null && sel.isNotEmpty()) ic.commitText("", 1) else sendKey(KeyEvent.KEYCODE_DEL)
-                predictions = false; bar?.showTools()
+                predictions = false; xchips = emptyList(); bar?.showTools()
+                // v4.2: e-mail / phone fields (typed straight in) keep their «আমার তথ্য» chips up to date
+                if (hadX || restricted) xAfter()
             }
         }
         updateAutoCap()
@@ -1814,7 +1840,66 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (prefs.emojiSuggest && !restricted) EmojiSuggest.lookup(def, lastWord)?.let { if (it !in list) list.add(it) }
     }
 
-    private fun meMap(): Map<String, String> = mapOf("name" to prefs.meName, "phone" to prefs.mePhone, "email" to prefs.meEmail, "addr" to prefs.meAddr)
+    private fun meMap(): Map<String, String> = if (privateOn || passwordField) emptyMap() else InfoCodec.firstOf(InfoStore.cached())
+
+    // ---------------------------------------------------------------- v4.2 special chips
+    /** A chip at the front of the strip: [replace] characters before the cursor (outside the composing word) give way to [insert]. */
+    private class Xchip(val label: String, val insert: String, val replace: Int, val kind: Int)
+    private var xchips: List<Xchip> = emptyList()
+    /** The committed text before the word being composed (read once per word). */
+    private var xCtx: String? = null
+    private fun infoFieldNow(): Field {
+        if (passwordField) return Field.BLOCKED
+        val info = currentInputEditorInfo ?: return Field.TEXT
+        return InfoMatch.field(info.inputType, privateOn)
+    }
+    private fun xKinds(n: Int, total: Int): IntArray = IntArray(total) { if (it < n) xchips[it].kind else 0 }
+    private fun showX(l: List<Xchip>) {
+        xchips = l
+        candWords = l.map { it.label }; defaultIdx = -1; predictions = false
+        bar?.showCandidates(candWords, -1, xKinds(l.size, l.size))
+    }
+    /**
+     * The chips for what is being typed: the answer of «12*5=», saved details the text starts, e-mail domains after
+     * «name@». [committed] is the text before the composing word, [typed] that word as shown, [raw] its letters
+     * before phonetic conversion.
+     */
+    private fun xFor(committed: String, typed: String, raw: String?): List<Xchip> {
+        val out = ArrayList<Xchip>()
+        val f = infoFieldNow()
+        if (typed.isEmpty() && committed.endsWith("=") && prefs.smartTools && !passwordField)
+            Smart42.trailingCalc(committed)?.let { r -> out.add(Xchip("= $r", if (mode != Mode.ENGLISH && prefs.banglaDigits && committed.any { it in '০'..'৯' }) SmartTools.bnDigits(r) else r, 0, 6)) }
+        if (f != Field.BLOCKED && prefs.infoChips) {
+            val entries = InfoStore.cached()
+            if (entries.isNotEmpty()) for (h in InfoMatch.match(entries, committed, typed, raw, f))
+                out.add(Xchip(InfoCodec.chip(h.entry), InfoMatch.insertText(h.entry, f), h.replace, h.entry.type.ordinal + 1))
+            val text = committed + (raw ?: typed)
+            if ('@' in text.takeLast(40)) {
+                val own = if (privateOn) emptyList() else entries.filter { it.type == InfoType.EMAIL }.map { it.value }
+                val dom = text.substringAfterLast('@'); val typedPart = raw ?: typed
+                for ((label, _) in Smart42.emailDomains(text, own)) out.add(Xchip(label, label.substring(1), (dom.length - typedPart.length).coerceAtLeast(0), 5))
+            }
+        }
+        return out.take(4)
+    }
+    /** After a key that was committed straight away (symbols, number pad, e-mail / phone fields): chips for the text before the cursor. */
+    private fun xAfter() {
+        if (composing || barQ != null || emojiQuery != null || clipQuery != null || pickList != null) return
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: return
+        if (before.isEmpty()) return
+        val l = xFor(before, "", null)
+        if (l.isNotEmpty()) showX(l) else xchips = emptyList()
+    }
+    private fun useX(x: Xchip) {
+        val ic = currentInputConnection ?: return
+        xchips = emptyList()
+        if (composing) { cancelSugg(); roman.clear(); clearWord(); smart.clear(); ic.setComposingText("", 1); ic.finishComposingText() }
+        if (x.replace > 0) ic.deleteSurroundingText(x.replace, 0)
+        ic.commitText(x.insert, 1)
+        // a name or address typed in running text gets its space; e-mail / phone / number fields stay exact
+        if (x.kind in 1..4 && infoFieldNow() == Field.TEXT) ic.commitText(" ", 1)
+        afterNonWord()
+    }
 
     // v3.20 one-tap chips outside normal suggestions: the user's email / phone in such fields, a deleted word back
     private var offerChip: String? = null
@@ -1845,7 +1930,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val s = smart.toString()
         // v3.21 currency: fetch rates (≤ every 6 h, never in private mode) and show the cached ones meanwhile
         if (s.startsWith("=") && Currency.parse(s.substring(1)) != null) Currency.Fetch.ensure(prefs, privateOn) { if (smart.toString() == s) updateSmart() }
-        val res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets, meMap(), prefs.rates(), privateOn)
+        var res = SmartTools.smart(s, mode != Mode.ENGLISH, prefs.snippets, meMap(), prefs.rates(), privateOn)
+        // v4.2: every saved entry of the kind (@phone → all saved numbers), never in private mode or password fields
+        if (s.startsWith("@") && !privateOn && !passwordField) res = (res + InfoMatch.alias(s.substring(1), InfoStore.cached())).distinct()
         val list = ArrayList(res); if (s !in list) list.add(s)
         candWords = list; defaultIdx = if (res.isNotEmpty()) 0 else list.indexOf(s)
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s, 1)
@@ -1891,9 +1978,20 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         snipChip = null
         val typed = if (roman.isNotEmpty()) roman.toString() else word.toString()
         snipFor(typed)?.let { v -> if (v !in s.list) { snipChip = v; s = Sugg(listOf(v) + s.list, if (s.def >= 0) s.def + 1 else -1, s.composing) } }
-        candWords = s.list; defaultIdx = s.def; predictions = false
         if (s.composing != null) { lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(s.composing, 1) }
-        bar?.showCandidates(s.list, s.def)
+        // v4.2 «আমার তথ্য» / e-mail domain chips first
+        xchips = emptyList()
+        if (!passwordField && (InfoStore.cached().isNotEmpty() || typed.isNotEmpty())) {
+            val shown = s.composing ?: word.toString()
+            val committed = xCtx ?: run {
+                val b = currentInputConnection?.getTextBeforeCursor(64 + shown.length, 0)?.toString() ?: ""
+                (if (b.endsWith(shown)) b.dropLast(shown.length) else b).also { xCtx = it }
+            }
+            val x = xFor(committed, shown, if (roman.isNotEmpty()) roman.toString() else null)
+            if (x.isNotEmpty()) { xchips = x; s = Sugg(x.map { it.label } + s.list.filter { w -> x.none { it.label == w } }, if (s.def >= 0) s.def + x.size else -1, s.composing) }
+        }
+        candWords = s.list; defaultIdx = s.def; predictions = false
+        bar?.showCandidates(s.list, s.def, if (xchips.isEmpty()) null else xKinds(xchips.size, s.list.size))
         markRendered()
     }
 
@@ -1936,7 +2034,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun updatePhonetic(sync: Boolean = false) {
         val r = roman.toString()
         val raw = Phonetic.convert(r, prefs.banglaDigits)
-        if (r.length == 1) wordCtx = null
+        if (r.length == 1) { wordCtx = null; xCtx = null }
         val ctx = ctxForWord()
         // what was typed shows at once; the dictionary pick replaces it when the worker is done (same frame, usually)
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(raw, 1)
@@ -2002,7 +2100,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      */
     private fun updateEnglish() {
         val t = word.toString()
-        if (t.length == 1) wordCtx = null
+        if (t.length == 1) { wordCtx = null; xCtx = null }
         val ctx = ctxForWord()
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
         ensureEn()
@@ -2038,7 +2136,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      */
     private fun updateProbhat() {
         val t = word.toString() + (bijoyKar ?: "")
-        if (t.length <= 1) wordCtx = null
+        if (t.length <= 1) { wordCtx = null; xCtx = null }
         val ctx = ctxForWord()
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
         val prev = lastWord
@@ -2094,12 +2192,13 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             else { mode = m; if (!restricted) prefs.mode = m.name; layer = 0; shift = 0; updateAutoCap(); applyLayout() }
             bar?.showTools(); return
         }
+        xchips.getOrNull(i)?.let { x -> if (w == x.label) { useX(x); return } }
         offerChip?.let { label ->
             val t = offerText
             dropOffer()
             if (i == 0 && w == label && t != null) { currentInputConnection?.commitText(t, 1); bar?.showTools(); return }
         }
-        if (snipChip != null && i == 0 && w == snipChip && composing) {
+        if (snipChip != null && w == snipChip && composing) {
             // the shortcut's text replaces the typed word and is not learned as a word
             snipChip = null; finishWord(w, if (w.endsWith("\n")) "" else " ", null, learn = false); return
         }
@@ -2121,7 +2220,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             currentInputConnection?.commitText("$w ", 1)
             // v3.13: a phrase chip («আমি ভালো আছি») commits every word and learns them in order
             if (w.contains(' ')) { var p = lastWord; for (x in w.split(' ')) { learn(x, p); p = x }; lastWord = p } else { learn(w); lastWord = w }
-            wordCtx = null; showPredictions(); return
+            wordCtx = null; xCtx = null; showPredictions(); return
         }
         if (smart.isNotEmpty() && Currency.isRateChip(w)) { prefs.rates()?.let { r -> toast(L("হার আনা হয়েছে: ", "Rates fetched: ") + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(r.at)) + " · open.er-api.com") } ?: toast(w); return }
         if (smart.isNotEmpty()) { smart.clear(); finishWord(w, if (w.contains('\n')) "" else " ", null, learn = false); return }
@@ -2160,7 +2259,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun finishWord(w: String, suffix: String, originalForUndo: String?, learn: Boolean = true) {
         val ic = currentInputConnection ?: return
-        cancelSugg(); wordCtx = null
+        cancelSugg(); wordCtx = null; xCtx = null
         val prevW = lastWord
         val shown = if (mode == Mode.ENGLISH && prefs.fancy != 0 && !restricted) Fancy.apply(w, prefs.fancy) else w
         lastEdit = System.currentTimeMillis(); ic.setComposingText(shown, 1); ic.finishComposingText()

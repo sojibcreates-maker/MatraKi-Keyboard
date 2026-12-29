@@ -21,7 +21,7 @@ object ToolbarTools {
         Tool("floating", "ভাসমান", "Floating"), Tool("layouts", "লেআউট", "Layouts"), Tool("ai", "এআই রিরাইট", "AI rewrite"),
         Tool("qr", "QR কোড", "QR code"), Tool("find", "খুঁজে বদলান", "Find & replace"), Tool("secret", "গোপন বার্তা", "Secret message"),
         Tool("incognito", "প্রাইভেট", "Private"), Tool("cursor", "কার্সর ও এডিট", "Cursor & edit"), Tool("calc", "ক্যালকুলেটর", "Calculator"),
-        Tool("convert", "Banglish › বাংলা", "Banglish › Bangla"))
+        Tool("convert", "Banglish › বাংলা", "Banglish › Bangla"), Tool("myinfo", "আমার তথ্য", "My details"))
     val ids = all.map { it.id }
     val DEFAULT = listOf("emoji", "clip", "mic", "translate", "onehand", "settings")
     fun tool(id: String): Tool? = all.firstOrNull { it.id == id }
@@ -59,29 +59,75 @@ object ToolbarTools {
     }
 }
 
-/** «কী-গুলোর শেপ»: eight key shapes drawn by the keyboard ([ShapePainter]). */
+/** «কী-গুলোর শেপ»: key shapes drawn by the keyboard ([ShapePainter]); v4.2 adds nine (8..16). */
 object KeyShape {
     const val NORMAL = 0; const val PILL = 1; const val RECT = 2; const val KEYCAP = 3
     const val SOFT3D = 4; const val TYPEWRITER = 5; const val PIXEL = 6; const val CYBER = 7
-    val ids = intArrayOf(NORMAL, PILL, RECT, KEYCAP, SOFT3D, TYPEWRITER, PIXEL, CYBER)
+    // v4.2
+    const val SQUIRCLE = 8; const val HEXAGON = 9; const val BUBBLE = 10; const val NEUMORPH = 11; const val OUTLINE = 12
+    const val GLASS = 13; const val FLAT = 14; const val OCTAGON = 15; const val MECH = 16
+    val ids = intArrayOf(NORMAL, PILL, RECT, KEYCAP, SOFT3D, TYPEWRITER, PIXEL, CYBER, SQUIRCLE, HEXAGON, BUBBLE, NEUMORPH, OUTLINE, GLASS, FLAT, OCTAGON, MECH)
     val labels = listOf("সাধারণ" to "Normal", "পিল / রাউন্ড" to "Pill / round", "আয়তক্ষেত্র" to "Rectangle", "3D কীক্যাপ" to "3D keycap",
-        "সফট 3D" to "Soft 3D", "টাইপরাইটার" to "Typewriter", "পিক্সেল 3D" to "Pixel 3D", "সাইবার ট্যাব" to "Cyber tab")
+        "সফট 3D" to "Soft 3D", "টাইপরাইটার" to "Typewriter", "পিক্সেল 3D" to "Pixel 3D", "সাইবার ট্যাব" to "Cyber tab",
+        "স্কুইর্কল" to "Squircle", "ষড়ভুজ" to "Hexagon", "বাবল / গোল" to "Bubble", "নিউমরফিক" to "Neumorphic", "শুধু আউটলাইন" to "Outline only",
+        "গ্লাস / ফ্রস্টেড" to "Frosted glass", "ফ্ল্যাট মিনিমাল" to "Flat minimal", "কাটা কোণ" to "Cut corners", "মেকানিক্যাল" to "Mechanical")
     fun valid(s: Int) = if (s in ids) s else NORMAL
     /** Depth of the 3D skirt under the key face, in dp (0 = flat). */
-    fun depthDp(s: Int): Float = when (s) { KEYCAP -> 3.6f; SOFT3D -> 2.2f; PIXEL -> 3f; else -> 0f }
+    fun depthDp(s: Int): Float = when (s) { KEYCAP -> 3.6f; SOFT3D -> 2.2f; PIXEL -> 3f; MECH -> 4f; else -> 0f }
     /** Corner radius in px for a key face of height [h] and width [w], given the user's own radius [userR]. */
     fun radius(s: Int, userR: Float, w: Float, h: Float, density: Float): Float = when (s) {
-        PILL, TYPEWRITER -> minOf(w, h) / 2f
+        PILL, TYPEWRITER, BUBBLE -> minOf(w, h) / 2f
         RECT -> minOf(2f * density, h / 2f)
-        PIXEL -> 0f
+        PIXEL, HEXAGON, OCTAGON -> 0f
         CYBER -> minOf(3f * density, h / 2f)
-        SOFT3D -> minOf(maxOf(userR, 10f * density), h / 2f)
+        SOFT3D, NEUMORPH -> minOf(maxOf(userR, 10f * density), h / 2f)
+        SQUIRCLE -> minOf(w, h) * 0.42f
+        GLASS -> minOf(maxOf(userR, 8f * density), h / 2f)
+        FLAT -> minOf(maxOf(userR * 0.5f, 3f * density), h / 2f)
+        MECH -> minOf(maxOf(userR * 0.6f, 4f * density), h / 2f)
         else -> minOf(userR, h / 2f)
     }
-    /** Typewriter letter keys are round: the face becomes a centred circle. */
-    fun round(s: Int, letter: Boolean) = s == TYPEWRITER && letter
+    /** Typewriter and bubble letter keys are round: the face becomes a centred circle. */
+    fun round(s: Int, letter: Boolean) = (s == TYPEWRITER || s == BUBBLE) && letter
     /** Chamfer of a cyber key: cut corners of this size. */
     fun chamfer(w: Float, h: Float) = minOf(w, h) * 0.26f
+    /** Shapes whose face is a path (clip + stroke): cyber, squircle, hexagon, cut corners. */
+    fun pathFace(s: Int) = s == CYBER || s == SQUIRCLE || s == HEXAGON || s == OCTAGON
+    /** Shapes that draw their own shadow / none: the face's soft drop shadow is skipped. */
+    fun ownShadow(s: Int) = depthDp(s) > 0f || s == NEUMORPH || s == OUTLINE || s == GLASS || s == FLAT
+    /**
+     * Key colours a shape needs, from the theme's key fill [key] (ARGB), the page [bg] and the [text] colour:
+     * OUTLINE = no fill, GLASS = a see-through frost, NEUMORPH = the page colour itself; others keep [key].
+     */
+    fun fill(s: Int, key: Int, bg: Int, text: Int, dark: Boolean): Int = when (s) {
+        OUTLINE -> 0
+        GLASS -> if (dark) 0x2EFFFFFF else 0x8CFFFFFF.toInt()
+        NEUMORPH -> if ((bg ushr 24) >= 0xF0) bg else (if (dark) 0xFF23262C.toInt() else 0xFFE6E9EF.toInt())
+        else -> key
+    }
+    /** Hexagon corners: pointy top and bottom on tall keys, pointy sides on wide ones (as x,y fractions of the box). */
+    fun hexPoints(w: Float, h: Float): FloatArray = if (w > h * 1.25f) {
+        val k = minOf(h * 0.32f, w * 0.25f) / w
+        floatArrayOf(k, 0f, 1f - k, 0f, 1f, 0.5f, 1f - k, 1f, k, 1f, 0f, 0.5f)
+    } else {
+        val k = minOf(w * 0.30f, h * 0.24f) / h
+        floatArrayOf(0.5f, 0f, 1f, k, 1f, 1f - k, 0.5f, 1f, 0f, 1f - k, 0f, k)
+    }
+    /** Octagon (all four corners cut) points as x,y fractions of the box. */
+    fun octPoints(w: Float, h: Float): FloatArray {
+        val c = minOf(w, h) * 0.22f; val kx = c / w; val ky = c / h
+        return floatArrayOf(kx, 0f, 1f - kx, 0f, 1f, ky, 1f, 1f - ky, 1f - kx, 1f, kx, 1f, 0f, 1f - ky, 0f, ky)
+    }
+    /** Superellipse (n = 4) outline of a squircle, [n] points as x,y fractions of the box. */
+    fun squirclePoints(n: Int = 48): FloatArray {
+        val out = FloatArray(n * 2)
+        for (i in 0 until n) {
+            val t = 2.0 * Math.PI * i / n; val c = Math.cos(t); val s = Math.sin(t)
+            val x = Math.signum(c) * Math.pow(Math.abs(c), 0.5); val y = Math.signum(s) * Math.pow(Math.abs(s), 0.5)
+            out[i * 2] = (0.5 + 0.5 * x).toFloat(); out[i * 2 + 1] = (0.5 + 0.5 * y).toFloat()
+        }
+        return out
+    }
 }
 
 /** «পপ-আপ ও সাব-কী শেপ»: the letter preview and long-press popup. Auto follows the key shape. */
@@ -92,8 +138,8 @@ object PopupShape {
         "লার্জ রাউন্ডেড" to "Large rounded", "সাধারণ" to "Normal", "পিল / গোল" to "Pill / round")
     fun valid(s: Int) = if (s in ids) s else AUTO
     fun resolve(popup: Int, keyShape: Int): Int = if (valid(popup) != AUTO) valid(popup) else when (keyShape) {
-        KeyShape.PILL, KeyShape.TYPEWRITER -> PILL
-        KeyShape.RECT, KeyShape.PIXEL, KeyShape.CYBER -> RECT
+        KeyShape.PILL, KeyShape.TYPEWRITER, KeyShape.BUBBLE -> PILL
+        KeyShape.RECT, KeyShape.PIXEL, KeyShape.CYBER, KeyShape.HEXAGON, KeyShape.OCTAGON, KeyShape.FLAT -> RECT
         else -> NORMAL
     }
     /** Preview bubble size as multiples of the key: width, height. */

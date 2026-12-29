@@ -56,7 +56,7 @@ class V41Test {
     // ------------------------------------------------------------------ shapes
     @Test fun keyShapes() {
         val den = 3f
-        assertEquals(8, KeyShape.ids.size); assertEquals(KeyShape.ids.size, KeyShape.labels.size)
+        assertEquals(17, KeyShape.ids.size); assertEquals(KeyShape.ids.size, KeyShape.labels.size) // v4.2: 8 + 9
         assertEquals(KeyShape.NORMAL, KeyShape.valid(99))
         assertEquals(60f, KeyShape.radius(KeyShape.PILL, 9f, 120f, 150f, den), 0.01f)
         assertEquals(6f, KeyShape.radius(KeyShape.RECT, 30f, 100f, 150f, den), 0.01f)

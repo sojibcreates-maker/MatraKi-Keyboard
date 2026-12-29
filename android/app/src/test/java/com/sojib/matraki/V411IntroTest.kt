@@ -96,6 +96,20 @@ class V411IntroTest {
         assertTrue(p.introSeen)
         assertFalse(content.getChildAt(0) is IntroView)
         a.finish()
+        assertEquals(IntroGate.CURRENT, p.introVersion)
+        // v4.2: an update from before 4.1.1 (intro seen, no intro version) shows the intro once more, then not again
+        p.sp.edit().putBoolean("intro_seen", true).remove("intro_ver").commit()
+        assertTrue(IntroGate.shouldShow(p.introSeen, p.introVersion))
+        val a2 = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        val c2 = a2.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val i2 = c2.getChildAt(0) as IntroView
+        lay(i2); tapBox(i2, LuxIntro.skipBox(frame(i2)))
+        assertFalse(IntroGate.shouldShow(p.introSeen, p.introVersion))
+        a2.finish()
+        val a3 = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        assertFalse(a3.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) is IntroView)
+        a3.finish()
+        assertFalse(IntroGate.shouldShow(true, 41)); assertTrue(IntroGate.shouldShow(true, 0)); assertTrue(IntroGate.shouldShow(false, 41))
     }
 
     @Test fun missingClipIsSilent() {
@@ -112,13 +126,25 @@ class V411IntroTest {
         // the recorded clips are bundled, the two missing ones are not
         for (c in VoiceGuide.INTRO + VoiceGuide.EVENT_ENABLED + VoiceGuide.EVENT_NOT_SELECTED)
             assertTrue(c, File(listOf("src/main/assets", "app/src/main/assets").first { File(it).exists() }, VoiceGuide.path(c)).length() > 1000)
-        // silent / vibrate / off: nothing plays
+        // v4.2: media stream; silent / DND / media volume 0 / off: nothing plays; vibrate plays
+        assertEquals(android.media.AudioAttributes.USAGE_MEDIA, g.usage)
         val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
         am.ringerMode = AudioManager.RINGER_MODE_SILENT
         assertFalse(VoiceGuide.audible(ctx)); assertFalse(g.play(VoiceGuide.INTRO[0]))
         am.ringerMode = AudioManager.RINGER_MODE_VIBRATE
-        assertFalse(VoiceGuide.audible(ctx))
+        assertTrue(VoiceGuide.audible(ctx))
         am.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        assertFalse(VoiceGuide.audible(ctx))
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
+        assertTrue(VoiceGuide.audible(ctx))
+        val all = android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        assertTrue(VoiceGuide.allowed(AudioManager.RINGER_MODE_VIBRATE, all, 3))
+        assertFalse(VoiceGuide.allowed(AudioManager.RINGER_MODE_SILENT, all, 3))
+        assertFalse(VoiceGuide.allowed(AudioManager.RINGER_MODE_NORMAL, all, 0))
+        assertFalse(VoiceGuide.allowed(AudioManager.RINGER_MODE_NORMAL, android.app.NotificationManager.INTERRUPTION_FILTER_NONE, 3))
+        assertTrue(VoiceGuide.allowed(AudioManager.RINGER_MODE_NORMAL, android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN, 3))
         val nm = ctx.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         shadowOf(nm).setNotificationPolicyAccessGranted(true)
         nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY)

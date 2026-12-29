@@ -23,11 +23,43 @@ class ShapePainter(private val density: Float) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
+    private val tmp = RectF()
     private fun dp(v: Float) = v * density
+    /** v4.2: face paths (squircle, hexagon, cut corners, cyber) made once per shape and key size, drawn translated. */
+    private val paths = HashMap<Long, Path>()
+    private var cur: Path? = null
+    private var curX = 0f; private var curY = 0f
+    private val squircle by lazy { KeyShape.squirclePoints() }
+    private fun cached(shape: Int, w: Float, h: Float): Path {
+        val k = (shape.toLong() shl 48) or ((w * 4f).toLong().coerceIn(0, 0xFFFFFF) shl 24) or (h * 4f).toLong().coerceIn(0, 0xFFFFFF)
+        paths[k]?.let { return it }
+        if (paths.size > 96) paths.clear()
+        val q = Path()
+        fun poly(pt: FloatArray) { q.moveTo(pt[0] * w, pt[1] * h); var i = 2; while (i < pt.size) { q.lineTo(pt[i] * w, pt[i + 1] * h); i += 2 }; q.close() }
+        when (shape) {
+            KeyShape.CYBER -> { val c = KeyShape.chamfer(w, h); q.moveTo(0f, 0f); q.lineTo(w - c, 0f); q.lineTo(w, c); q.lineTo(w, h); q.lineTo(c, h); q.lineTo(0f, h - c); q.close() }
+            KeyShape.HEXAGON -> poly(KeyShape.hexPoints(w, h))
+            KeyShape.OCTAGON -> poly(KeyShape.octPoints(w, h))
+            else -> {
+                // squircle: a superellipse over the short side, stretched flat along the long one
+                val m = minOf(w, h); val sq = squircle; val n = sq.size / 2
+                for (i in 0 until n) {
+                    var x = sq[i * 2] * m; var y = sq[i * 2 + 1] * m
+                    if (w > m) { if (x > m / 2f) x += w - m }
+                    if (h > m) { if (y > m / 2f) y += h - m }
+                    if (i == 0) q.moveTo(x, y) else q.lineTo(x, y)
+                }
+                q.close()
+            }
+        }
+        paths[k] = q; return q
+    }
+    /** How many face paths are cached (tests / perf checks). */
+    val cachedPaths: Int get() = paths.size
 
     /** The darker skirt colour under a 3D key face (keeps the face's alpha, for photo themes). */
     fun skirt(fill: Int, dark: Boolean, shape: Int): Int {
-        val k = when (shape) { KeyShape.PIXEL -> if (dark) 0.55f else 0.38f; KeyShape.SOFT3D -> if (dark) 0.38f else 0.16f; else -> if (dark) 0.48f else 0.26f }
+        val k = when (shape) { KeyShape.PIXEL -> if (dark) 0.55f else 0.38f; KeyShape.SOFT3D -> if (dark) 0.38f else 0.16f; KeyShape.MECH -> if (dark) 0.52f else 0.30f; else -> if (dark) 0.48f else 0.26f }
         fun ch(v: Int) = (v * (1f - k)).toInt().coerceIn(0, 255)
         return (fill and 0xFF000000.toInt()) or (ch(fill shr 16 and 255) shl 16) or (ch(fill shr 8 and 255) shl 8) or ch(fill and 255)
     }
@@ -40,7 +72,7 @@ class ShapePainter(private val density: Float) {
 
     /**
      * Turns [rect] (the key's visible box) into the face of [shape] and draws what lies under it (3D skirt, typewriter
-     * ring). Returns the face's corner radius. [letter] = a letter key (typewriter letters are round).
+     * ring, neumorphic light and shade). Returns the face's corner radius. [letter] = a letter key (round letters).
      */
     fun face(c: Canvas, shape: Int, rect: RectF, userR: Float, letter: Boolean, fill: Int, text: Int, dark: Boolean, pressed: Boolean): Float {
         if (KeyShape.round(shape, letter)) {
@@ -54,6 +86,15 @@ class ShapePainter(private val density: Float) {
             if (shape == KeyShape.PIXEL) c.drawRect(rect, p) else c.drawRoundRect(rect, r, r, p)
             if (pressed) { rect.top += depth * 0.7f; rect.bottom -= depth * 0.3f } else rect.bottom -= depth
             if (shape == KeyShape.KEYCAP && !pressed) rect.inset(dp(1.2f), 0f)
+            // mechanical: the sculpted top sits inside the cap (sides and a sliver of the top show the cap's body)
+            if (shape == KeyShape.MECH) { rect.left += dp(2.6f); rect.right -= dp(2.6f); rect.top += dp(1f) }
+        }
+        if (shape == KeyShape.NEUMORPH && !pressed) {
+            val o = dp(2.2f)
+            p.color = if (dark) 0x8C000000.toInt() else 0x33223355
+            tmp.set(rect); tmp.offset(o, o); c.drawRoundRect(tmp, r, r, p)
+            p.color = if (dark) 0x14FFFFFF else 0xD9FFFFFF.toInt()
+            tmp.set(rect); tmp.offset(-o * 0.8f, -o * 0.8f); c.drawRoundRect(tmp, r, r, p)
         }
         if (shape == KeyShape.TYPEWRITER) {
             p.color = ring(fill, text, dark); c.drawRoundRect(rect, r, r, p)
@@ -62,23 +103,44 @@ class ShapePainter(private val density: Float) {
         }
         return r
     }
-    /** Cyber tab keys are cut at two corners: the face is clipped to that path (caller restores). */
+    /** Path-faced shapes (cyber, squircle, hexagon, cut corners): the face is clipped to its path (caller restores). */
     fun clip(c: Canvas, shape: Int, rect: RectF): Boolean {
-        if (shape != KeyShape.CYBER) return false
-        val k = KeyShape.chamfer(rect.width(), rect.height())
-        path.reset()
-        path.moveTo(rect.left, rect.top); path.lineTo(rect.right - k, rect.top); path.lineTo(rect.right, rect.top + k)
-        path.lineTo(rect.right, rect.bottom); path.lineTo(rect.left + k, rect.bottom); path.lineTo(rect.left, rect.bottom - k); path.close()
-        c.save(); c.clipPath(path); return true
+        if (!KeyShape.pathFace(shape)) { cur = null; return false }
+        val q = cached(shape, rect.width(), rect.height()); cur = q; curX = rect.left; curY = rect.top
+        c.save(); c.translate(curX, curY); c.clipPath(q); c.translate(-curX, -curY); return true
     }
-    /** Edges that belong to the shape (cyber outline, pixel frame, keycap top light). */
-    fun outline(c: Canvas, shape: Int, rect: RectF, r: Float, border: Int, dark: Boolean) {
+    private fun strokeCur(c: Canvas) { val q = cur ?: return; c.save(); c.translate(curX, curY); c.drawPath(q, s); c.restore() }
+    /** Edges that belong to the shape (path outlines, pixel frame, top lights, glass rim, bubble gloss). */
+    fun outline(c: Canvas, shape: Int, rect: RectF, r: Float, border: Int, dark: Boolean, text: Int = if (dark) -1 else 0xFF000000.toInt()) {
         when (shape) {
-            KeyShape.CYBER -> { s.strokeWidth = dp(1.3f); s.color = if (border != 0) border else 0x55888888; c.drawPath(path, s) }
+            KeyShape.CYBER -> { s.strokeWidth = dp(1.3f); s.color = if (border != 0) border else 0x55888888; strokeCur(c) }
+            KeyShape.HEXAGON, KeyShape.OCTAGON -> { s.strokeWidth = dp(1.2f); s.color = if (border != 0) border else (text and 0x00FFFFFF) or 0x3D000000; strokeCur(c) }
+            KeyShape.SQUIRCLE -> if (border != 0) { s.strokeWidth = dp(1f); s.color = border; strokeCur(c) }
             KeyShape.PIXEL -> { s.strokeWidth = dp(1.5f); s.color = if (dark) 0xCC000000.toInt() else 0x99000000.toInt(); c.drawRect(rect, s) }
             KeyShape.KEYCAP, KeyShape.SOFT3D -> {
                 s.strokeWidth = dp(1f); s.color = if (dark) 0x1FFFFFFF else 0x66FFFFFF
                 c.drawLine(rect.left + r, rect.top + dp(1f), rect.right - r, rect.top + dp(1f), s)
+            }
+            KeyShape.MECH -> {
+                s.strokeWidth = dp(1f); s.color = if (dark) 0x26FFFFFF else 0x80FFFFFF.toInt()
+                c.drawLine(rect.left + r, rect.top + dp(1f), rect.right - r, rect.top + dp(1f), s)
+                // the dish of a sculpted keycap: a faint inner ring
+                s.color = if (dark) 0x1AFFFFFF else 0x14000000
+                tmp.set(rect); tmp.inset(dp(3f), dp(3f)); if (tmp.width() > 0f && tmp.height() > 0f) c.drawRoundRect(tmp, r, r, s)
+            }
+            KeyShape.OUTLINE -> { s.strokeWidth = dp(1.5f); s.color = (text and 0x00FFFFFF) or 0x99000000.toInt(); tmp.set(rect); tmp.inset(dp(0.75f), dp(0.75f)); c.drawRoundRect(tmp, r, r, s) }
+            KeyShape.GLASS -> {
+                s.strokeWidth = dp(1f); s.color = if (dark) 0x40FFFFFF else 0xE6FFFFFF.toInt()
+                tmp.set(rect); tmp.inset(dp(0.5f), dp(0.5f)); c.drawRoundRect(tmp, r, r, s)
+                s.color = if (dark) 0x33FFFFFF else 0xFFFFFFFF.toInt()
+                c.drawLine(rect.left + r, rect.top + dp(1.2f), rect.right - r, rect.top + dp(1.2f), s)
+            }
+            KeyShape.BUBBLE -> {
+                // a small shine on the bubble's upper left
+                p.color = if (dark) 0x26FFFFFF else 0x99FFFFFF.toInt()
+                val gw = rect.width() * 0.34f; val gh = rect.height() * 0.2f
+                tmp.set(rect.left + rect.width() * 0.16f, rect.top + rect.height() * 0.1f, rect.left + rect.width() * 0.16f + gw, rect.top + rect.height() * 0.1f + gh)
+                c.drawOval(tmp, p)
             }
         }
     }
@@ -167,6 +229,7 @@ object ToolIcons {
         "resize" -> R.drawable.lc_move_vertical; "floating" -> R.drawable.lc_floating; "layouts" -> R.drawable.lc_globe; "ai" -> R.drawable.lc_sparkles
         "qr" -> R.drawable.lc_qr; "find" -> R.drawable.lc_replace; "secret" -> R.drawable.lc_lock; "incognito" -> R.drawable.lc_eye_off
         "cursor" -> R.drawable.lc_text_cursor; "calc" -> R.drawable.lc_calculator; "convert" -> R.drawable.lc_wand
+        "myinfo" -> R.drawable.lc_id_card
         else -> R.drawable.lc_layout_grid
     }
 }
@@ -419,45 +482,56 @@ object QrMaker {
 
 // =================================================================== Settings previews
 
-/** «কী-গুলোর শেপ» tile: a mini keyboard drawn with the shape (same painter as the keyboard). */
-class ShapePreviewView(ctx: Context, private val t: Theme, private val shape: Int, private val selected: Boolean, private val accent: Int) : View(ctx) {
+/**
+ * «কী-গুলোর শেপ» tile: a few large keys drawn with the shape (same painter as the keyboard). v4.2: a fixed
+ * high-contrast card (mid blue-grey page, white keys with letters, slate specials, blue enter) instead of the
+ * keyboard theme, so pale themes no longer wash the previews out; the chosen card gets a blue ring and a tick.
+ */
+class ShapePreviewView(ctx: Context, @Suppress("UNUSED_PARAMETER") t: Theme, private val shape: Int, private val selected: Boolean, private val accent: Int) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val sp = ShapePainter(d)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val tx = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
     private val r = RectF(); private val bg = RectF()
-    private val rows = intArrayOf(10, 9, 9, 5)
+    private val pal = ShapePreview.palette(shape)
+    private val letters = arrayOf("q", "w", "e", "r", "t", "a", "s", "d", "f", "g")
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); if (w <= 0f) return
-        bg.set(d * 3, d * 3, w - d * 3, h - d * 3)
-        val base = if (android.graphics.Color.alpha(t.bg) < 0xF0) (if (t.dark) 0xFF16181D.toInt() else 0xFFE8EBF1.toInt()) else t.bg
-        p.color = base; c.drawRoundRect(bg, d * 14, d * 14, p)
-        if (selected) { s.color = accent; s.strokeWidth = d * 2.5f; c.drawRoundRect(bg, d * 14, d * 14, s) }
-        val pad = d * 9; val rh = (h - pad * 2) / 4f; val unit = (w - pad * 2) / 10f
-        val key = (t.key and 0x00FFFFFF) or 0xFF000000.toInt(); val spc = (t.special and 0x00FFFFFF) or 0xFF000000.toInt()
-        for (ri in 0 until 4) {
-            val n = rows[ri]
-            val y = pad + ri * rh
-            if (ri < 3) {
-                val x0 = pad + (10 - n) * unit / 2f
-                for (k in 0 until n) {
-                    val special = ri == 2 && (k == 0 || k == n - 1)
-                    r.set(x0 + k * unit + d * 1.2f, y + d * 1.6f, x0 + (k + 1) * unit - d * 1.2f, y + rh - d * 1.6f)
-                    if (ri == 2 && special) { if (k == 0) r.left = pad + d * 1.2f else r.right = w - pad - d * 1.2f }
-                    key(c, r, if (special) spc else key, !special)
-                }
-            } else {
-                val ws = floatArrayOf(1.5f, 1f, 5f, 1f, 1.5f); var x = pad
-                for (k in ws.indices) { r.set(x + d * 1.2f, y + d * 1.6f, x + ws[k] * unit - d * 1.2f, y + rh - d * 1.6f); key(c, r, if (k == 0 || k == 4) spc else key, k == 1 || k == 3); x += ws[k] * unit }
-            }
+        bg.set(d * 2, d * 2, w - d * 2, h - d * 2)
+        p.color = pal.page; c.drawRoundRect(bg, d * 14, d * 14, p)
+        s.color = if (selected) accent else pal.frame; s.strokeWidth = d * (if (selected) 3f else 1f)
+        c.drawRoundRect(bg, d * 14, d * 14, s)
+        val pad = d * 9; val rh = (h - pad * 2) / 3f; val unit = (w - pad * 2) / 5f
+        val gx = d * 2.2f; val gy = d * 2.6f
+        for (ri in 0 until 2) for (k in 0 until 5) {
+            r.set(pad + k * unit + gx, pad + ri * rh + gy, pad + (k + 1) * unit - gx, pad + (ri + 1) * rh - gy)
+            key(c, r, pal.key, true, letters[ri * 5 + k], pal.text)
+        }
+        val y = pad + 2 * rh
+        r.set(pad + gx, y + gy, pad + unit - gx, y + rh - gy); key(c, r, pal.special, false, "⇧", pal.text)
+        r.set(pad + unit + gx, y + gy, pad + 4 * unit - gx, y + rh - gy); key(c, r, pal.key, false, "", pal.text)
+        r.set(pad + 4 * unit + gx, y + gy, w - pad - gx, y + rh - gy); key(c, r, pal.enter, false, "↵", 0xFFFFFFFF.toInt())
+        if (selected) {
+            val cx = w - d * 13; val cy = d * 13
+            p.color = accent; c.drawCircle(cx, cy, d * 9, p)
+            s.color = 0xFFFFFFFF.toInt(); s.strokeWidth = d * 2f; s.strokeCap = Paint.Cap.ROUND
+            c.drawLine(cx - d * 4, cy, cx - d * 1, cy + d * 3, s); c.drawLine(cx - d * 1, cy + d * 3, cx + d * 4.5f, cy - d * 3, s)
+            s.strokeCap = Paint.Cap.BUTT
         }
     }
-    private fun key(c: Canvas, rr: RectF, fill: Int, letter: Boolean) {
-        val rad = sp.face(c, shape, rr, d * 4f, letter, fill, t.text, t.dark, false)
+    private fun key(c: Canvas, rr: RectF, fill0: Int, letter: Boolean, label: String, ink: Int) {
+        val fill = if (fill0 == pal.enter) fill0 else KeyShape.fill(shape, fill0, pal.page, pal.text, false)
+        if (!KeyShape.ownShadow(shape)) { p.color = 0x33000000; rr.offset(0f, d * 1.2f); c.drawRoundRect(rr, d * 5, d * 5, p); rr.offset(0f, -d * 1.2f) }
+        val rad = sp.face(c, shape, rr, d * 5f, letter, if (fill == 0) pal.key else fill, pal.text, false, false)
         val clip = sp.clip(c, shape, rr)
-        p.color = fill; c.drawRoundRect(rr, rad, rad, p)
+        if (fill != 0) { p.color = fill; c.drawRoundRect(rr, rad, rad, p) }
         if (clip) c.restore()
-        sp.outline(c, shape, rr, rad, t.border, t.dark)
+        sp.outline(c, shape, rr, rad, if (shape == KeyShape.CYBER || shape == KeyShape.SQUIRCLE) pal.frame else 0, false, pal.text)
+        if (label.isNotEmpty()) {
+            tx.color = ink; tx.textSize = minOf(rr.height(), rr.width()) * 0.5f
+            c.drawText(label, rr.centerX(), rr.centerY() - (tx.descent() + tx.ascent()) / 2f, tx)
+        }
     }
 }
 

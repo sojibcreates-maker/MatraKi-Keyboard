@@ -96,6 +96,74 @@ class ScreenshotTest {
         shot(a.window.decorView, 1080, "v41-settings-toolbar", 2340)
     }
 
+    /** v4.2: Themes tab (categories, search), key-shape picker, «আমার তথ্য» page and tool, an info chip in the bar, new shapes. */
+    @Test fun v42() { assumeTrue(System.getenv("MATRAKI_SHOTS") == "1"); logged("v42") { v42Shots() } }
+    private fun v42Shots() {
+        val ctx = RuntimeEnvironment.getApplication()
+        InfoStore.keyOverride = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(); InfoStore.reset()
+        InfoStore.save(ctx, listOf(InfoEntry("n1", InfoType.NAME, "", "Md Sojib Hossain"), InfoEntry("n2", InfoType.NAME, "বাড়ি", "মোঃ সজীব হোসেন"),
+            InfoEntry("p1", InfoType.PHONE, "কাতার", "+974 7141 1438"), InfoEntry("e1", InfoType.EMAIL, "", "sojib@example.com"),
+            InfoEntry("e2", InfoType.EMAIL, "অফিস", "sojib.office@example.com"), InfoEntry("a1", InfoType.ADDR, "বাসা", "Ezdan Village 29, Al Wukair, Al Wakrah")))
+        val p = Prefs(ctx)
+        p.introSeen = true; p.appLook = "light"; p.theme = "rose"; p.keyShape = KeyShape.SQUIRCLE; p.rimOn = false; p.rgbLabels = false
+        p.themeFavs = listOf("m4_dark", "aurora", "c_pixel"); p.themeRecent = listOf("rose", "m4_light", "ocean")
+        val show = SettingsActivity::class.java.getDeclaredMethod("show", Int::class.javaPrimitiveType).apply { isAccessible = true }
+        fun themesPage(cat: String, q: String, name: String): android.widget.LinearLayout {
+            p.themeCat = cat
+            val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+            SettingsActivity::class.java.getDeclaredField("themeQuery").apply { isAccessible = true }.set(a, q)
+            show.invoke(a, 1)
+            val body = SettingsActivity::class.java.getDeclaredField("body").apply { isAccessible = true }.get(a) as android.widget.FrameLayout
+            val page = (body.getChildAt(0) as android.widget.ScrollView).getChildAt(0) as android.widget.LinearLayout
+            shot(page, 1080, name)
+            return page
+        }
+        val page = themesPage(ThemeCats.ALL, "", "v42-settings-themes")
+        themesPage(ThemeCats.DARK, "", "v42-settings-themes-dark")
+        themesPage(ThemeCats.ALL, "eid", "v42-settings-themes-search")
+        // the key-shape picker card on its own
+        for (i in 0 until page.childCount) {
+            val c = page.getChildAt(i) as? android.widget.LinearLayout ?: continue
+            val t = (c.getChildAt(0) as? android.widget.TextView)?.text?.toString() ?: continue
+            if (t == "কী-গুলোর শেপ") { shot(c, 1040, "v42-keyshape-picker"); break }
+        }
+        // Settings › «আমার তথ্য»
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        show.invoke(a, 2)
+        val entries = SettingsActivity::class.java.getDeclaredField("entries").apply { isAccessible = true }.get(a) as List<*>
+        SettingsActivity::class.java.declaredMethods.first { it.name == "openSub" }.apply { isAccessible = true }.invoke(a, entries.first { it.toString().contains("id=myinfo,") })
+        shot(a.window.decorView, 1080, "v42-settings-myinfo", 2340)
+        // the keyboard with an info chip in the bar, the «আমার তথ্য» tool, and new shapes
+        p.theme = "m4_light"; p.keyShape = KeyShape.NORMAL; p.mode = "ENGLISH"; p.startMode = "LAST"
+        fun kbIn(type: Int): Pair<MatraKiIME, View> {
+            val act = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val et = android.widget.EditText(act).apply { inputType = type }; act.setContentView(et)
+            val info = EditorInfo().apply { inputType = type; packageName = "com.example" }
+            val ic = et.onCreateInputConnection(EditorInfo().apply { inputType = type })
+            val ime = Robolectric.buildService(MatraKiIME::class.java).create().get()
+            val v = ime.onCreateInputView(); ime.setInputView(v)
+            for ((n, value) in listOf("mStartedInputConnection" to ic, "mInputEditorInfo" to info))
+                android.inputmethodservice.InputMethodService::class.java.getDeclaredField(n).apply { isAccessible = true }.set(ime, value)
+            ime.onStartInputView(info, false)
+            return ime to v
+        }
+        val flush = MatraKiIME::class.java.getDeclaredMethod("flushSugg").apply { isAccessible = true }
+        val (ime, v) = kbIn(android.text.InputType.TYPE_CLASS_TEXT)
+        for (ch in "Hi Md So") { ime.onText(ch.toString()); flush.invoke(ime) }
+        shot(v, 1080, "v42-candidate-info-chip")
+        val (ime2, v2) = kbIn(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        shot(v2, 1080, "v42-candidate-email-field")
+        for (ch in "abc@g") { ime2.onText(ch.toString()) }
+        shot(v2, 1080, "v42-candidate-email-domain")
+        MatraKiIME::class.java.getDeclaredMethod("onTool", String::class.java).apply { isAccessible = true }.invoke(ime, "myinfo")
+        shot(v, 1080, "v42-myinfo-tool")
+        for ((shape, theme) in listOf(KeyShape.SQUIRCLE to "m4_light", KeyShape.HEXAGON to "m4_dark", KeyShape.BUBBLE to "c_pink", KeyShape.NEUMORPH to "m4_light",
+                KeyShape.OUTLINE to "m4_dark", KeyShape.GLASS to "aurora", KeyShape.FLAT to "snow", KeyShape.OCTAGON to "graphite", KeyShape.MECH to "c_choco")) {
+            p.keyShape = shape; keyboard(theme, "v42-keyboard-" + KeyShape.labels[shape].second.lowercase().replace(Regex("[^a-z0-9]+"), "-"))
+        }
+        p.keyShape = KeyShape.NORMAL
+    }
+
     /** v4.1.1: the redesigned intro, every slide, light and dark (voice button on; slide 3 with it off). */
     @Test fun intro() { assumeTrue(System.getenv("MATRAKI_SHOTS") == "1"); logged("intro") { introShots() } }
     private fun introShots() {

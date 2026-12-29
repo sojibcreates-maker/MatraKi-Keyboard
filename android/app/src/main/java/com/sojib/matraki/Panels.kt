@@ -390,8 +390,22 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
         return pool[i]
     }
 
-    fun showCandidates(words: List<String>, default: Int) {
-        lastWords = words; lastDefault = default
+    /** v4.2 special chips («আমার তথ্য», e-mail domain, «=» answer): an outlined accent chip with the type's icon. */
+    private val xBg by lazy { Ui.bgStroke((th.accent and 0x00FFFFFF) or 0x1F000000, hBar / 2f, (th.accent and 0x00FFFFFF) or 0xCC000000.toInt(), Ui.dp(ctx, 1.2f)) }
+    private val xIcons = arrayOfNulls<android.graphics.drawable.Drawable>(8)
+    private fun xIcon(kind: Int): android.graphics.drawable.Drawable? {
+        if (kind !in 1..7) return null
+        xIcons[kind]?.let { return it }
+        val res = when (kind) { 1 -> R.drawable.lc_user; 2 -> R.drawable.lc_phone; 3 -> R.drawable.lc_mail; 4 -> R.drawable.lc_map_pin; 5 -> R.drawable.lc_mail; 6 -> R.drawable.lc_calculator; else -> R.drawable.lc_clock }
+        val dr = runCatching { ctx.getDrawable(res)?.mutate() }.getOrNull() ?: return null
+        dr.setTint(th.accent); val sz = Ui.dp(ctx, 16f); dr.setBounds(0, 0, sz, sz)
+        xIcons[kind] = dr; return dr
+    }
+    /** Kinds of the chips last shown (0 = a normal word), so a tap or a screenshot can tell them apart. */
+    var lastKinds: IntArray? = null; private set
+
+    fun showCandidates(words: List<String>, default: Int, kinds: IntArray? = null) {
+        lastWords = words; lastDefault = default; lastKinds = kinds
         if (words.isEmpty()) { showTools(); return }
         toolsShown = false; menuBtn.setImageResource(R.drawable.lc_layout_grid)
         list.removeAllViews()
@@ -403,7 +417,15 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
             val t = w.replace('\n', ' ').let { if (it.length > 28) it.take(26) + "…" else it }
             tv.text = t
             tv.typeface = if (Ui.bangla != null && t.any { it in '\u0980'..'\u09FF' }) Ui.bangla else if (i == default) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            if (i == default) { tv.setTextColor(th.accentText); tv.background = defBg } else { tv.setTextColor(th.text); tv.background = null }
+            val kind = kinds?.getOrNull(i) ?: 0
+            if (kind > 0) {
+                tv.setTextColor(th.text); tv.background = xBg
+                if (tv.typeface == Typeface.DEFAULT_BOLD) tv.typeface = Typeface.DEFAULT
+                tv.setCompoundDrawablesRelative(xIcon(kind), null, null, null); tv.compoundDrawablePadding = Ui.dp(ctx, 6f)
+            } else {
+                if (tv.compoundDrawablesRelative[0] != null) tv.setCompoundDrawablesRelative(null, null, null, null)
+                if (i == default) { tv.setTextColor(th.accentText); tv.background = defBg } else { tv.setTextColor(th.text); tv.background = null }
+            }
             tv.minWidth = if (words.size <= 3) avail / words.size - pad else third
             tv.minimumWidth = tv.minWidth
             list.addView(tv, LayoutParams(LayoutParams.WRAP_CONTENT, hBar - pad * 2).apply { setMargins(pad / 2, pad, pad / 2, pad) })

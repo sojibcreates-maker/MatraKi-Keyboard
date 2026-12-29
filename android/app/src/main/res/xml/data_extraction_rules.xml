@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v4.2 (Android 12+): «আমার তথ্য» is left out of cloud backup and of phone-to-phone transfer -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="matraki_info.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="matraki_info.xml" />
+    </device-transfer>
+</data-extraction-rules>

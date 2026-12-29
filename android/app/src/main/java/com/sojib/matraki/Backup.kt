@@ -19,10 +19,11 @@ object Backup {
 
     class Bad(val bn: String, val en: String) : Exception(en)
 
-    class Data(val prefs: Map<String, Any?>, val files: Map<String, String>, val made: Long, val appVersion: String)
+    /** [info]: v4.2 «আমার তথ্য» entries, present only when the user ticked «আমার তথ্য-ও রাখুন» while saving. */
+    class Data(val prefs: Map<String, Any?>, val files: Map<String, String>, val made: Long, val appVersion: String, val info: List<InfoEntry> = emptyList())
 
     /** Prefs values: Boolean, Int, Long, Float, String, Set<String>. Longs, floats and sets are tagged (v1 format kept). */
-    fun export(prefs: Map<String, *>, files: Map<String, String>, includeKey: Boolean, appVersion: String, now: Long): String {
+    fun export(prefs: Map<String, *>, files: Map<String, String>, includeKey: Boolean, appVersion: String, now: Long, info: List<InfoEntry>? = null): String {
         val p = LinkedHashMap<String, Any?>()
         for ((k, v) in prefs.entries.sortedBy { it.key }) {
             if (k == "groq_key") { if (includeKey && v is String && v.isNotBlank()) p[k] = v; continue }
@@ -37,7 +38,10 @@ object Backup {
         }
         val f = LinkedHashMap<String, Any?>()
         for (n in FILES) files[n]?.let { f[n] = it }
-        return JsonLite.write(linkedMapOf("app" to APP, "version" to VERSION, "made" to now, "appVersion" to appVersion, "prefs" to p, "files" to f))
+        val root = linkedMapOf<String, Any?>("app" to APP, "version" to VERSION, "made" to now, "appVersion" to appVersion, "prefs" to p, "files" to f)
+        // v4.2: «আমার তথ্য» only when asked for (plain text inside the file: the user is warned before saving)
+        if (!info.isNullOrEmpty()) root["info"] = InfoCodec.encode(info)
+        return JsonLite.write(root)
     }
 
     /** Reads and checks a backup; throws [Bad] with a Bangla and an English reason. */
@@ -70,7 +74,8 @@ object Backup {
         if (prefs["groq_key"].let { it != null && (it !is String || !it.startsWith("gsk_") || it.length > 200) }) prefs.remove("groq_key")
         val files = LinkedHashMap<String, String>()
         (root["files"] as? Map<*, *>)?.forEach { (n, c) -> if (n is String && n in FILES && c is String && c.length < MAX_BYTES) files[n] = c }
-        return Data(prefs, files, root["made"] as? Long ?: 0L, root["appVersion"] as? String ?: "")
+        val info = InfoCodec.decode(root["info"] as? String)
+        return Data(prefs, files, root["made"] as? Long ?: 0L, root["appVersion"] as? String ?: "", info)
     }
 
     /** Lines "key…\tnumber": the bigger number wins (a negative «forgotten» mark on this phone stays); else this phone's line wins. */
@@ -139,6 +144,13 @@ object Backup {
     /** Keys a replace keeps from this phone (not in backups). */
     fun keepOnReplace(k: String) = skip(k) || k == "groq_key" || k == "intro_seen"
 
+    /** v4.2 «আমার তথ্য» after a restore: replace takes the file's list (when it has one); merge adds entries not here yet. */
+    fun mergeInfo(cur: List<InfoEntry>, add: List<InfoEntry>, replace: Boolean): List<InfoEntry> {
+        if (add.isEmpty()) return cur
+        if (replace) return add.take(InfoCodec.MAX)
+        return (cur + add.filter { a -> cur.none { it.type == a.type && it.value == a.value } }).take(InfoCodec.MAX)
+    }
+
     fun summary(d: Data, en: Boolean): String {
         fun cnt(n: String) = d.files[n]?.lines()?.count { it.isNotBlank() && !it.startsWith("#") } ?: 0
         val words = cnt("user_bn.txt") + cnt("user_en.txt")
@@ -147,9 +159,9 @@ object Backup {
             else java.util.Calendar.getInstance().apply { timeInMillis = d.made }.let { SmartTools.banglaDate(it).substringBefore(',') }
         fun n(x: Int) = if (en) x.toString() else SmartTools.bnDigits(x.toString())
         return if (en) "Made ${date}${if (d.appVersion.isNotEmpty()) " (v${d.appVersion})" else ""}: ${n(d.prefs.size)} settings, ${n(words)} learned words, ${n(snips)} shortcuts" +
-            (if (d.prefs.containsKey("groq_key")) ", includes a Groq key" else "") + "."
+            (if (d.prefs.containsKey("groq_key")) ", includes a Groq key" else "") + (if (d.info.isNotEmpty()) ", ${n(d.info.size)} of «My details»" else "") + "."
         else "তৈরি ${date}${if (d.appVersion.isNotEmpty()) " (v${d.appVersion})" else ""}: ${n(d.prefs.size)}টি সেটিং, ${n(words)}টি শেখা শব্দ, ${n(snips)}টি শর্টকাট" +
-            (if (d.prefs.containsKey("groq_key")) ", Groq কী-সহ" else "") + "।"
+            (if (d.prefs.containsKey("groq_key")) ", Groq কী-সহ" else "") + (if (d.info.isNotEmpty()) ", «আমার তথ্য»-এর ${n(d.info.size)}টি" else "") + "।"
     }
 
     fun fileName(now: Long) = "matraki-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now)) + ".matraki"

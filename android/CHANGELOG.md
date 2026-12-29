@@ -1,3 +1,20 @@
+## 4.2 (code 42) · 2026-12-29
+বাংলা
+• «আমার তথ্য»: যত খুশি নাম, ফোন, ইমেইল, ঠিকানা, নিজের লেবেলসহ (বাড়ি/অফিস); সেটিংস › «আমার তথ্য»। লেখার সময় যেকোনো শব্দের প্রথম ২টি অক্ষর (বাংলা/ইংরেজি, ফনেটিকে রূপান্তরের আগের অক্ষরও) বা নম্বরের ২টি সংখ্যা (স্পেস, +, - বাদে) মিললে বারে আলাদা চিপ (ধরন অনুযায়ী আইকন), ট্যাপে পুরোটা। ইমেইলের ঘরে শুধু ইমেইল, ফোন/নম্বরের ঘরে শুধু নম্বর, ঠিকানা/নামের ঘরে সেটা আগে; খালি ঘরে নিজে থেকেই। পাসওয়ার্ডের ঘরে ও প্রাইভেট মোডে কিছুই না। টুলবারে «আমার তথ্য» টুল (সব তথ্য + তারিখ ও সময়)।
+• নিরাপত্তা: Android Keystore-এর AES-256-GCM চাবিতে তালাবদ্ধ, আলাদা ফাইলে; ফোনের ক্লাউড ব্যাকআপ ও ফোন-বদলে যায় না; মাত্রাকির ব্যাকআপে শুধু «আমার তথ্য-ও রাখুন» বেছে নিলে (সতর্কবার্তাসহ)। আগের @name/@phone/@email/@addr তথ্য নিজে থেকে এখানে চলে আসে।
+• স্মার্ট: 12*5= লিখলে «= 60» চিপ; ইমেইলে @ এর পরে ডোমেইন (নিজের ডোমেইন আগে); কপি করা OTP ২ মিনিট; @phone ইত্যাদিতে সব সেভ করা তথ্য।
+• থিম ট্যাব: খোঁজ, বিভাগ, ★ প্রিয় (চেপে ধরুন), সম্প্রতি ব্যবহৃত।
+• ৯টি নতুন কী-শেপ (মোট ১৭); শেপ প্রিভিউ এখন স্থির উচ্চ-কনট্রাস্ট কার্ডে (নীলচে-ধূসর পটে সাদা কী, অক্ষরসহ, বাছাইয়ে নীল রিং ও টিক)।
+• ভয়েস গাইড মিডিয়া স্ট্রিমে (USAGE_MEDIA), ভাইব্রেটেও বাজে; সাইলেন্ট, DND বা মিডিয়া ভলিউম ০ হলে চুপ। ৪.১.১-এর আগের সংস্করণ থেকে আপডেট হলে পরিচিতি একবার দেখায়।
+
+English
+- `V42.kt` (pure, `V42Test`): `InfoType`/`InfoEntry`/`InfoCodec`, `InfoMatch` (field rules from inputType, word-start / multi-word / digit matching, ranking, offers, @alias), `AesGcm`, `Smart42` (trailing `=`, e-mail domains, `OTP_WINDOW_MS` 120 s), `ThemeCats`, `ShapePreview`, `ShapeTheme`, `ThemeSig`, `IntroGate`.
+- `V42Store.kt` `InfoStore`: Keystore key `matraki_info_v1`, sealed blob in `matraki_info.xml` (excluded by `backup_rules.xml` / `data_extraction_rules.xml`), in-memory copy, legacy `me_*` migration. `V42Views.kt` `MyInfoPanel`. `Backup` optional `info` (format version unchanged).
+- IME: special chips (`Xchip`) in front of the strip (composing and straight-typed fields), CandidateBar kinds with outlined accent chips + icons. KeyShape 8–16 with `ShapePainter` path cache per shape and key size; outline / glass / neumorphic / flat via `ShapeTheme.adapt` (cached).
+- Startup: the input view was rebuilt on every field with a custom-colour theme (identity hash in the view signature); now `ThemeSig` hashes the colours.
+- VoiceGuide: USAGE_MEDIA + CONTENT_TYPE_SPEECH, pre-26 focus on STREAM_MUSIC, `allowed(ringer, filter, musicVolume)`. `Prefs.introVersion` + `IntroGate`.
+- Tests: `V42Test`, `V42ImeTest` (Robolectric, real EditText), `V411IntroTest` updated, `ScreenshotTest.v42`. No new permissions. versionCode 42, versionName 4.2.
+
 ## 4.1.1 (code 41) · 2026-12-29
 বাংলা
 • নতুন পরিচিতি (৫টি স্লাইড): v4-এর হালকা চেহারা, নীল অ্যাকসেন্ট; অ্যাপের চেহারা গাঢ় বা অটো হলে পরিচিতিও তাই; প্রতি স্লাইডে ছোট লাইভ ডেমো (সুইচ, ami → আমি সাজেশন, থিম, ভয়েস তরঙ্গ)। সব বাংলা টিরো বাংলা রেগুলারে।

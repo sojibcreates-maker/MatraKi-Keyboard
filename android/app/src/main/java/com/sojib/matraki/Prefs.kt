@@ -307,7 +307,10 @@ class Prefs(ctx: Context) {
     /** v4.1.1 «ভয়েস গাইড»: spoken Bangla help in the intro and setup ([VoiceGuide]); on by default. */
     var voiceGuide: Boolean get() = sp.getBoolean("voice_guide", true); set(v) = sp.edit().putBoolean("voice_guide", v).apply()
     /** v3.15 first-open intro slideshow shown */
-    var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
+    var introSeen: Boolean get() = sp.getBoolean("intro_seen", false)
+        set(v) { val e = sp.edit().putBoolean("intro_seen", v); if (v) e.putInt("intro_ver", IntroGate.CURRENT); e.apply() }
+    /** v4.2: which intro the user last finished (0 = before 4.1.1, i.e. never saw the voice intro). */
+    val introVersion: Int get() = sp.getInt("intro_ver", 0)
     /** v3.17: the app (Settings) takes the keyboard theme's colours; off = the premium light look. */
     /** v4.0 app look: light (default), dark, auto (follows the phone), lux (the v3.17 ivory and gold). */
     var appLook: String get() = sp.getString("app_look", "light") ?: "light"; set(v) = sp.edit().putString("app_look", v).apply()
@@ -367,6 +370,12 @@ class Prefs(ctx: Context) {
     var mePhone: String get() = sp.getString("me_phone", "") ?: ""; set(v) = sp.edit().putString("me_phone", v).apply()
     var meEmail: String get() = sp.getString("me_email", "") ?: ""; set(v) = sp.edit().putString("me_email", v).apply()
     var meAddr: String get() = sp.getString("me_addr", "") ?: ""; set(v) = sp.edit().putString("me_addr", v).apply()
+    /** v4.2 «আমার তথ্য»: show matching saved details in the bar while typing (the list itself is in [InfoStore]). */
+    var infoChips: Boolean get() = sp.getBoolean("info_chips", true); set(v) = sp.edit().putBoolean("info_chips", v).apply()
+    /** v4.2 Settings › থিম: favourite themes, recently used ones (newest first) and the open category ([ThemeCats]). */
+    var themeFavs: List<String> get() = ThemeCats.parseList(sp.getString("theme_favs", "")); set(v) = sp.edit().putString("theme_favs", v.joinToString(",")).apply()
+    var themeRecent: List<String> get() = ThemeCats.parseList(sp.getString("theme_recent", "")); set(v) = sp.edit().putString("theme_recent", v.joinToString(",")).apply()
+    var themeCat: String get() = sp.getString("theme_cat", ThemeCats.ALL) ?: ThemeCats.ALL; set(v) = sp.edit().putString("theme_cat", v).apply()
     /** v3.20: a typed word that is one of the user's shortcuts (without «!») offers its text in the bar. */
     // v3.21 private mode: on by itself in password / «no personalized learning» fields (the manual switch is incognito)
     var privateAuto: Boolean get() = sp.getBoolean("private_auto", true); set(v) = sp.edit().putBoolean("private_auto", v).apply()

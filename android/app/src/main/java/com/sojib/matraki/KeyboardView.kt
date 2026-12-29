@@ -84,6 +84,13 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     /** The phone's animator scale (0 = still rainbow, no frames). */
     var animScale = 1f
     private val shapes = ShapePainter(ctx.resources.displayMetrics.density)
+    /** v4.2: the theme as the key shape draws it (outline / glass / neumorphic / flat change the fills), made once per change. */
+    private var ftSrc: Theme? = null; private var ftShape = -1; private var ftOut: Theme? = null
+    private fun faceTheme(): Theme {
+        val t = theme; val o = ftOut
+        if (o != null && ftSrc === t && ftShape == keyShape) return o
+        return ShapeTheme.adapt(t, keyShape).also { ftSrc = t; ftShape = keyShape; ftOut = it }
+    }
     private var rgbShader: Shader? = null
     private var rgbW = 0; private var rgbDark = false
     private val rgbMatrix = Matrix()
@@ -305,34 +312,37 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         if (shp == KeyShape.NORMAL) { drawFace(c, k, ri, isPressed, r, true); return }
         // v4.1 key shapes: the face is reshaped (pill, rectangle, round typewriter letters…) over its 3D skirt
         val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0) || k.type == KType.LANG
-        val under = when { isPressed -> theme.keyPressed; accentKey -> theme.accent; isSpecial(k) -> theme.special; else -> theme.key }
+        val ft = faceTheme()
+        val under = when { isPressed -> ft.keyPressed; accentKey -> ft.accent; isSpecial(k) -> ft.special; else -> ft.key }
         val letter = (k.type == KType.CHAR || k.type == KType.PUNCT) && ri != numberRowIndex
         r = shapes.face(c, shp, rect, dp(radiusDp), letter, under, theme.text, theme.dark, isPressed)
         val clipped = shapes.clip(c, shp, rect)
-        drawFace(c, k, ri, isPressed, r, KeyShape.depthDp(shp) == 0f)
+        drawFace(c, k, ri, isPressed, r, !KeyShape.ownShadow(shp))
         if (clipped) c.restore()
-        shapes.outline(c, shp, rect, r, theme.border, theme.dark)
+        shapes.outline(c, shp, rect, r, ft.border, theme.dark, theme.text)
     }
 
     /** The key face in [rect] with corner [r] (the v4.0 drawing); [shadow] = draw the soft drop shadow. */
     private fun drawFace(c: Canvas, k: Key, ri: Int, isPressed: Boolean, r: Float, shadow: Boolean) {
+        val ft = faceTheme()
         val accentKey = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
         val fill = when {
-            isPressed -> theme.keyPressed
+            isPressed -> ft.keyPressed
             accentKey -> theme.accent
-            isSpecial(k) -> theme.special
-            else -> theme.key
+            isSpecial(k) -> ft.special
+            else -> ft.key
         }
-        val modern = keyStyle == 1
-        if (theme.shadow != 0 && shadow) { val o = if (modern) dp(1.6f) else dp(1.2f); paint.color = theme.shadow; rect.offset(0f, o); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -o) }
+        val modern = keyStyle == 1 && keyShape != KeyShape.FLAT
+        if (ft.shadow != 0 && shadow) { val o = if (modern) dp(1.6f) else dp(1.2f); paint.color = ft.shadow; rect.offset(0f, o); c.drawRoundRect(rect, r, r, paint); rect.offset(0f, -o) }
         if (k.type == KType.ENTER || k.type == KType.SHIFT || k.type == KType.DELETE) {
             val brass1 = theme.accent; val brass2 = blend(theme.accent, 0xFF000000.toInt(), 0.24f)
-            val sp1 = blend(theme.special, 0xFFFFFFFF.toInt(), 0.06f); val sp2 = blend(theme.special, 0xFF000000.toInt(), 0.10f)
+            val sp1 = blend(ft.special, 0xFFFFFFFF.toInt(), 0.06f); val sp2 = blend(ft.special, 0xFF000000.toInt(), 0.10f)
             val gold = k.type == KType.ENTER || (k.type == KType.SHIFT && shift > 0)
             if (gold) gradKey(c, rect, r, brass1, brass2, isPressed)
             else {
-                gradKey(c, rect, r, if (isPressed) theme.keyPressed else sp1, if (isPressed) theme.keyPressed else sp2, false, 0x0FFFFFFF)
-                if (borders && theme.border != 0) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+                if ((ft.special ushr 24) != 0xFF) { paint.color = if (isPressed) ft.keyPressed else ft.special; if (paint.color != 0) c.drawRoundRect(rect, r, r, paint) }
+                else gradKey(c, rect, r, if (isPressed) ft.keyPressed else sp1, if (isPressed) ft.keyPressed else sp2, false, 0x0FFFFFFF)
+                if (borders && ft.border != 0) { stroke.color = ft.border; c.drawRoundRect(rect, r, r, stroke) }
             }
             val tint = if (gold) theme.accentText else theme.text
             val icon = when (k.type) {
@@ -346,10 +356,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
         if (ri == numberRowIndex && k.type == KType.CHAR) {
             // v3.15 number row: a full, filled key (soft top-to-bottom gradient like the other keys) with bold digits
-            val top = if (isPressed) theme.keyPressed else Themes.lift(theme.key, theme.text, theme.dark)
-            val bot = if (isPressed) theme.keyPressed else theme.key
+            val top = if (isPressed) ft.keyPressed else Themes.lift(ft.key, theme.text, theme.dark)
+            val bot = if (isPressed) ft.keyPressed else ft.key
             gradKey(c, rect, r, top, bot, false, 0)
-            if (borders && theme.border != 0) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+            if (borders && ft.border != 0) { stroke.color = ft.border; c.drawRoundRect(rect, r, r, stroke) }
             val d = labelFor(k)
             text.color = theme.text
             text.textSize = sp(19f) * textScale
@@ -362,7 +372,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         // v3.24 modern keys: a soft top-lit gradient instead of a flat fill, medium-weight Latin letters
         if (modern && !accentKey && (fill ushr 24) == 0xFF) gradKey(c, rect, r, if (isPressed) fill else Themes.lift(fill, theme.text, theme.dark), fill, false, 0)
         else { paint.color = fill; c.drawRoundRect(rect, r, r, paint) }
-        if (borders && theme.border != 0 && !accentKey) { stroke.color = theme.border; c.drawRoundRect(rect, r, r, stroke) }
+        if (borders && ft.border != 0 && !accentKey) { stroke.color = ft.border; c.drawRoundRect(rect, r, r, stroke) }
         val lbl = labelFor(k)
         text.color = if (accentKey) theme.accentText else theme.text
         text.isFakeBoldText = false

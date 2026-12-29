@@ -10,7 +10,10 @@ import android.media.MediaPlayer
 /**
  * v4.1.1 «ভয়েস গাইড»: short Bangla voice clips (Ogg Vorbis in assets/voice/) for the intro slides and the setup
  * steps. One clip at a time: a new clip stops the one before it. Silent when the guide is off ([Prefs.voiceGuide]),
- * when the phone's ringer is on silent / vibrate, or when Do Not Disturb filters sound. A missing or unreadable clip is
+ * when the phone's ringer is on silent, when Do Not Disturb filters sound, or when the media volume is 0. v4.2: played
+ * on the media stream (USAGE_MEDIA; the v4.1.1 USAGE_ASSISTANCE_SONIFICATION went to the system-sound stream, which
+ * many phones keep at 0 or tie to the ringer, so the Nothing Phone (3a) heard nothing), and it plays on vibrate too:
+ * the clips are guidance the user asked for. A missing or unreadable clip is
  * skipped without a word (the update-ready / done clips are not recorded yet; their hooks are already called).
  */
 class VoiceGuide(ctx: Context) {
@@ -23,14 +26,21 @@ class VoiceGuide(ctx: Context) {
         const val EVENT_DONE = "event_done"
         fun path(name: String) = "voice/$name.ogg"
 
-        /** Whether the phone wants sound now: ringer normal and no Do Not Disturb filter. */
+        /**
+         * v4.2 rule: not on silent (vibrate is fine), no Do Not Disturb filter (UNKNOWN = the service could not tell,
+         * treated as none), and the media volume above 0.
+         */
+        fun allowed(ringer: Int, filter: Int, musicVolume: Int): Boolean =
+            ringer != AudioManager.RINGER_MODE_SILENT &&
+                (filter == NotificationManager.INTERRUPTION_FILTER_ALL || filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) &&
+                musicVolume > 0
+
+        /** Whether the phone wants the guide's sound now ([allowed] on the phone's current state). */
         fun audible(ctx: Context): Boolean = runCatching {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            if (am != null && am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@runCatching false
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            val f = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
-            // UNKNOWN (0) = the notification service could not tell; treat it as no filter
-            f == NotificationManager.INTERRUPTION_FILTER_ALL || f == NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            allowed(am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL, nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL,
+                am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 1)
         }.getOrDefault(false)
 
         /** Whether the clip is bundled (cheap: lists the folder once). */
@@ -42,9 +52,11 @@ class VoiceGuide(ctx: Context) {
     private val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var mp: MediaPlayer? = null
     private var focus: AudioFocusRequest? = null
-    private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+    private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val focusListener = AudioManager.OnAudioFocusChangeListener { ch -> if (ch < 0) stop() }
+    /** The attributes clips play with (media stream, speech). */
+    val usage: Int get() = attrs.usage
     /** The clip now playing (or preparing), null when quiet. */
     var current: String? = null; private set
 
@@ -91,7 +103,7 @@ class VoiceGuide(ctx: Context) {
                 a.requestAudioFocus(r) != AudioManager.AUDIOFOCUS_REQUEST_FAILED
             } else {
                 @Suppress("DEPRECATION")
-                a.requestAudioFocus(focusListener, AudioManager.STREAM_SYSTEM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) != AudioManager.AUDIOFOCUS_REQUEST_FAILED
+                a.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) != AudioManager.AUDIOFOCUS_REQUEST_FAILED
             }
         }.getOrDefault(true)
     }

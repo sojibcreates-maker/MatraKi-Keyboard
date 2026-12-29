@@ -37,8 +37,8 @@ class V41ImeTest {
         val p = Prefs(RuntimeEnvironment.getApplication())
         for (shape in KeyShape.ids) {
             p.keyShape = shape; p.popupShape = PopupShape.ids[shape % PopupShape.ids.size]; p.rgbLabels = shape % 2 == 0
-            p.rimOn = shape != 0; p.rimStyle = RimFx.ids[shape % RimFx.ids.size]; p.keyAnim = KeyAnim.ids[shape + 1]
-            p.theme = listOf("m4_light", "c_typewriter", "c_cyber", "c_choco", "m4_dark", "c_pink", "c_pixel", "c_rgb")[shape]
+            p.rimOn = shape != 0; p.rimStyle = RimFx.ids[shape % RimFx.ids.size]; p.keyAnim = KeyAnim.ids[(shape + 1) % KeyAnim.ids.size]
+            p.theme = listOf("m4_light", "c_typewriter", "c_cyber", "c_choco", "m4_dark", "c_pink", "c_pixel", "c_rgb")[shape % 8]
             val (_, v) = ime()
             draw(v)
         }

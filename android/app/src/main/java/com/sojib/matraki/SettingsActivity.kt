@@ -30,6 +30,8 @@ class SettingsActivity : Activity() {
     companion object {
         /** v4.1: the keyboard's «থিম» shortcut opens this tab directly. */
         const val EXTRA_TAB = "matraki_tab"
+        /** v4.2: the keyboard's «আমার তথ্য» › «সম্পাদনা» opens that settings page directly. */
+        const val EXTRA_SUB = "matraki_sub"
     }
     private lateinit var prefs: Prefs
     private lateinit var th: Theme
@@ -59,6 +61,10 @@ class SettingsActivity : Activity() {
     private var animDemo = false
     /** v3.21 backup: put the Groq key in the file too (off by default, not remembered) */
     private var backupKey = false
+    /** v4.2 backup: put «আমার তথ্য» in the file too (off by default, not remembered; warned) */
+    private var backupInfo = false
+    /** v4.2 Settings › থিম search text (kept while the tab is rebuilt) */
+    private var themeQuery = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,11 +73,13 @@ class SettingsActivity : Activity() {
         tiro = Ui.bnFont(this, "tiro")
         tab = savedInstanceState?.getInt("tab") ?: intent?.getIntExtra(EXTRA_TAB, 0)?.coerceIn(0, 2) ?: 0
         // v3.15: a short intro slideshow the first time the app opens (again from Settings › «পরিচিতি আবার দেখুন»)
-        if (!prefs.introSeen && savedInstanceState == null) showIntro() else buildShell()
+        // v4.2: also once after an update from a version before the 4.1.1 voice intro ([IntroGate])
+        if (IntroGate.shouldShow(prefs.introSeen, prefs.introVersion) && savedInstanceState == null) showIntro() else buildShell()
         Updater.schedule(this)
         Updater.cleanup(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && prefs.updNotify && !prefs.updAskedNotif) { prefs.updAskedNotif = true; askNotifPermission() }
         handleUpdateIntent(intent)
+        handleSubIntent(intent)
         Updater.checkOnOpen(this) { runOnUiThread { if (subPage == "update") renderUpdate() } }
     }
 
@@ -80,6 +88,15 @@ class SettingsActivity : Activity() {
         val t = i?.getIntExtra(EXTRA_TAB, -1) ?: -1
         if (t in 0..2 && !introOn && ::body.isInitialized) { i?.removeExtra(EXTRA_TAB); show(t) }
         handleUpdateIntent(i)
+        handleSubIntent(i)
+    }
+
+    private fun handleSubIntent(i: Intent?) {
+        val id = i?.getStringExtra(EXTRA_SUB) ?: return
+        i.removeExtra(EXTRA_SUB)
+        val e = entries.firstOrNull { it.id == id } ?: return
+        if (introOn) closeIntro()
+        tab = 2; show(2); openSub(e)
     }
 
     /** Opens the Updates page when asked (older notifications did this). */
@@ -326,26 +343,8 @@ class SettingsActivity : Activity() {
             L("চালু করলে এই অ্যাপ কিবোর্ডের থিমের রং নেবে। বন্ধ থাকলে ওপরে বাছা চেহারা।", "On: this app takes the keyboard theme's colours. Off: the look chosen above.")) {
             prefs.appFollowTheme = it; tab = 1; ui.postDelayed({ buildShell() }, 190)
         }
-        // v3.15: themes in clear sections, each tile a live mini keyboard drawn with the theme's own art
-        val subs = mapOf("modern" to L("পরিষ্কার, আধুনিক রং ও গ্রেডিয়েন্ট", "Clean modern colours and gradients"),
-            "color" to L("হালকা ও গাঢ় রঙিন থিম", "Soft and deep colour themes"),
-            "bd" to L("শহীদ মিনার, স্মৃতিসৌধ, বিজয়ের আতশবাজি; পতাকার সবুজ ও লাল", "Shaheed Minar, National Memorial, victory fireworks; flag green and red"),
-            "fest" to L("আলপনা, গাঁদা ফুল, কদম ফুল, ধানের শীষ, ঘুড়ি", "Alpona, marigolds, kadam flowers, paddy, kites"),
-            "islamic" to L("চাঁদ-তারা, লণ্ঠন, জ্যামিতিক নকশা, মসজিদের গম্বুজ", "Crescent and stars, lanterns, geometric patterns, domes"),
-            "minimal" to L("শান্ত, হালকা, ছবি ছাড়া সমতল রং", "Quiet, light, flat colours without artwork"),
-            "classic" to L("ডট পপ, পিক্সেল রেট্রো, টাইপরাইটার ও মেকানিক্যাল থিম; প্রতিটার সাথে নিজের কী-শেপ", "Dot pop, pixel retro, typewriters and mechanical looks; each sets its own key shape"),
-            "love" to L("হৃদয়, গোলাপ, গোলাপি আভা, ভালোবাসার রেখা", "Hearts, roses, pink glow, a love line"),
-            "mukti" to L("লাল সূর্য ও ধানক্ষেত, শিখা চিরন্তন, শহীদ বুদ্ধিজীবী স্মৃতিসৌধ, বিজয়ের মানচিত্র", "Red sun over paddy, the eternal flame, Martyred Intellectuals Memorial, the victory map"),
-            "qatar" to L("মেরুন-সাদা পতাকার খাঁজকাটা রেখা, দোহার রাতের আকাশরেখা, মরুভূমি, ১৮ ডিসেম্বরের আতশবাজি, মুক্তা ও ধাও নৌকা", "The maroon-and-white flag's serrated edge, Doha's night skyline, dunes, 18 December fireworks, pearls and a dhow"))
-        creatorCard(col)
-        for (g in Themes.groups) {
-            val c = card(col)
-            c.addView(title(L(g.bn, g.en), 19f))
-            subs[g.id]?.let { c.addView(small(it).apply { setPadding(0, dp(2), 0, dp(6)) }) }
-            val grid = GridLayout(this).apply { columnCount = 3 }
-            g.ids.forEach { id -> Themes.all[id]?.let { pair -> grid.addView(themeTile(id, pair.first, pair.second), gridLp()) } }
-            c.addView(grid)
-        }
+        // v4.2: one browser for every theme: search, categories, favourites and recently used
+        themeBrowser(col)
         shapeCards(col)
         // ---- «নিজের ছবি»: custom color theme builder + photo theme
         groupLabel(col, L("নিজের ছবি ও রং", "Your own photo & colours"))
@@ -504,10 +503,19 @@ class SettingsActivity : Activity() {
         tile.addView(ThemeTileView(this, if (id == "auto") Themes.m4Dark else t, if (id == "auto") Themes.m4Light else null, tiro), FrameLayout.LayoutParams(-1, -1))
         if (sel) tile.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); setColorFilter(brass); background = Ui.bg(surface, dp(11).toFloat()) },
             FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(5), dp(5), 0) })
+        // v4.2: favourites carry a star (long-press a tile to add or remove it)
+        if (id in prefs.themeFavs) tile.addView(ImageView(this).apply { setImageResource(R.drawable.lc_star); setColorFilter(0xFFF5A623.toInt()); background = Ui.bg(surface, dp(11).toFloat()); setPadding(dp(3), dp(3), dp(3), dp(3)) },
+            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.START).apply { setMargins(dp(5), dp(5), 0, 0) })
         wrap.addView(tile, LinearLayout.LayoutParams(-1, dp(84)))
         wrap.addView(TextView(this).apply { text = if (prefs.uiEnglish) Themes.en[id] ?: name else name; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(if (sel) brass else ink); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(4)); maxLines = 2 })
+        wrap.setOnLongClickListener {
+            val favs = ThemeCats.toggleFav(prefs.themeFavs, id); prefs.themeFavs = favs
+            toast(if (id in favs) L("★ প্রিয় থিমে যোগ হলো", "★ Added to favourites") else L("প্রিয় থেকে সরানো হলো", "Removed from favourites"))
+            tab = 1; buildShell(); true
+        }
+        wrap.contentDescription = (if (prefs.uiEnglish) Themes.en[id] ?: name else name) + if (id in prefs.themeFavs) " ★" else ""
         wrap.setOnClickListener {
-            prefs.theme = id
+            prefs.theme = id; prefs.themeRecent = ThemeCats.pushRecent(prefs.themeRecent, id)
             Themes.classicLook[id]?.let { (shape, rgb) -> prefs.keyShape = shape; if (rgb) prefs.rgbLabels = true }
             tab = 1; buildShell()
         }
@@ -522,6 +530,7 @@ class SettingsActivity : Activity() {
         Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
         Entry("voice", R.drawable.ic_mic, "ভয়েস", "বাংলায় Google, ইংরেজিতে Whisper, অফলাইন বাংলা", "voice whisper google groq mic speech dictation offline guide narration ভয়েস মাইক বলে লেখা অফলাইন ভয়েস গাইড", "Voice", "Google for Bangla, Whisper for English, offline Bangla"),
         Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, মুদ্রা, ইউনিট, তারিখ, রিরাইট", "calculator currency qar bdt dollar riyal taka rate unit date emoji rewrite ai @today = smart মুদ্রা টাকা রিয়াল ডলার রিরাইট", "Smart tools", "Calculator, currency, units, date, rewrite"),
+        Entry("myinfo", R.drawable.ic_edit, "আমার তথ্য", "নাম, ফোন, ইমেইল, ঠিকানা: লেখার সময় এক ট্যাপে", "my details personal info name phone email address autofill quick fill আমার তথ্য নাম ফোন ইমেইল ঠিকানা", "My details", "Names, phones, e-mails, addresses in one tap"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
         Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, ভাগ করা কিবোর্ড, লং-প্রেস", "height size split tablet landscape one hand number row emoji row long press ইমোজি উচ্চতা ভাগ ট্যাবলেট", "Height & one-handed mode", "Size, split keyboard, long press"),
         Entry("toolbar", R.drawable.ic_view_compact, "টুলবার", "কোন ৬টি শর্টকাট থাকবে, কোন ক্রমে", "toolbar shortcut tools qr find replace secret টুলবার শর্টকাট কিউআর খুঁজুন গোপন", "Toolbar", "Which 6 shortcuts, in which order"),
@@ -537,12 +546,12 @@ class SettingsActivity : Activity() {
         Entry("about", R.drawable.ic_info, "সম্পর্কে", "সংস্করণ, ওয়েবসাইট, লাইসেন্স", "about version website support facebook সাপোর্ট ফেসবুক", "About", "Version, website, licenses"))
 
     /** v3.17: drawn line icon for each settings page ([Lux.icon]). */
-    private val entryIcon = mapOf("typing" to "keyboard", "glide" to "glide", "voice" to "mic", "smart" to "sparkle", "snippets" to "pen", "layout" to "layout", "toolbar" to "layout",
+    private val entryIcon = mapOf("typing" to "keyboard", "glide" to "glide", "voice" to "mic", "smart" to "sparkle", "myinfo" to "pen", "snippets" to "pen", "layout" to "layout", "toolbar" to "layout",
         "sound" to "sound", "privacy" to "shield", "dict" to "book", "tips" to "help", "stats" to "chart", "backup" to "backup", "update" to "update",
         "lang" to "lang", "intro" to "play", "about" to "info")
     /** v3.17: the settings list in grouped cards. */
     private val entryGroups = listOf(
-        Triple("লেখা ও টাইপিং", "Writing & typing", listOf("typing", "glide", "voice", "smart", "snippets", "dict")),
+        Triple("লেখা ও টাইপিং", "Writing & typing", listOf("typing", "glide", "voice", "smart", "myinfo", "snippets", "dict")),
         Triple("চেহারা ও অনুভূতি", "Look & feel", listOf("layout", "toolbar", "sound")),
         Triple("প্রাইভেসি ও ডেটা", "Privacy & data", listOf("privacy", "backup", "stats")),
         Triple("অ্যাপ", "App", listOf("update", "lang", "tips", "intro", "about")))
@@ -702,6 +711,7 @@ class SettingsActivity : Activity() {
                 t2.addView(small(L("লেখা সিলেক্ট করুন, বা লাইন লিখুন, বা কপি করুন, তারপর টুলবারের অনুবাদ বোতাম। বিজয় আর সাধু-চলিত ইন্টারনেট ছাড়াই চলে। «রিরাইট» ট্যাবে এআই লেখাটা নতুন করে লেখে, আগে দেখায়, «বসান» চাপলে বদলায়; এতে ইন্টারনেট লাগে, পাসওয়ার্ডের ঘরে আর প্রাইভেট মোডে বন্ধ।",
                     "Select text, type a line or copy it, then tap the toolbar's translate button. Bijoy and Sadhu-Cholit work offline. The «Rewrite» tab has AI rewrite your text, shows it first and replaces it on «Insert»; it needs internet and is off in password fields and private mode.")).apply { setPadding(0, dp(8), 0, 0) })
             }
+            "myinfo" -> myInfoPage(c, col, e)
             "snippets" -> {
                 c.addView(small(L("! লিখে শর্টকাট দিন, যেমন !salam → আসসালামু আলাইকুম। নিজেরটা যোগ করুন, বদলাতে ট্যাপ করুন, মুছতে চেপে ধরুন।",
                     "Type ! and a shortcut, e.g. !salam → আসসালামু আলাইকুম. Add your own; tap to edit, long-press to delete.")))
@@ -713,15 +723,9 @@ class SettingsActivity : Activity() {
                         setOnLongClickListener { confirm(L("«!$k» শর্টকাট মুছে যাবে।", "Delete the «!$k» shortcut?")) { prefs.snippets = prefs.snippets.filter { it.first != k }; openSub(e) }; true }
                     })
                 }
-                // v3.20 «আমার তথ্য»
+                // v4.2: «আমার তথ্য» has its own page now (many entries, sealed on the phone)
                 val me = card(col)
-                me.addView(title(L("আমার তথ্য", "My details"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
-                me.addView(small(L("@name, @phone, @email, @addr লিখলে সাজেশন বারে আপনার তথ্য আসে। ইমেইল বা ফোন নম্বরের ঘরে নিজে থেকেই আসে। শুধু এই ফোনে থাকে।",
-                    "Type @name, @phone, @email or @addr to insert your details from the bar. Email and phone fields offer them by themselves. Stays on this phone.")).apply { setPadding(0, 0, 0, dp(6)) })
-                listOf(Triple("@name", L("নাম", "Name"), prefs.meName), Triple("@phone", L("ফোন", "Phone"), prefs.mePhone),
-                    Triple("@email", L("ইমেইল", "Email"), prefs.meEmail), Triple("@addr", L("ঠিকানা", "Address"), prefs.meAddr)).forEachIndexed { i, (k, label, v) ->
-                    me.addView(shortcutRow(k, v.ifEmpty { label + L(": যোগ করুন", ": add") }).apply { setOnClickListener { editMe(i) } })
-                }
+                navRow(me, "pen", L("আমার তথ্য", "My details"), L("@name, @phone, @email, @addr ও লেখার সময় সাজেশন", "@name, @phone, @email, @addr and suggestions while typing")) { openSub(entries.first { it.id == "myinfo" }) }
                 c.addView(title(L("বিল্ট-ইন", "Built-in"), 15f).apply { setPadding(0, dp(14), 0, dp(4)) })
                 SmartTools.builtInSnippets.forEach { (k, v) -> c.addView(shortcutRow("!$k", v)) }
             }
@@ -758,7 +762,7 @@ class SettingsActivity : Activity() {
                     "Learns nothing, saves no clipboard, sends nothing out (AI, translation, online voice, currency rates). A small lock shows on the logo. Also from long-press space.")) { prefs.incognito = it }
                 pill(c, L("পাসওয়ার্ড ও প্রাইভেট ঘরে নিজে থেকে", "Automatically in password & private fields"), prefs.privateAuto,
                     L("পাসওয়ার্ডের ঘরে আর যে ঘর শেখা বারণ করে (যেমন ব্রাউজারের ইনকগনিটো ট্যাব) সেখানে প্রাইভেট মোড নিজে চালু হয়।", "Turns private mode on by itself in password fields and fields that ask not to be learned from (like a browser's incognito tab).")) { prefs.privateAuto = it }
-                pill(c, L("কপি করা OTP কোড এক ট্যাপে", "One-tap copied OTP codes"), prefs.otpCards, L("৩ মিনিটের মধ্যে কপি করা কোড সাজেশনে দেখায়", "Shows a code copied in the last 3 minutes")) { prefs.otpCards = it }
+                pill(c, L("কপি করা OTP কোড এক ট্যাপে", "One-tap copied OTP codes"), prefs.otpCards, L("২ মিনিটের মধ্যে কপি করা কোড সাজেশনে দেখায়", "Shows a code copied in the last 2 minutes")) { prefs.otpCards = it }
                 pill(c, L("ক্লিপবোর্ড হিস্টরি রাখুন", "Keep clipboard history"), prefs.clipHistory, L("শেষ ৩০টি কপি", "Last 30 copied items")) { prefs.clipHistory = it }
                 c.addView(small(L("ক্লিপবোর্ডের পুরোনো লেখা নিজে থেকে মুছে যাবে (পিন করা থাকবে)", "Auto-delete old clipboard items (pinned stay)")).apply { setTextColor(ink); setPadding(0, dp(10), 0, dp(6)) })
                 val exp = listOf(0, 1, 24, 168)
@@ -844,6 +848,12 @@ class SettingsActivity : Activity() {
                 // v3.21: one .matraki file through the system file picker (no storage permission)
                 c.addView(small(L("সেটিংস ও থিম, নিজের শর্টকাট, «আমার তথ্য», ভয়েসের «আমার শব্দ», শেখা শব্দ ও শব্দজোড়া, মনে রাখা বানান আর মাত্রাকি এআই-এর শেখা একটা .matraki ফাইলে সেভ হয়। ফাইল কোথায় রাখবেন আপনি বাছবেন (ফোন, Drive …), কোনো অনুমতি লাগে না। ক্লিপবোর্ড, ছবি-থিমের ছবি আর OTP কোড ফাইলে যায় না।",
                     "Settings and theme, your shortcuts, «My details», voice «My words», learned words and word pairs, remembered spellings and MatraKi AI learning go into one .matraki file. You choose where it goes (phone, Drive …); no permission needed. Clipboard, the photo-theme picture and OTP codes are never included.")))
+                pill(c, L("«আমার তথ্য»-ও রাখুন", "Include «My details»"), backupInfo, L("সাধারণত বন্ধ রাখুন: ফোনে তথ্যগুলো তালাবদ্ধ থাকে, কিন্তু ফাইলে খোলা লেখা হিসেবে যাবে; ফাইলটা যে পাবে সে পড়তে পারবে।",
+                    "Keep this off unless you need it: on the phone they are locked, but in the file they are plain text that anyone with the file can read.")) { on ->
+                    backupInfo = false
+                    if (on) { openSub(e); confirm(L("«আমার তথ্য» (নাম, ফোন, ইমেইল, ঠিকানা) ব্যাকআপ ফাইলে খোলা লেখা হিসেবে যাবে। ফাইলটা নিরাপদ জায়গায় রাখুন। রাখবেন?",
+                        "«My details» (names, phones, e-mails, addresses) will be in the backup file as plain text. Keep the file somewhere safe. Include them?")) { backupInfo = true; openSub(e) } }
+                }
                 pill(c, L("Groq কী-ও রাখুন", "Include my Groq key"), backupKey, L("সাধারণত বন্ধ রাখুন: ফাইলটা কেউ পেলে আপনার কী ব্যবহার করতে পারবে।", "Keep this off unless you need it: anyone with the file could use your key.")) { backupKey = it }
                 c.addView(primary(L("ব্যাকআপ ফাইল সেভ করুন", "Save backup file")) {
                     try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, Backup.fileName(System.currentTimeMillis())), 41) }
@@ -1118,22 +1128,191 @@ class SettingsActivity : Activity() {
         o.addView(small(L("স্বাভাবিক ৬০ সেকেন্ড, সর্বোচ্চ ২ মিনিট। কিছু শোনা না গেলে রেকর্ডিং পাঠানো হয় না। পাসওয়ার্ডের ঘরে ভয়েস বন্ধ; প্রাইভেট মোডে শুধু ফোনের অফলাইন ভয়েস চলে।", "60 s by default, 2 minutes at most. Silent recordings are never sent. Voice is off in password fields; private mode allows only the phone's offline voice.")).apply { setPadding(0, dp(8), 0, 0) })
     }
 
-    /** v3.20 «আমার তথ্য»: 0 name, 1 phone, 2 email, 3 address. */
-    private fun editMe(i: Int) {
-        val labels = listOf(L("নাম", "Name"), L("ফোন নম্বর", "Phone number"), L("ইমেইল", "Email"), L("ঠিকানা", "Address"))
-        val cur = listOf(prefs.meName, prefs.mePhone, prefs.meEmail, prefs.meAddr)[i]
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), 0) }
-        val f = EditText(this).apply {
-            hint = labels[i]; setText(cur); setTextColor(ink); setHintTextColor(mut); typeface = tiro; backgroundTintList = ColorStateList.valueOf(brass)
-            inputType = when (i) { 1 -> InputType.TYPE_CLASS_PHONE; 2 -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; 3 -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
-            if (i != 3) isSingleLine = true
+    // =============================================================== v4.2 themes browser
+    /** Search, category chips (সব, ★ প্রিয়, সাধারণ/লাইট, ডার্ক, রঙিন/গ্রেডিয়েন্ট, ক্লাসিক, ছবি/কাস্টম), recently used, favourites. */
+    private fun themeBrowser(col: LinearLayout) {
+        val subs = mapOf("modern" to L("পরিষ্কার, আধুনিক রং ও গ্রেডিয়েন্ট", "Clean modern colours and gradients"),
+            "color" to L("হালকা ও গাঢ় রঙিন থিম", "Soft and deep colour themes"),
+            "bd" to L("শহীদ মিনার, স্মৃতিসৌধ, বিজয়ের আতশবাজি; পতাকার সবুজ ও লাল", "Shaheed Minar, National Memorial, victory fireworks; flag green and red"),
+            "fest" to L("আলপনা, গাঁদা ফুল, কদম ফুল, ধানের শীষ, ঘুড়ি", "Alpona, marigolds, kadam flowers, paddy, kites"),
+            "islamic" to L("চাঁদ-তারা, লণ্ঠন, জ্যামিতিক নকশা, মসজিদের গম্বুজ", "Crescent and stars, lanterns, geometric patterns, domes"),
+            "minimal" to L("শান্ত, হালকা, ছবি ছাড়া সমতল রং", "Quiet, light, flat colours without artwork"),
+            "classic" to L("ডট পপ, পিক্সেল রেট্রো, টাইপরাইটার ও মেকানিক্যাল থিম; প্রতিটার সাথে নিজের কী-শেপ", "Dot pop, pixel retro, typewriters and mechanical looks; each sets its own key shape"),
+            "love" to L("হৃদয়, গোলাপ, গোলাপি আভা, ভালোবাসার রেখা", "Hearts, roses, pink glow, a love line"),
+            "mukti" to L("লাল সূর্য ও ধানক্ষেত, শিখা চিরন্তন, শহীদ বুদ্ধিজীবী স্মৃতিসৌধ, বিজয়ের মানচিত্র", "Red sun over paddy, the eternal flame, Martyred Intellectuals Memorial, the victory map"),
+            "qatar" to L("মেরুন-সাদা পতাকার খাঁজকাটা রেখা, দোহার রাতের আকাশরেখা, মরুভূমি, ১৮ ডিসেম্বরের আতশবাজি, মুক্তা ও ধাও নৌকা", "The maroon-and-white flag's serrated edge, Doha's night skyline, dunes, 18 December fireworks, pearls and a dhow"))
+        val head = card(col)
+        head.addView(title(L("থিম বেছে নিন", "Choose a theme"), 19f))
+        head.addView(small(L("ট্যাপ করে চালু করুন · চেপে ধরে ★ প্রিয়তে রাখুন", "Tap to use · long-press to star a favourite")).apply { setPadding(0, dp(2), 0, dp(10)) })
+        val search = EditText(this).apply {
+            hint = L("থিম খুঁজুন (যেমন: নীল, ঈদ, dark)", "Search themes (e.g. blue, eid, dark)"); setHintTextColor(mut); setTextColor(ink); typeface = tiro; isSingleLine = true
+            setText(themeQuery); setSelection(themeQuery.length)
+            background = Ui.bgStroke(surface2, dp(22).toFloat(), line, dp(1)); setPadding(dp(16), dp(11), dp(16), dp(11))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0); compoundDrawablePadding = dp(10)
+            compoundDrawablesRelative[0]?.setTint(mut)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        box.addView(f)
-        dialog().setTitle(labels[i]).setView(box).setPositiveButton(L("সেভ", "Save")) { _, _ ->
-            val v = f.text.toString().trim()
-            when (i) { 0 -> prefs.meName = v; 1 -> prefs.mePhone = v; 2 -> prefs.meEmail = v; else -> prefs.meAddr = v }
-            openSub(entries.first { it.id == "snippets" })
-        }.setNegativeButton(L("বাতিল", "Cancel"), null).themed()
+        head.addView(search, LinearLayout.LayoutParams(-1, -2))
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        head.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+        val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(holder, LinearLayout.LayoutParams(-1, -2))
+        fun grid(parent: LinearLayout, ids: List<String>) {
+            val g = GridLayout(this).apply { columnCount = 3 }
+            ids.forEach { id -> Themes.all[id]?.let { pair -> g.addView(themeTile(id, pair.first, pair.second), gridLp()) } }
+            parent.addView(g)
+        }
+        fun section(t: String, sub: String?, ids: List<String>) {
+            if (ids.isEmpty()) return
+            val c = card(holder)
+            c.addView(title(t, 18f))
+            if (sub != null) c.addView(small(sub).apply { setPadding(0, dp(2), 0, dp(6)) })
+            grid(c, ids)
+        }
+        lateinit var render: () -> Unit
+        fun drawChips() {
+            chips.removeAllViews()
+            for (id in ThemeCats.ids) {
+                val sel = prefs.themeCat == id && themeQuery.isBlank()
+                val lb = ThemeCats.labels[id]!!
+                chips.addView(TextView(this).apply {
+                    text = L(lb.first, lb.second); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); gravity = Gravity.CENTER
+                    setTextColor(if (sel) onAcc else ink); setPadding(dp(14), 0, dp(14), 0)
+                    background = if (sel) Ui.bg(brass, dp(17).toFloat()) else Ui.bgStroke(surface, dp(17).toFloat(), line, dp(1))
+                    setOnClickListener { prefs.themeCat = id; if (themeQuery.isNotBlank()) { themeQuery = ""; search.setText("") }; render() }
+                }, LinearLayout.LayoutParams(-2, dp(34)).apply { rightMargin = dp(8) })
+            }
+        }
+        render = {
+            drawChips(); holder.removeAllViews()
+            val q = themeQuery.trim()
+            val catOf = { id: String -> Themes.all[id]?.let { ThemeCats.of(id, it.second) } }
+            when {
+                q.isNotEmpty() -> {
+                    val hits = ThemeCats.search(q, Themes.all, Themes.en)
+                    if (hits.isEmpty()) card(holder).addView(small(L("«$q» নামে কোনো থিম পাওয়া যায়নি", "No theme matches «$q»")))
+                    else section(L("খোঁজের ফল", "Results") + " · " + (if (prefs.uiEnglish) hits.size.toString() else SmartTools.bnDigits(hits.size.toString())), null, hits)
+                }
+                prefs.themeCat == ThemeCats.FAV -> {
+                    val f = prefs.themeFavs.filter { it in Themes.all }
+                    if (f.isEmpty()) card(holder).addView(small(L("এখনো কোনো প্রিয় থিম নেই। যেকোনো থিমে চেপে ধরলে ★ যোগ হবে।", "No favourites yet. Long-press any theme to star it.")))
+                    else section(L("প্রিয় থিম", "Favourites"), null, f)
+                }
+                prefs.themeCat == ThemeCats.CUSTOM -> {
+                    creatorCard(holder)
+                    card(holder).addView(small(L("নিজের রং, গ্রেডিয়েন্ট আর ছবির থিম নিচের «নিজের ছবি ও রং» অংশে।", "Your own colours, gradient and photo theme are in «Your own photo & colours» below.")))
+                }
+                prefs.themeCat == ThemeCats.ALL -> {
+                    section(L("সম্প্রতি ব্যবহৃত", "Recently used"), null, prefs.themeRecent.filter { it in Themes.all })
+                    section(L("★ প্রিয়", "★ Favourites"), null, prefs.themeFavs.filter { it in Themes.all })
+                    creatorCard(holder)
+                    for (g in Themes.groups) section(L(g.bn, g.en), subs[g.id], g.ids)
+                }
+                else -> {
+                    val ids = Themes.all.keys.filter { catOf(it) == prefs.themeCat }
+                    val lb = ThemeCats.labels[prefs.themeCat]!!
+                    section(L(lb.first, lb.second) + " · " + (if (prefs.uiEnglish) ids.size.toString() else SmartTools.bnDigits(ids.size.toString())), null, ids)
+                }
+            }
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun afterTextChanged(e: Editable?) { val t = e?.toString() ?: ""; if (t != themeQuery) { themeQuery = t; render() } }
+        })
+        render()
+    }
+
+    // =============================================================== v4.2 «আমার তথ্য»
+    private fun myInfoPage(c: LinearLayout, col: LinearLayout, e: Entry) {
+        val list = InfoStore.load(this)
+        c.addView(small(L("নাম, ফোন নম্বর, ইমেইল আর ঠিকানা সেভ করুন, যতগুলো খুশি (যেমন বাড়ি / অফিস)। লেখার সময় কোনোটার প্রথম ২টি অক্ষর বা সংখ্যা মিললেই উপরের বারে চিপ আসে, চাপলে পুরোটা বসে। ইমেইলের ঘরে ইমেইল, ফোনের ঘরে নম্বর আগে আসে। টুলবারের «আমার তথ্য» টুলে সব একসাথে।",
+            "Save names, phone numbers, e-mails and addresses, as many as you like (e.g. home / office). While you type, two matching letters or digits bring a chip to the bar; tap it for the whole thing. E-mail fields show e-mails first, phone fields numbers. The «My details» toolbar tool lists them all.")))
+        c.addView(TextView(this).apply {
+            text = L("🔒 শুধু এই ফোনে, Android Keystore-এর চাবিতে তালাবদ্ধ (AES-GCM)। কোথাও পাঠানো বা সিঙ্ক হয় না, ফোনের ক্লাউড ব্যাকআপেও যায় না। পাসওয়ার্ডের ঘরে আর প্রাইভেট মোডে কিছুই দেখানো হয় না।",
+                "🔒 Only on this phone, locked with a key in the Android Keystore (AES-GCM). Never sent or synced, and left out of the phone's cloud backup. Nothing shows in password fields or in private mode.")
+            typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(ink); setLineSpacing(0f, 1.18f)
+            background = Ui.bg(soft, dp(14).toFloat()); setPadding(dp(14), dp(10), dp(14), dp(10))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        pill(c, L("লেখার সময় সাজেশনে দেখান", "Suggest while typing"), prefs.infoChips, L("বন্ধ করলে শুধু টুলবারের «আমার তথ্য» আর @name, @phone, @email, @addr", "Off: only the «My details» tool and @name, @phone, @email, @addr")) { prefs.infoChips = it }
+        if (InfoStore.unreadable) c.addView(small(L("আগে সেভ করা তথ্য এই ফোনে খোলা গেল না (অন্য ফোন থেকে আসা?)। নতুন করে যোগ করুন।", "The details saved earlier can't be opened on this phone (copied from another phone?). Add them again.")).apply { setTextColor(errC); setPadding(0, dp(8), 0, 0) })
+        for (t in InfoType.values()) {
+            val tc = card(col)
+            val hr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            hr.addView(FrameLayout(this).apply {
+                background = Ui.bg(soft, dp(18).toFloat())
+                addView(ImageView(this@SettingsActivity).apply { setImageResource(MyInfoPanel.iconOf(t)); setColorFilter(brass) }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(dp(36), dp(36)))
+            hr.addView(title(L(t.bn, t.en), 17f).apply { setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            hr.addView(small("@" + t.code))
+            tc.addView(hr)
+            val mine = list.filter { it.type == t }
+            if (mine.isEmpty()) tc.addView(small(L("এখনো নেই", "None yet")).apply { setPadding(0, dp(8), 0, 0) })
+            for (en in mine) tc.addView(infoRow(en).apply {
+                setOnClickListener { editInfo(t, en, e) }
+                setOnLongClickListener { confirm(L("«${en.value.take(40)}» মুছে যাবে।", "Delete «${en.value.take(40)}»?")) { if (!InfoStore.save(this@SettingsActivity, InfoStore.cached().filter { it.id != en.id })) toast(L("মুছা যায়নি", "Couldn't delete")); openSub(e) }; true }
+            })
+            tc.addView(secondary("+ " + L(t.bn + " যোগ করুন", "Add " + t.en.lowercase())) { editInfo(t, null, e) })
+        }
+        if (list.isNotEmpty()) card(col).addView(danger(L("সব «আমার তথ্য» মুছে ফেলুন", "Delete all «My details»")) {
+            confirm(L("সব নাম, ফোন, ইমেইল আর ঠিকানা এই ফোন থেকে মুছে যাবে।", "Every saved name, phone, e-mail and address will be deleted from this phone.")) { InfoStore.clear(this); openSub(e) }
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = 0 })
+    }
+
+    private fun infoRow(en: InfoEntry) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(9), 0, dp(9)); background = ripple()
+        if (en.label.isNotEmpty()) addView(TextView(this@SettingsActivity).apply {
+            text = en.label; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(brass); typeface = tiro
+            background = Ui.bgStroke(soft, dp(8).toFloat(), AppTheme.mix(soft, brass, 0.2f), dp(1)); setPadding(dp(8), dp(3), dp(8), dp(3))
+        })
+        addView(TextView(this@SettingsActivity).apply {
+            text = en.value.replace('\n', ' '); typeface = if (en.value.any { it in '\u0980'..'\u09FF' }) tiro else Typeface.DEFAULT
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(ink); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(if (en.label.isNotEmpty()) 12 else 2), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(chevron(), LinearLayout.LayoutParams(dp(16), dp(16)))
+    }
+
+    /** New entry of [t], or edit [old]: a label (quick chips বাড়ি / অফিস …) and the value. */
+    private fun editInfo(t: InfoType, old: InfoEntry?, page: Entry) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), 0) }
+        val v = EditText(this).apply {
+            hint = when (t) { InfoType.NAME -> L("পুরো নাম", "Full name"); InfoType.PHONE -> "+880 1…"; InfoType.EMAIL -> "name@gmail.com"; InfoType.ADDR -> L("পুরো ঠিকানা", "Full address") }
+            setText(old?.value ?: ""); typeface = tiro
+            inputType = when (t) {
+                InfoType.PHONE -> InputType.TYPE_CLASS_PHONE
+                InfoType.EMAIL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                InfoType.ADDR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                InfoType.NAME -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            }
+            if (t != InfoType.ADDR) isSingleLine = true
+        }
+        val lb = EditText(this).apply { hint = L("লেবেল (ইচ্ছে হলে): বাড়ি, অফিস …", "Label (optional): home, office …"); setText(old?.label ?: ""); isSingleLine = true; typeface = tiro
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(4)) }
+        InfoCodec.labelChips.forEach { (bn, enL) -> val w = L(bn, enL)
+            chipRow.addView(TextView(this).apply { text = w; typeface = tiro; setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); gravity = Gravity.CENTER
+                background = Ui.bgStroke(soft, dp(14).toFloat(), AppTheme.mix(soft, brass, 0.3f), dp(1)); setPadding(dp(12), 0, dp(12), 0)
+                setOnClickListener { lb.setText(w); lb.setSelection(w.length) } }, LinearLayout.LayoutParams(-2, dp(30)).apply { rightMargin = dp(6) }) }
+        box.addView(v); box.addView(lb); box.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chipRow) })
+        for (x in listOf(v, lb)) { x.setTextColor(ink); x.setHintTextColor(mut); x.backgroundTintList = ColorStateList.valueOf(brass) }
+        val b = dialog().setTitle(L(t.bn, t.en)).setView(box).setPositiveButton(L("সেভ", "Save")) { _, _ ->
+            val value = v.text.toString().trim(); val label = lb.text.toString().trim().take(24)
+            val bad = when {
+                value.isEmpty() -> L("কিছু লিখুন", "Type something")
+                t == InfoType.EMAIL && !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(value) -> L("ইমেইলটা ঠিক নেই", "That e-mail doesn't look right")
+                t == InfoType.PHONE && value.count { it.isDigit() } < 5 -> L("ফোন নম্বরটা ঠিক নেই", "That phone number doesn't look right")
+                else -> null
+            }
+            if (bad != null) { toast(bad); return@setPositiveButton }
+            val cur = InfoStore.load(this)
+            val ne = InfoEntry(old?.id ?: InfoCodec.newId(System.currentTimeMillis(), cur.size), t, label, value)
+            val next = if (old != null) cur.map { if (it.id == old.id) ne else it } else cur + ne
+            if (next.size > InfoCodec.MAX) { toast(L("সর্বোচ্চ ${SmartTools.bnDigits(InfoCodec.MAX.toString())}টি", "At most ${InfoCodec.MAX}")); return@setPositiveButton }
+            if (!InfoStore.save(this, next)) toast(L("ফোনের নিরাপদ চাবি (Keystore) কাজ করছে না, তাই সেভ হয়নি", "The phone's secure key store isn't working, so nothing was saved"))
+            openSub(page)
+        }.setNegativeButton(L("বাতিল", "Cancel"), null)
+        if (old != null) b.setNeutralButton(L("মুছুন", "Delete")) { _, _ -> InfoStore.save(this, InfoStore.cached().filter { it.id != old.id }); openSub(page) }
+        b.themed()
     }
 
     private fun saveVoiceWords(l: List<TechVocab.Custom>) {
@@ -1706,7 +1885,7 @@ class SettingsActivity : Activity() {
                 41 -> {
                     MatraKiIME.ai?.saveIfDirty(); MatraKiIME.bn?.saveUser(); MatraKiIME.en?.saveUser(); MatraKiIME.mem?.save()
                     val files = Backup.FILES.mapNotNull { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { f to it.readText() } }.toMap()
-                    val txt = Backup.export(prefs.sp.all, files, backupKey, Updater.installedName(this), System.currentTimeMillis())
+                    val txt = Backup.export(prefs.sp.all, files, backupKey, Updater.installedName(this), System.currentTimeMillis(), if (backupInfo) InfoStore.load(this) else null)
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(txt.toByteArray(Charsets.UTF_8)) } ?: throw IllegalStateException()
                     toast(L("ব্যাকআপ সেভ হয়েছে", "Backup saved"))
                 }
@@ -1741,6 +1920,10 @@ class SettingsActivity : Activity() {
             }
             ed.apply()
             for ((n, c) in plan.files) if (n in Backup.FILES) WordDict.writeAtomic(java.io.File(filesDir, n), c)
+            // v4.2 «আমার তথ্য» from the file (only there when it was saved with them); v3.20 me_* fields move in on load
+            InfoStore.reset()
+            val cur = InfoStore.load(this)
+            if (d.info.isNotEmpty() && !InfoStore.save(this, Backup.mergeInfo(cur, d.info, replace))) toast(L("«আমার তথ্য» সেভ করা যায়নি", "Couldn't save «My details»"))
             MatraKiIME.bn?.reloadUser(); MatraKiIME.en?.reloadUser(); MatraKiIME.mem?.reload()
             prefs.dictStamp = System.currentTimeMillis(); prefs.aiStamp = System.currentTimeMillis()
             toast(if (replace) L("রিস্টোর হয়েছে (পুরোটা)", "Restored (replaced)") else L("রিস্টোর হয়েছে (মিলিয়ে)", "Restored (merged)")); buildShell()
