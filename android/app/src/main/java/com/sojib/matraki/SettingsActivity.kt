@@ -77,7 +77,9 @@ class SettingsActivity : Activity() {
         if (IntroGate.shouldShow(prefs.introSeen, prefs.introVersion) && savedInstanceState == null) showIntro() else buildShell()
         Updater.schedule(this)
         Updater.cleanup(this)
-        if (android.os.Build.VERSION.SDK_INT >= 33 && prefs.updNotify && !prefs.updAskedNotif) { prefs.updAskedNotif = true; askNotifPermission() }
+        // v4.2.1: the Android 13+ notification prompt pauses the activity, which stopped the intro's first clip (the
+        // Nothing Phone (3a) heard nothing): it is asked only once the intro is gone ([maybeAskNotif] in onDone / closeIntro)
+        if (!introOn) maybeAskNotif()
         handleUpdateIntent(intent)
         handleSubIntent(intent)
         Updater.checkOnOpen(this) { runOnUiThread { if (subPage == "update") renderUpdate() } }
@@ -124,7 +126,12 @@ class SettingsActivity : Activity() {
     }
     /** The user started the setup («চালু করুন»): from now on the setup clips follow what the phone reports. */
     private fun watchSetup() { setupVoice.seen(imeState()); setupVoice.watching = true }
-    private val setupCheck = Runnable { setupVoice.next(imeState())?.let { voice.play(it) } }
+    private val setupCheck = Runnable {
+        val clip = setupVoice.next(imeState())
+        if (clip != null) { introPaused = false; voice.play(clip) }
+        // v4.2.1: no setup clip due but the intro's clip was cut by the pause: say the slide again
+        else if (introPaused) replayIntro()
+    }
 
     private fun showIntro() {
         introOn = true
@@ -142,14 +149,24 @@ class SettingsActivity : Activity() {
                 val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
                 try { if (!enabled) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) else imm.showInputMethodPicker() } catch (_: Exception) {}
             },
-            onDone = { introView = null; prefs.introSeen = true; introOn = false; tab = 0; buildShell() },
+            onDone = { introView = null; prefs.introSeen = true; introOn = false; tab = 0; buildShell(); maybeAskNotif() },
             pal = ip, voice = voice)
         introView = v
         setContentView(v)
     }
 
     /** Leaves the intro (back key, update notification): quiet first. */
-    private fun closeIntro() { introView?.quiet(); introView = null; prefs.introSeen = true; introOn = false; buildShell() }
+    private fun closeIntro() { introView?.quiet(); introView = null; prefs.introSeen = true; introOn = false; buildShell(); maybeAskNotif() }
+
+    /** v4.2.1: the one-time notification prompt for update alerts (Android 13+), never while the intro is showing. */
+    private fun maybeAskNotif() {
+        if (introOn) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 && prefs.updNotify && !prefs.updAskedNotif) { prefs.updAskedNotif = true; askNotifPermission() }
+    }
+    /** v4.2.1: set when the activity paused with the intro up (its clip was stopped); the next resume speaks the slide again. */
+    private var introPaused = false
+    /** Speaks the intro's current slide again after a pause (clears [introPaused]). */
+    private fun replayIntro() { introPaused = false; if (introOn) introView?.takeIf { !it.isFinished }?.replay() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -158,7 +175,7 @@ class SettingsActivity : Activity() {
         if (hasFocus && setupVoice.watching) ui.postDelayed(setupCheck, 600)
     }
 
-    override fun onPause() { ui.removeCallbacks(setupCheck); voice.stop(); super.onPause() }
+    override fun onPause() { ui.removeCallbacks(setupCheck); if (introOn) introPaused = true; voice.stop(); super.onPause() }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
 
@@ -230,6 +247,9 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!introOn && tab == 0 && subPage == null && ::body.isInitialized) show(0)
+        // v4.2.1: back with the intro up (system dialog, another app): its clip was stopped in onPause; speak the
+        // current slide again, unless the setup check is watching (it plays a setup clip or replays the slide itself)
+        if (introOn && introPaused && !setupVoice.watching) replayIntro()
         // v4.0: back from «অজানা অ্যাপ ইনস্টল» with the permission: the install continues by itself
         if (pendingInstall && Updater.mayInstall(this) && Updater.dlFile != null) { pendingInstall = false; doInstall() }
         if (subPage == "update") renderUpdate()

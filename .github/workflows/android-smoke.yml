@@ -25,10 +25,12 @@ jobs:
           adb install -r app.apk
           adb logcat -c
           P=com.sojib.matraki
-          # the notification prompt (Android 13+) would cover the intro: grant it up front
-          adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true
+          # v4.2.1: no up-front grant: the notification prompt (Android 13+) must wait until the intro is gone,
+          # so the first voice clip is not stopped by it
           adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 || true
           sleep 12
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' > focus0.txt || true
+          adb logcat -d -s MatraKiVoice:V > voice0.txt || true
           SZ=$(adb shell wm size | tail -1 | sed 's/.*: //')
           W=${SZ%x*}; H=${SZ#*x}; H=${H//[^0-9]/}
           t(){ adb shell input tap $(( W * $1 / 1000 )) $(( H * $2 / 1000 )); sleep 4; }
@@ -41,6 +43,11 @@ jobs:
           t 886 54
           t 680 54
           sleep 4
+          adb exec-out screencap -p > screen1p.png
+          # after the intro the notification prompt may show: grant it, close the dialog if it is still up
+          adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true
+          sleep 2
+          if adb shell dumpsys window | grep mCurrentFocus | grep -qi permissioncontroller; then adb shell input keyevent KEYCODE_BACK; sleep 2; fi
           adb exec-out screencap -p > screen1.png
           t 830 960
           adb exec-out screencap -p > screen2.png
@@ -53,6 +60,10 @@ jobs:
           adb exec-out screencap -p > screen4.png
           adb logcat -d -b crash > crash.txt || true
           adb logcat -d '*:E' > errors.txt || true
+          adb logcat -d -s MatraKiVoice:V > voice.txt || true
+          { echo "=== VOICE (MatraKiVoice) ==="; cat voice.txt; echo "=== FOCUS at first slide ==="; cat focus0.txt; } >> errors.txt
+          if grep -q "voice: playing intro_01_welcome" voice0.txt; then echo "FIRST_CLIP=played" | tee -a errors.txt; else echo "FIRST_CLIP=missing" | tee -a errors.txt; fi
+          echo "=== VOICE ==="; cat voice.txt
           echo "=== CRASH ==="; cat crash.txt
           SH
       - uses: reactivecircus/android-emulator-runner@v2
@@ -69,4 +80,6 @@ jobs:
           path: |
             crash.txt
             errors.txt
+            voice*.txt
+            focus0.txt
             screen*.png

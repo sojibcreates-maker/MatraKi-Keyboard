@@ -36,12 +36,28 @@ class VoiceGuide(ctx: Context) {
                 musicVolume > 0
 
         /** Whether the phone wants the guide's sound now ([allowed] on the phone's current state). */
-        fun audible(ctx: Context): Boolean = runCatching {
+        fun audible(ctx: Context): Boolean = runCatching { val (r, f, v) = state(ctx); allowed(r, f, v) }.getOrDefault(false)
+
+        /** v4.2.1: [quietReason] on the phone's current state. */
+        fun quietReason(ctx: Context): String? = runCatching { val (r, f, v) = state(ctx); quietReason(r, f, v) }.getOrElse { "audio state unreadable: ${it.javaClass.simpleName}" }
+
+        /** v4.2.1: logcat tag of the guide's play / skip lines (the smoke test greps it: «voice: playing intro_01_welcome»). */
+        const val TAG = "MatraKiVoice"
+
+        /** v4.2.1: why the phone wants no sound now, or null when it does (logged when a clip is skipped). */
+        fun quietReason(ringer: Int, filter: Int, musicVolume: Int): String? = when {
+            ringer == AudioManager.RINGER_MODE_SILENT -> "ringer silent"
+            !(filter == NotificationManager.INTERRUPTION_FILTER_ALL || filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) -> "do not disturb (filter $filter)"
+            musicVolume <= 0 -> "media volume 0"
+            else -> null
+        }
+
+        private fun state(ctx: Context): Triple<Int, Int, Int> {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            allowed(am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL, nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL,
+            return Triple(am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL, nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL,
                 am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 1)
-        }.getOrDefault(false)
+        }
 
         /** Whether the clip is bundled (cheap: lists the folder once). */
         fun has(ctx: Context, name: String): Boolean = runCatching { ctx.assets.list("voice")?.contains("$name.ogg") == true }.getOrDefault(false)
@@ -59,25 +75,49 @@ class VoiceGuide(ctx: Context) {
     val usage: Int get() = attrs.usage
     /** The clip now playing (or preparing), null when quiet. */
     var current: String? = null; private set
+    /** v4.2.1: the last clip that actually started (MediaPlayer.start), and why the last [play] did not play (null = it did). */
+    var lastStarted: String? = null; private set
+    var lastSkip: String? = null; private set
+    /** v4.2.1: how many times a clip was asked for, and the last one (tests: a resume asks for the slide again). */
+    var asks = 0; private set
+    var lastAsked: String? = null; private set
+
+    private fun log(msg: String, err: Boolean = false) {
+        runCatching { if (err) android.util.Log.e(TAG, "voice: $msg") else android.util.Log.w(TAG, "voice: $msg") }
+    }
+    private fun skip(name: String, why: String, err: Boolean = false): Boolean { lastSkip = why; log("not playing $name: $why", err); return false }
 
     /** Plays [name] (stopping any clip before it). False when silent, off, or the clip is missing / unreadable. */
     fun play(name: String): Boolean {
         stop()
-        if (!prefs.voiceGuide || !audible(app)) return false
-        val afd = try { app.assets.openFd(path(name)) } catch (_: Throwable) { return false }
+        asks++; lastAsked = name
+        lastSkip = null
+        if (!prefs.voiceGuide) return skip(name, "guide off")
+        quietReason(app)?.let { return skip(name, it) }
+        val afd = try { app.assets.openFd(path(name)) } catch (e: Throwable) { return skip(name, "missing asset ${path(name)} (${e.javaClass.simpleName})") }
         var m: MediaPlayer? = null
         return try {
             m = MediaPlayer()
             m.setAudioAttributes(attrs)
             afd.use { m.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
             val p = m
-            p.setOnPreparedListener { if (mp === it) { if (takeFocus()) it.start() else stop() } }
+            // v4.2.1: focus is best effort; the clip starts even when the phone refuses it (4.2 stayed silent then)
+            p.setOnPreparedListener {
+                if (mp === it) {
+                    val f = takeFocus()
+                    try { it.start(); lastStarted = name; log("playing $name" + if (f) "" else " (audio focus refused, playing anyway)") }
+                    catch (e: Throwable) { skip(name, "start failed: ${e.javaClass.simpleName}", true); stop() }
+                }
+            }
             p.setOnCompletionListener { if (mp === it) stop() }
-            p.setOnErrorListener { mp2, _, _ -> if (mp === mp2) stop() else runCatching { mp2.release() }; true }
+            p.setOnErrorListener { mp2, what, extra ->
+                if (mp === mp2) { skip(name, "MediaPlayer error $what/$extra", true); stop() } else runCatching { mp2.release() }; true
+            }
             mp = p; current = name
             p.prepareAsync()
             true
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            skip(name, "MediaPlayer setup failed: ${e.javaClass.simpleName}: ${e.message}", true)
             runCatching { afd.close() }
             if (mp === m) { mp = null; current = null }
             runCatching { m?.release() }

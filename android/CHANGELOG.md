@@ -1,3 +1,16 @@
+## 4.2.1 (code 43) · 2026-12-29
+বাংলা
+• ভয়েস গাইড: অ্যাপ প্রথম খুললে কোনো শব্দ হতো না (Nothing Phone 3a)। কারণ: Android 13+-এ নোটিফিকেশনের অনুমতির প্রশ্ন ঠিক পরিচিতির সময়ে আসত, অ্যাপ থেমে যেত আর প্রথম ক্লিপ বন্ধ হয়ে যেত, পরে আর বাজত না। এখন প্রশ্নটি পরিচিতি শেষ বা বন্ধ হলে আসে।
+• অন্য অ্যাপ বা সিস্টেম ডায়ালগ থেকে ফিরলে পরিচিতির চলতি স্লাইড আবার বলে (কিবোর্ড চালুর ধাপের ভয়েস বাজার কথা থাকলে সেটাই বাজে, দুটো একসাথে নয়)।
+• অডিও ফোকাস না পেলেও ক্লিপ বাজে।
+
+English
+- Root cause: `SettingsActivity.onCreate` asked POST_NOTIFICATIONS (API 33+) while the intro was showing; the permission dialog paused the activity, `onPause` → `voice.stop()` killed `intro_01_welcome`, and `IntroView.announce()` never retried (`spoken == slide`); `onResume` never re-spoke. Now `maybeAskNotif()` runs only when no intro is up (onCreate without intro, intro `onDone`, `closeIntro`).
+- `IntroView.replay()` + `isFinished`; the activity marks `introPaused` in onPause and replays the current slide on resume, or from `setupCheck` when the setup watcher is on and no setup clip is due.
+- `VoiceGuide`: the clip starts even when audio focus is refused; every skipped clip is logged under tag `MatraKiVoice` with its reason (guide off / ringer silent / do not disturb / media volume 0 / missing asset / MediaPlayer error, errors at E level), and «voice: playing <clip>» when MediaPlayer starts; `quietReason()`, `lastSkip`, `lastStarted`, `asks`.
+- Smoke (`android-smoke.yml`): no up-front notification grant; voice0.txt / voice.txt and a `FIRST_CLIP=played|missing` line in errors.txt.
+- Tests: `V411IntroTest.pauseResumeReplaysAndNotifPromptWaits`, `quietReasonsAreNamed`. No new permissions. versionCode 43, versionName 4.2.1.
+
 ## 4.2 (code 42) · 2026-12-29
 বাংলা
 • «আমার তথ্য»: যত খুশি নাম, ফোন, ইমেইল, ঠিকানা, নিজের লেবেলসহ (বাড়ি/অফিস); সেটিংস › «আমার তথ্য»। লেখার সময় যেকোনো শব্দের প্রথম ২টি অক্ষর (বাংলা/ইংরেজি, ফনেটিকে রূপান্তরের আগের অক্ষরও) বা নম্বরের ২টি সংখ্যা (স্পেস, +, - বাদে) মিললে বারে আলাদা চিপ (ধরন অনুযায়ী আইকন), ট্যাপে পুরোটা। ইমেইলের ঘরে শুধু ইমেইল, ফোন/নম্বরের ঘরে শুধু নম্বর, ঠিকানা/নামের ঘরে সেটা আগে; খালি ঘরে নিজে থেকেই। পাসওয়ার্ডের ঘরে ও প্রাইভেট মোডে কিছুই না। টুলবারে «আমার তথ্য» টুল (সব তথ্য + তারিখ ও সময়)।

@@ -195,6 +195,74 @@ class V411IntroTest {
         assertEquals(VoiceGuide.EVENT_NOT_SELECTED, t.next(1))
     }
 
+    private fun guideOf(v: IntroView): VoiceGuide =
+        IntroView::class.java.getDeclaredField("voice").apply { isAccessible = true }.get(v) as VoiceGuide
+
+    /**
+     * v4.2.1 (Nothing Phone 3a: no sound on first open): the notification prompt is not asked while the intro is up
+     * (it paused the activity and onPause stopped the first clip), it is asked once the intro ends, and a pause →
+     * resume with the intro up asks for the current slide's clip again.
+     */
+    @Test fun pauseResumeReplaysAndNotifPromptWaits() {
+        val p = Prefs(ctx); p.introSeen = false
+        assertTrue(p.updNotify); assertFalse(p.updAskedNotif)
+        val ctl = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val a = ctl.get(); idle()
+        val content = a.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val intro = content.getChildAt(0) as IntroView
+        lay(intro)
+        assertNull("no notification prompt while the intro is up", shadowOf(a).lastRequestedPermission)
+        assertFalse(p.updAskedNotif)
+        val g = guideOf(intro)
+        assertTrue("first slide asked for its clip", g.asks >= 1)
+        assertEquals(VoiceGuide.INTRO[0], g.lastAsked)
+        val before = g.asks
+        ctl.pause(); idle()
+        assertNull(g.current)
+        ctl.resume(); idle()
+        assertEquals("resume speaks the slide again", before + 1, g.asks)
+        assertEquals(VoiceGuide.INTRO[0], g.lastAsked)
+        // on slide 2 too
+        tapBox(intro, LuxIntro.buttonBox(frame(intro)))
+        assertEquals(1, intro.slide); assertEquals(VoiceGuide.INTRO[1], g.lastAsked)
+        val b2 = g.asks
+        ctl.pause(); ctl.resume(); idle()
+        assertEquals(b2 + 1, g.asks); assertEquals(VoiceGuide.INTRO[1], g.lastAsked)
+        // the intro ends: now the prompt is asked, once
+        tapBox(intro, LuxIntro.skipBox(frame(intro)))
+        assertFalse(content.getChildAt(0) is IntroView)
+        assertEquals(android.Manifest.permission.POST_NOTIFICATIONS, shadowOf(a).lastRequestedPermission?.permissions?.firstOrNull())
+        assertTrue(p.updAskedNotif)
+        // after the intro, pause → resume does not speak
+        val b3 = g.asks
+        ctl.pause(); ctl.resume(); idle()
+        assertEquals(b3, g.asks)
+        a.finish()
+        // without the intro the prompt is asked at open, as before
+        val q = Prefs(ctx); q.updAskedNotif = false
+        val a2 = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        assertEquals(android.Manifest.permission.POST_NOTIFICATIONS, shadowOf(a2).lastRequestedPermission?.permissions?.firstOrNull())
+        a2.finish()
+    }
+
+    @Test fun quietReasonsAreNamed() {
+        val all = android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        assertNull(VoiceGuide.quietReason(AudioManager.RINGER_MODE_NORMAL, all, 5))
+        assertNull(VoiceGuide.quietReason(AudioManager.RINGER_MODE_VIBRATE, all, 5))
+        assertEquals("ringer silent", VoiceGuide.quietReason(AudioManager.RINGER_MODE_SILENT, all, 5))
+        assertEquals("media volume 0", VoiceGuide.quietReason(AudioManager.RINGER_MODE_NORMAL, all, 0))
+        assertTrue(VoiceGuide.quietReason(AudioManager.RINGER_MODE_NORMAL, android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY, 5)!!.startsWith("do not disturb"))
+        val g = VoiceGuide(ctx)
+        Prefs(ctx).voiceGuide = false
+        assertFalse(g.play(VoiceGuide.INTRO[0])); assertEquals("guide off", g.lastSkip)
+        Prefs(ctx).voiceGuide = true
+        assertFalse(g.play("no_such_clip")); assertTrue(g.lastSkip!!.startsWith("missing asset"))
+        // the 4.2 bug's source line: the prompt is no longer asked unconditionally in onCreate
+        val s = File(listOf("src/main/java/com/sojib/matraki/SettingsActivity.kt", "app/src/main/java/com/sojib/matraki/SettingsActivity.kt").first { File(it).exists() }).readText()
+        val create = s.substringAfter("override fun onCreate(").substringBefore("override fun onNewIntent")
+        assertTrue(create.contains("if (!introOn) maybeAskNotif()")); assertFalse(create.contains("askNotifPermission()"))
+    }
+
     @Test fun introDrawTime() {
         if (System.getenv("MATRAKI_PERF") != "1") return
         val v = IntroView(ctx, null, false, {}, {}); lay(v)

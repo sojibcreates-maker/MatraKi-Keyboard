@@ -141,6 +141,15 @@ class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en:
     /** Jumps straight to slide [i] without speaking (previews and screenshots). */
     fun showSlide(i: Int) { anim?.cancel(); slide = i.coerceIn(0, n - 1); pos = slide.toFloat(); spoken = slide; describe(); invalidate() }
 
+    /** Whether the intro has ended (finish / skip). */
+    val isFinished: Boolean get() = finished
+
+    /**
+     * v4.2.1: speaks the current slide again (back from a system dialog or another app: onPause stopped the clip, and
+     * [announce] would skip it because the slide did not change). Nothing after the intro ended or with the guide off.
+     */
+    fun replay() { if (finished || !sound) return; spoken = -1; announce(slide) }
+
     /** Stops any clip (the activity calls it from onPause / onDestroy). */
     fun quiet() { voice?.stop() }
 
