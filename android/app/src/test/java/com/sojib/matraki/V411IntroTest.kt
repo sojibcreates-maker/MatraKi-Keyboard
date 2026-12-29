@@ -256,7 +256,11 @@ class V411IntroTest {
         Prefs(ctx).voiceGuide = false
         assertFalse(g.play(VoiceGuide.INTRO[0])); assertEquals("guide off", g.lastSkip)
         Prefs(ctx).voiceGuide = true
-        assertFalse(g.play("no_such_clip")); assertTrue(g.lastSkip!!.startsWith("missing asset"))
+        val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+        assertFalse(g.play(VoiceGuide.INTRO[0])); assertEquals("media volume 0", g.lastSkip)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0); am.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        assertFalse(g.play("no_such_clip")); assertTrue(g.lastSkip, g.lastSkip!!.startsWith("missing asset"))
         // the 4.2 bug's source line: the prompt is no longer asked unconditionally in onCreate
         val s = File(listOf("src/main/java/com/sojib/matraki/SettingsActivity.kt", "app/src/main/java/com/sojib/matraki/SettingsActivity.kt").first { File(it).exists() }).readText()
         val create = s.substringAfter("override fun onCreate(").substringBefore("override fun onNewIntent")
