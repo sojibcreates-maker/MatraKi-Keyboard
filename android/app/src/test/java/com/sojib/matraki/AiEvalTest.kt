@@ -1,6 +1,7 @@
 package com.sojib.matraki
 
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
@@ -16,6 +17,7 @@ import java.io.File
  *  - completion: the first 2 letters of a Bangla word typed (Probhat path): is the word in the top 3 of the
  *    dictionary completions, before and after the model re-ranking (AiBlend.rerank)
  * Writes build/ai_eval.txt. Personal learning is off (fresh model, nothing learned).
+ * v4.0: slow (many minutes on CI), so it runs only with MATRAKI_AI_EVAL=1.
  */
 class AiEvalTest {
     private val tmp = File(System.getProperty("java.io.tmpdir"), "matraki_eval_" + System.nanoTime()).apply { mkdirs() }
@@ -26,6 +28,7 @@ class AiEvalTest {
         fun s() = if (n == 0) "-" else "top-1 %.1f%%  top-3 %.1f%%".format(100.0 * h1 / n, 100.0 * h3 / n) }
 
     @Test fun evaluate() {
+        assumeTrue(System.getenv("MATRAKI_AI_EVAL") == "1")
         val bn = WordDict(TestAssets.open, tmp, "bn_index.bin", "bn_bigrams.bin", false, true, "u_bn.txt", TestAssets.map).also { it.load() }
         val en = WordDict(TestAssets.open, tmp, "en_words.bin", "en_bigrams.bin", true, false, "u_en.txt", TestAssets.map).also { it.load() }
         val modelFile = System.getenv("MATRAKI_EVAL_MODEL")?.takeIf { it.isNotBlank() }?.let { File(it) } ?: File("src/main/assets", MatraAi.ASSET)
