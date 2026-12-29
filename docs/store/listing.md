@@ -47,8 +47,8 @@ No account, no ads, no analytics. What you type never leaves your PC. Voice typi
 
 MatraKi is open source under GPL-3.0: https://github.com/sojibcreates-maker/MatraKi-Keyboard
 
-**What's new in this version** (1.4.0):
-Clipboard history, emoji & Bangla symbols picker, convert selected text (Bijoy ↔ Unicode, Banglish → Bangla), per-app language memory, learned words for smarter suggestions, snippet editor, configurable shortcuts, a Bangla welcome guide and a shortcuts sheet.
+**What's new in this version** (1.5.0):
+A new বাংলা/English toggle button on the toolbar (and tray), with Ctrl+Space switching reliably in every app. Fixed a crash while typing. Compact windows that fit any screen. A much bigger dictionary — 179,281 words and 45,753 next-word contexts for smarter suggestions. Spell-check underline for misspelled Bangla words. Snippet search, import and export.
 
 **Product features** (up to 20, ≤ 200 characters each):
 1. Type Bangla in any Windows app with Avro-style phonetic typing and smart suggestions
@@ -72,7 +72,7 @@ Bangla keyboard · Bengali keyboard · Avro phonetic · Bijoy Unicode converter 
 - Category: Productivity (sub-category: none) · or Utilities & tools
 - Copyright: © 2026 Md Sojib Hossain
 - Website: https://sojibcreates-maker.github.io/MatraKi-Keyboard/
-- Support contact: https://github.com/sojibcreates-maker/MatraKi-Keyboard/issues (or sojibnothing3a@gmail.com)
+- Support contact: https://github.com/sojibcreates-maker/MatraKi-Keyboard/issues
 - System requirements: Windows 10 version 1809 or later, x64; microphone (optional, voice typing); internet (voice typing only)
 - Age rating (IARC questionnaire): no violence, no user-generated content shared, no purchases, no location → expect "3+ / Everyone"
 
@@ -117,8 +117,8 @@ Windows 11-এর মতো সুন্দর
 
 মাত্রা-কী GPL-3.0 লাইসেন্সে ওপেন সোর্স: https://github.com/sojibcreates-maker/MatraKi-Keyboard
 
-**এই সংস্করণে নতুন** (1.4.0):
-ক্লিপবোর্ড ইতিহাস, ইমোজি ও বাংলা চিহ্ন, সিলেক্ট করা লেখা রূপান্তর (বিজয় ↔ ইউনিকোড, বাংলিশ → বাংলা), অ্যাপ অনুযায়ী ভাষা মনে রাখা, শব্দ শিখে স্মার্ট সাজেশন, স্নিপেট এডিটর, বদলানো যায় এমন শর্টকাট, বাংলা স্বাগত গাইড ও শর্টকাট তালিকা।
+**এই সংস্করণে নতুন** (1.5.0):
+টুলবার (ও ট্রে)-তে নতুন বাংলা/English বোতাম, আর Ctrl+Space এখন সব অ্যাপে নির্ভরযোগ্যভাবে ভাষা বদলায়। লেখার সময় অ্যাপ বন্ধ হয়ে যাওয়ার সমস্যা ঠিক করা হয়েছে। ছোট, গোছানো উইন্ডো — যেকোনো স্ক্রিনে ঠিকঠাক আঁটে। অনেক বড় অভিধান — ১,৭৯,২৮১টি শব্দ ও ৪৫,৭৫৩টি পরের-শব্দ প্রসঙ্গ, তাই সাজেশন আরও স্মার্ট। ভুল বানানের বাংলা শব্দের নিচে দাগ (স্পেল-চেক)। স্নিপেট খোঁজা, ইমপোর্ট ও এক্সপোর্ট।
 
 **ফিচার তালিকা:**
 1. যেকোনো Windows অ্যাপে অভ্রের মতো ফোনেটিক টাইপিং ও স্মার্ট সাজেশন

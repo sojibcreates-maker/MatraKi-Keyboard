@@ -197,8 +197,8 @@ jobs:
       - name: Build MSIX (Microsoft Store upload + sideload test)
         shell: pwsh
         env:
-          MSIX_IDENTITY_NAME: ${{ github.event.inputs.msix_identity_name || vars.MSIX_IDENTITY_NAME || 'MdSojibHossain.MatraKiKeyboard' }}
-          MSIX_PUBLISHER: ${{ github.event.inputs.msix_publisher || vars.MSIX_PUBLISHER || 'CN=MatraKi-Placeholder' }}
+          MSIX_IDENTITY_NAME: ${{ github.event.inputs.msix_identity_name || vars.MSIX_IDENTITY_NAME || 'MdSojibHossain.MatraKiKeyboard--' }}
+          MSIX_PUBLISHER: ${{ github.event.inputs.msix_publisher || vars.MSIX_PUBLISHER || 'CN=0EBC9812-73F4-4FD5-B481-BD2035DA7D75' }}
           MSIX_PUBLISHER_DISPLAY_NAME: ${{ github.event.inputs.msix_publisher_display_name || vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Md Sojib Hossain' }}
           MSIX_DISPLAY_NAME: ${{ github.event.inputs.msix_display_name || vars.MSIX_DISPLAY_NAME || 'MatraKi Keyboard - মাত্রা-কী বাংলা কীবোর্ড' }}
         run: |
@@ -264,6 +264,13 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $un "resources.pri")) { Write-Host "resources.pri: included (scale / targetsize assets indexed)" }
           [xml]$um = Get-Content "$un/AppxManifest.xml" -Encoding UTF8
           if ($um.Package.Identity.Version -ne $msixVer) { throw "MSIX version mismatch: $($um.Package.Identity.Version)" }
+          # Partner Center identity must survive escaping/encoding byte-for-byte (trailing "--", Bangla display name)
+          if ($env:MSIX_IDENTITY_NAME -cnotmatch '^[A-Za-z0-9.\-]{3,50}$') { throw "Invalid MSIX Identity Name '$env:MSIX_IDENTITY_NAME'" }
+          if ($um.Package.Identity.Name -cne $env:MSIX_IDENTITY_NAME) { throw "MSIX Identity Name mismatch: '$($um.Package.Identity.Name)'" }
+          if ($um.Package.Identity.Publisher -cne $env:MSIX_PUBLISHER) { throw "MSIX Publisher mismatch: '$($um.Package.Identity.Publisher)'" }
+          if ($um.Package.Properties.PublisherDisplayName -cne $env:MSIX_PUBLISHER_DISPLAY_NAME) { throw "PublisherDisplayName mismatch" }
+          if ($um.Package.Properties.DisplayName -cne $env:MSIX_DISPLAY_NAME) { throw "DisplayName mismatch: '$($um.Package.Properties.DisplayName)'" }
+          Write-Host "MSIX identity verified: $($um.Package.Identity.Name) / $($um.Package.Identity.Publisher) / $($um.Package.Identity.Version)"
           $nIn = (Get-ChildItem $root -Recurse -File).Count
           $nOut = (Get-ChildItem $un -Recurse -File).Count
           Write-Host "MSIX OK: $([math]::Round((Get-Item $msix).Length / 1MB, 1)) MB, $nIn files packed, $nOut files after unpack (incl. block map + content types)"
