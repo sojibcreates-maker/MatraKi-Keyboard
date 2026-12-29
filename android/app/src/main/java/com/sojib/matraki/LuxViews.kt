@@ -167,13 +167,17 @@ class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en:
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) {
-                    v.computeCurrentVelocity(1000)
-                    val vx = v.xVelocity
+                // v4.0.1: release the tracker BEFORE acting. tap() → onDone() removes this view while the finger is
+                // up, which re-enters onTouchEvent with ACTION_CANCEL; recycling afterwards recycled the same
+                // VelocityTracker twice («Already in the pool!») and crashed the app on «এড়িয়ে যান».
+                val wasDragging = dragging; dragging = false
+                var vx = 0f
+                if (wasDragging) { v.computeCurrentVelocity(1000); vx = v.xVelocity }
+                vt = null; v.recycle()
+                if (wasDragging) {
                     val target = when { vx < -600 -> Math.floor(startPos.toDouble()).toFloat() + 1f; vx > 600 -> Math.ceil(startPos.toDouble()).toFloat() - 1f; else -> Math.round(pos).toFloat() }
                     settle(target)
                 } else if (e.actionMasked == MotionEvent.ACTION_UP) { settle(Math.round(pos).toFloat()); tap(e.x, e.y) }
-                v.recycle(); vt = null; dragging = false
             }
         }
         return true
