@@ -1,0 +1,117 @@
+name: Chocolatey publish
+
+# Packs packaging/chocolatey for a released version and pushes it to the
+# Chocolatey Community Repository. Inert until a CHOCO_API_KEY repository
+# secret exists: without it only the tiny "gate" job runs and nothing is pushed.
+# (GitHub does not allow `secrets.*` directly in `if:`, so the gate job turns
+# `secrets.CHOCO_API_KEY != ''` into an output the publish job checks.)
+
+on:
+  workflow_run:
+    workflows: ["Build & Publish Windows + macOS"]   # runs after setup.exe is attached to the release
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 1.5.1 (empty = latest desktop release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      has_key: ${{ steps.k.outputs.has_key }}
+    steps:
+      - id: k
+        env:
+          HAS_KEY: ${{ secrets.CHOCO_API_KEY != '' }}
+        run: echo "has_key=$HAS_KEY" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: gate
+    if: >-
+      needs.gate.outputs.has_key == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: windows-latest
+    env:
+      CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Resolve version and installer checksum
+        id: v
+        shell: pwsh
+        run: |
+          $ver = '${{ github.event.inputs.version }}'.Trim().TrimStart('v')
+          if (-not $ver) {
+            $tag = (gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 20 --json tagName |
+                    ConvertFrom-Json | Where-Object { $_.tagName -notlike 'android-*' } | Select-Object -First 1).tagName
+            $ver = $tag.TrimStart('v')
+          }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version '$ver'" }
+
+          # Skip if this version is already on Chocolatey
+          try {
+            Invoke-WebRequest -Method Head -UseBasicParsing "https://community.chocolatey.org/api/v2/package/matraki-keyboard/$ver" | Out-Null
+            Write-Host "matraki-keyboard $ver already on Chocolatey - nothing to do."
+            "skip=true" >> $env:GITHUB_OUTPUT; exit 0
+          } catch { }
+
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$ver/MatraKi-Keyboard-$ver-windows-setup.exe"
+          $exe = Join-Path $env:RUNNER_TEMP 'setup.exe'
+          for ($i = 1; $i -le 10; $i++) {
+            try { Invoke-WebRequest -UseBasicParsing $url -OutFile $exe; break }
+            catch { if ($i -eq 10) { throw "Installer not found: $url" }; Start-Sleep 30 }
+          }
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
+          Write-Host "v$ver  $url  $sha"
+          "skip=false" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "url=$url" >> $env:GITHUB_OUTPUT
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+
+      - name: Update package files
+        if: steps.v.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.v.outputs.version }}'
+          $nuspec = 'packaging/chocolatey/matraki-keyboard.nuspec'
+          $n = Get-Content $nuspec -Raw
+          $n = $n -replace '<version>[^<]+</version>', "<version>$ver</version>"
+          $n = $n -replace '(releases/tag/v)[\d.]+', "`${1}$ver"
+          $n = $n -replace '(MatraKi-Keyboard@v)[\d.]+', "`${1}$ver"
+          Set-Content $nuspec $n -Encoding utf8NoBOM
+
+          $ps = 'packaging/chocolatey/tools/chocolateyinstall.ps1'
+          $s = Get-Content $ps -Raw
+          $s = $s -replace "url64bit\s*=\s*'[^']+'", "url64bit       = '${{ steps.v.outputs.url }}'"
+          $s = $s -replace "checksum64\s*=\s*'[^']+'", "checksum64     = '${{ steps.v.outputs.sha }}'"
+          Set-Content $ps $s -Encoding utf8NoBOM
+          Get-Content $ps
+
+      - name: Pack
+        if: steps.v.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          choco pack packaging/chocolatey/matraki-keyboard.nuspec --outputdirectory out
+
+      - name: Push to Chocolatey Community Repository
+        if: steps.v.outputs.skip == 'false' && env.CHOCO_API_KEY != ''
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem out/*.nupkg | Select-Object -First 1
+          choco push $pkg.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
+
+      - uses: actions/upload-artifact@v4
+        if: steps.v.outputs.skip == 'false'
+        with:
+          name: chocolatey-nupkg
+          path: out/*.nupkg
