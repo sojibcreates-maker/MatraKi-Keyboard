@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chocolatey community package for MatraKi Keyboard.
+     Source of this package: https://github.com/sojibcreates-maker/MatraKi-Keyboard/tree/main/packaging/chocolatey
+     Build:   choco pack packaging/chocolatey/matraki-keyboard.nuspec
+     Publish: choco push matraki-keyboard.<version>.nupkg -s https://push.chocolatey.org/ -k <CHOCO_API_KEY> -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>matraki-keyboard</id>
+    <version>1.5.0</version>
+    <packageSourceUrl>https://github.com/sojibcreates-maker/MatraKi-Keyboard/tree/main/packaging/chocolatey</packageSourceUrl>
+    <!-- owners must match the Chocolatey Community user name that pushes the package -->
+    <owners>sojibcreates-maker</owners>
+    <title>MatraKi Keyboard</title>
+    <authors>Md Sojib Hossain</authors>
+    <projectUrl>https://github.com/sojibcreates-maker/MatraKi-Keyboard</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@v1.5.0/data/512.png</iconUrl>
+    <copyright>© 2026 Md Sojib Hossain</copyright>
+    <licenseUrl>https://github.com/sojibcreates-maker/MatraKi-Keyboard/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/sojibcreates-maker/MatraKi-Keyboard</projectSourceUrl>
+    <docsUrl>https://sojibcreates-maker.github.io/MatraKi-Keyboard/</docsUrl>
+    <bugTrackerUrl>https://github.com/sojibcreates-maker/MatraKi-Keyboard/issues</bugTrackerUrl>
+    <tags>bangla bengali keyboard avro phonetic bijoy unicode input-method foss</tags>
+    <summary>Bangla Keyboard for Windows: free, open-source Bengali typing in any app with Avro phonetic, smart suggestions, voice typing, clipboard history and Bijoy ↔ Unicode conversion. No account, no ads, no tracking.</summary>
+    <description><![CDATA[## Bangla Keyboard for Windows — MatraKi (মাত্রা-কী)
+
+**MatraKi Keyboard** is a free and open-source **Bangla keyboard** (Bengali keyboard) that works in every Windows app — Word, Chrome, Edge, WhatsApp, Notepad, Facebook, email and more. Type Bangla with Avro phonetic and smart suggestions, speak and watch it appear at your cursor, keep your clipboard history, insert emoji and Bangla symbols, and convert Bijoy ↔ Unicode or Banglish → Bangla with one shortcut. No account, no ads, no tracking.
+
+### Type Bangla anywhere
+- Avro-style phonetic typing: write `ami tomake valobashi` and get "আমি তোমাকে ভালোবাসি". Suggestions appear next to your cursor; press 1–9 to pick one.
+- Fixed layouts too: Probhat, National (Jatiya), Avro Easy, Borno, Munir Optima — or install your own Avro `.avrolayout`.
+- `Ctrl+Space` switches বাংলা ↔ English instantly. MatraKi can remember the language per app and switch for you.
+- Smarter suggestions that learn the Bangla words you use most — stored only on your PC, and you can view, export or switch it off.
+
+### Speak instead of typing
+- Voice typing at the cursor in Bangla or English (`Ctrl+Shift+Space`): a small pill shows that MatraKi is listening and the text is typed right where you are.
+- Voice commands: “দাঁড়ি” → ।, “কমা”, “প্রশ্নবোধক”, “নতুন লাইন”, “মুছে ফেলো”.
+
+### Productivity tools
+- Clipboard history (`Ctrl+Alt+V`): your last 30 copies, searchable, with pinning. Private — kept on your PC only; password-manager content is never recorded.
+- Emoji & Bangla symbols (`Ctrl+Alt+E`): ৳ । ॥ ঃ ঁ ৎ, Bangla digits and common emoji with Bangla search.
+- Convert selected text in any app: `Ctrl+Alt+B` for Bijoy (SutonnyMJ) ↔ Unicode, `Ctrl+Alt+P` for Banglish → Bangla.
+- Snippets: type `!addr` and press Space to insert your full address — define your own.
+- Smart input: `=5*12` calculates, `500tk` becomes ৳৫০০, `!date` writes today’s date in Bangla.
+- Every shortcut can be changed in Settings; a searchable shortcuts sheet and a short Bangla guide are built in.
+
+### Designed for Windows 11
+- Clean light design with a dark theme and “follow Windows” mode, sharp at every display scale.
+- Every Bangla letter in the Tiro Bangla font, with correct conjuncts (ক্ষ, ন্ত্র, স্ক্র).
+- Lives in the system tray; optional start with Windows.
+
+### Private by design
+No account, no ads, no analytics. What you type never leaves your PC. Voice typing sends audio to Google’s speech recognition service only while the microphone is on, after you agree.
+
+### What's new in 1.5.0
+A new বাংলা/English toggle button on the toolbar (and tray), with Ctrl+Space switching reliably in every app. Fixed a crash while typing. Compact windows that fit any screen. A much bigger dictionary — 179,281 words and 45,753 next-word contexts for smarter suggestions. Spell-check underline for misspelled Bangla words. Snippet search, import and export.
+
+### Package notes
+- Installs the official 64-bit Inno Setup installer from the project's GitHub release, silently, for all users (`Program Files\MatraKi-Keyboard`), with Start-menu and desktop shortcuts. "Start with Windows" is off by default and can be turned on in the app.
+- Requires Windows 10 version 1809 or later, x64. Microphone and internet are only needed for voice typing.
+
+MatraKi is open source under GPL-3.0: https://github.com/sojibcreates-maker/MatraKi-Keyboard
+]]></description>
+    <releaseNotes>https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/v1.5.0</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
