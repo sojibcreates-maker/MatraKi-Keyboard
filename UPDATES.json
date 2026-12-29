@@ -16,10 +16,14 @@
     },
     "windows": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "1.4.0",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.4.0/MatraKi-Keyboard-1.4.0-windows-setup.exe",
-      "zip-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.4.0/MatraKi-Keyboard-1.4.0-windows-x86_64.zip",
-      "changelog": "MatraKi v1.4.0 for Windows - Clipboard history, emoji & Bangla symbols picker, convert selected text (Bijoy/Unicode, Banglish), per-app language memory, learned words, snippet editor, configurable shortcuts, Microsoft Store (MSIX) build"
+      "latest-version": "1.5.0",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.0/MatraKi-Keyboard-1.5.0-windows-setup.exe",
+      "zip-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.0/MatraKi-Keyboard-1.5.0-windows-x86_64.zip",
+      "changelog": "MatraKi v1.5.0 for Windows",
+      "download-size": 30522228,
+      "download-sha256": "af25bb81863f640f9d673fa1fe155f0dddfec315988e6fb976de59a8fe21341c",
+      "zip-size": 39346683,
+      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.5.0/MatraKi-Keyboard-1.5.0-windows-SHA256SUMS.txt"
     },
     "macos": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
