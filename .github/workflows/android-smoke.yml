@@ -3,11 +3,19 @@ on:
   workflow_dispatch:
     inputs:
       apk_url:
-        description: "APK to install"
-        required: true
+        description: "APK to install (or leave empty and give run_id)"
+        required: false
+        default: ""
+      run_id:
+        description: "Optional: android-release run whose matraki-android-* artifact holds the APK (pre-release check)"
+        required: false
+        default: ""
       api:
         description: "Emulator API level"
         default: "34"
+permissions:
+  contents: read
+  actions: read
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -17,7 +25,20 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - run: curl -sL -o app.apk "${{ inputs.apk_url }}" && ls -la app.apk
+      - name: Get the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_URL: ${{ inputs.apk_url }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if [ -n "$RUN_ID" ]; then
+            name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name | startswith("matraki-android-")) | .name' | head -1)
+            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "$name" -D art
+            cp "$(ls art/dist/*.apk art/*.apk 2>/dev/null | grep -v store | head -1)" app.apk
+          else
+            curl -sL -o app.apk "$APK_URL"
+          fi
+          ls -la app.apk
       - name: Write smoke script
         run: |
           cat > smoke.sh <<'SH'

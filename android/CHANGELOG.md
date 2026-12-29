@@ -1,3 +1,12 @@
+## 4.2.2 (code 44) · 2026-12-29
+বাংলা
+• পরিচিতি চলার সময় অ্যাপ নতুন করে তৈরি হলে (ফোন ঘোরানো, ডার্ক মোড বা অন্য সেটিং বদল) পরিচিতি হারিয়ে যেত: অ্যাপ সরাসরি মূল পাতায় যেত, নোটিফিকেশনের প্রশ্ন আসত, ভয়েস বাজত না। এখন একই স্লাইডে ফিরে সেটা আবার বলে।
+
+English
+- Found by the 4.2.1 smoke test on API 34: the first launch was recreated before the intro drew (savedInstanceState ≠ null → `buildShell()`, intro skipped, POST_NOTIFICATIONS prompt, no clip; `introSeen` stayed false so the intro only spoke on the next launch). `onSaveInstanceState` now keeps `intro_on` + `intro_slide`; `onCreate` re-shows the intro on that slide and `replay()`s it.
+- `android-smoke.yml`: optional `run_id` input installs the APK from a build-only run's artifact (check before releasing).
+- Tests: `V411IntroTest.recreateKeepsIntro`. No new permissions. versionCode 44, versionName 4.2.2.
+
 ## 4.2.1 (code 43) · 2026-12-29
 বাংলা
 • ভয়েস গাইড: অ্যাপ প্রথম খুললে কোনো শব্দ হতো না (Nothing Phone 3a)। কারণ: Android 13+-এ নোটিফিকেশনের অনুমতির প্রশ্ন ঠিক পরিচিতির সময়ে আসত, অ্যাপ থেমে যেত আর প্রথম ক্লিপ বন্ধ হয়ে যেত, পরে আর বাজত না। এখন প্রশ্নটি পরিচিতি শেষ বা বন্ধ হলে আসে।

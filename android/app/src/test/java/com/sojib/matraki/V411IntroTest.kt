@@ -245,6 +245,30 @@ class V411IntroTest {
         a2.finish()
     }
 
+    /** v4.2.2: a recreate mid-intro (rotation, config change) keeps the intro on its slide, speaks it, no prompt. */
+    @Test fun recreateKeepsIntro() {
+        val p = Prefs(ctx); p.introSeen = false
+        val ctl = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        idle()
+        val i1 = ctl.get().findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as IntroView
+        lay(i1); tapBox(i1, LuxIntro.buttonBox(frame(i1)))
+        assertEquals(1, i1.slide)
+        ctl.recreate(); idle()
+        val a = ctl.get()
+        val i2 = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as? IntroView
+        assertTrue("intro still up after recreate", i2 != null)
+        assertEquals(1, i2!!.slide)
+        assertEquals(VoiceGuide.INTRO[1], guideOf(i2).lastAsked)
+        assertNull("no notification prompt mid-intro", shadowOf(a).lastRequestedPermission)
+        assertFalse(p.introSeen)
+        // slide 0 too
+        val c2 = Robolectric.buildActivity(SettingsActivity::class.java).setup(); idle()
+        c2.recreate(); idle()
+        val j = c2.get().findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as? IntroView
+        assertTrue(j != null); assertEquals(0, j!!.slide)
+        assertEquals(VoiceGuide.INTRO[0], guideOf(j).lastAsked)
+    }
+
     @Test fun quietReasonsAreNamed() {
         val all = android.app.NotificationManager.INTERRUPTION_FILTER_ALL
         assertNull(VoiceGuide.quietReason(AudioManager.RINGER_MODE_NORMAL, all, 5))

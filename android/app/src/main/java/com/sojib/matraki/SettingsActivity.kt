@@ -74,7 +74,11 @@ class SettingsActivity : Activity() {
         tab = savedInstanceState?.getInt("tab") ?: intent?.getIntExtra(EXTRA_TAB, 0)?.coerceIn(0, 2) ?: 0
         // v3.15: a short intro slideshow the first time the app opens (again from Settings › «পরিচিতি আবার দেখুন»)
         // v4.2: also once after an update from a version before the 4.1.1 voice intro ([IntroGate])
-        if (IntroGate.shouldShow(prefs.introSeen, prefs.introVersion) && savedInstanceState == null) showIntro() else buildShell()
+        // v4.2.2: recreated mid-intro (rotation, dark mode, a config change right after the first launch): the intro
+        // comes back on its slide; 4.2.1 dropped it, showed the notification prompt and never spoke
+        val savedIntro = savedInstanceState?.getBoolean("intro_on", false) == true
+        if (savedIntro) showIntro(savedInstanceState?.getInt("intro_slide", 0) ?: 0)
+        else if (IntroGate.shouldShow(prefs.introSeen, prefs.introVersion) && savedInstanceState == null) showIntro() else buildShell()
         Updater.schedule(this)
         Updater.cleanup(this)
         // v4.2.1: the Android 13+ notification prompt pauses the activity, which stopped the intro's first clip (the
@@ -133,7 +137,7 @@ class SettingsActivity : Activity() {
         else if (introPaused) replayIntro()
     }
 
-    private fun showIntro() {
+    private fun showIntro(start: Int = 0) {
         introOn = true
         // v4.1.1: the intro follows the app look (light by default, dark, or auto with the phone's dark mode)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -152,6 +156,8 @@ class SettingsActivity : Activity() {
             onDone = { introView = null; prefs.introSeen = true; introOn = false; tab = 0; buildShell(); maybeAskNotif() },
             pal = ip, voice = voice)
         introView = v
+        if (start > 0) v.showSlide(start)
+        if (start > 0) v.post { v.replay() }
         setContentView(v)
     }
 
@@ -177,7 +183,12 @@ class SettingsActivity : Activity() {
 
     override fun onPause() { ui.removeCallbacks(setupCheck); if (introOn) introPaused = true; voice.stop(); super.onPause() }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out); out.putInt("tab", tab)
+        // v4.2.2: keep the intro (and its slide) across a recreate
+        val iv = introView
+        if (introOn && iv != null && !iv.isFinished) { out.putBoolean("intro_on", true); out.putInt("intro_slide", iv.slide) }
+    }
 
     private fun buildShell() {
         // v3.17: rebuilding the same tab (e.g. after picking a theme) keeps its scroll position
