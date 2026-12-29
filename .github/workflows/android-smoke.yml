@@ -31,6 +31,20 @@ jobs:
             sleep 15
             adb shell monkey -p com.sojib.matraki -c android.intent.category.LAUNCHER 1 || true
             sleep 10
+            # deny notification dialog, skip intro, then visit the three tabs
+            read W H < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
+            t(){ adb shell input tap $(( W * $1 / 1000 )) $(( H * $2 / 1000 )); sleep 4; }
+            t 500 657
+            t 880 81
+            sleep 5
+            adb exec-out screencap -p > screen1.png || true
+            t 830 960
+            adb exec-out screencap -p > screen2.png || true
+            t 500 960
+            t 170 960
+            adb shell am force-stop com.sojib.matraki
+            adb shell monkey -p com.sojib.matraki -c android.intent.category.LAUNCHER 1 || true
+            sleep 12
             adb logcat -d -b crash > crash.txt || true
             adb logcat -d '*:E' > errors.txt || true
             adb shell pidof com.sojib.matraki > pid.txt || true
@@ -43,4 +57,4 @@ jobs:
           path: |
             crash.txt
             errors.txt
-            screen.png
+            screen*.png
