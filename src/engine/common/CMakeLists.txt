@@ -64,6 +64,15 @@ if(OS_LINUX)
         install(FILES ${CMAKE_SOURCE_DIR}/data/Probhat.json
                 DESTINATION ${PROJECT_DATADIR}/layouts)
 
+        install(FILES ${CMAKE_SOURCE_DIR}/data/Bijoy.json
+                DESTINATION ${PROJECT_DATADIR}/layouts)
+
+        install(FILES ${CMAKE_SOURCE_DIR}/data/Unijoy.json
+                DESTINATION ${PROJECT_DATADIR}/layouts)
+
+        install(FILES ${CMAKE_SOURCE_DIR}/data/InScript.json
+                DESTINATION ${PROJECT_DATADIR}/layouts)
+
         install(FILES ${CMAKE_SOURCE_DIR}/src/engine/riti/data/autocorrect.json
                 DESTINATION ${PROJECT_DATADIR}/data)
 

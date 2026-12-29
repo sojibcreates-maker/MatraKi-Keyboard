@@ -55,6 +55,8 @@ private:
   QLabel *testResult_ = nullptr;
 };
 
+class OskPicker;
+
 class AppearanceDialog : public FeatureDialog {
   Q_OBJECT
 public:
@@ -78,6 +80,9 @@ private:
   QLabel *opacityLbl_ = nullptr;
   CandidatePopup *sample_ = nullptr;
   QWidget *barSample_ = nullptr;
+  OskPicker *oskPicker_ = nullptr;
+  QString originalOskTheme_;
+  QString originalOskShape_;
   Appearance::Style original_;
   bool filling_ = false;
 };

@@ -78,11 +78,39 @@ jobs:
           if body:
               data["changelog"] = body[:12000]
           linux = data.setdefault("updates", {}).setdefault("linux", {})
-          linux["latest-version"] = ver
-          linux["download-url"] = deb or rel_url
-          linux["appimage-url"] = appimage
-          linux["rpm-url"] = rpm
           linux["open-url"] = "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads"
+          if deb or rpm or appimage:
+              linux["latest-version"] = ver
+              linux["download-url"] = deb or rel_url
+              linux["appimage-url"] = appimage
+              linux["rpm-url"] = rpm
+          elif "/releases/download/" not in linux.get("download-url", ""):
+              # 1.6.1: a Windows/macOS-only release must not move the Linux
+              # entry (1.5.1 and 1.6.0 set it to a version with no Linux
+              # package). Point it back at the newest release that has one.
+              try:
+                  req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=60", headers={
+                      "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                      "User-Agent": "MatraKi-Update-Feed"})
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      releases = json.load(response)
+                  for r in releases:
+                      if r.get("draft") or r.get("prerelease") or r.get("tag_name", "").startswith("android-"):
+                          continue
+                      names = {a.get("name", "").lower(): a.get("browser_download_url", "") for a in r.get("assets", [])}
+                      def find(suffix, arch):
+                          return next((u for n, u in names.items() if n.endswith(suffix) and arch in n), "")
+                      ldeb = find(".deb", "amd64")
+                      if not ldeb:
+                          continue
+                      linux["latest-version"] = re.sub(r"^[vV]", "", r["tag_name"])
+                      linux["download-url"] = ldeb
+                      linux["appimage-url"] = find(".appimage", "x86_64")
+                      linux["rpm-url"] = find(".rpm", "x86_64")
+                      break
+              except Exception as exc:
+                  print(f"warning: could not find the last Linux release: {exc}")
+          print("linux feed entry:", linux.get("latest-version"), linux.get("download-url"))
 
           with open(path, "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)

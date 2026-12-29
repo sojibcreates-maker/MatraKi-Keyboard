@@ -93,6 +93,13 @@ inline void setTopBarMode(const QString &v) { VoiceSettings::store().setValue(QS
 inline bool oskOnStart() { return VoiceSettings::store().value(QStringLiteral("ui/oskOnStart"), false).toBool(); }
 inline void setOskOnStart(bool on) { VoiceSettings::store().setValue(QStringLiteral("ui/oskOnStart"), on); }
 
+/* 1.6.1: on-screen keyboard theme ("auto" follows light / dark) and key
+   shape ("" = the theme's own shape). */
+inline QString oskTheme() { return VoiceSettings::store().value(QStringLiteral("osk/theme"), QStringLiteral("auto")).toString(); }
+inline void setOskTheme(const QString &id) { VoiceSettings::store().setValue(QStringLiteral("osk/theme"), id); }
+inline QString oskShape() { return VoiceSettings::store().value(QStringLiteral("osk/shape"), QString()).toString(); }
+inline void setOskShape(const QString &id) { VoiceSettings::store().setValue(QStringLiteral("osk/shape"), id); }
+
 }  // namespace Appearance
 
 #endif  // MATRAKI_APPEARANCE_H

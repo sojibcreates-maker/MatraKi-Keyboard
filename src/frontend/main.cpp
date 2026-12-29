@@ -55,6 +55,9 @@
 #include "AdvancedDialogs.h"
 #include "LayoutEditorDialog.h"
 #include "OnScreenKeyboard.h"
+#include "OskTheme.h"
+#include <QScrollArea>
+#include <QScrollBar>
 #include "Appearance.h"
 #include "SpeechMap.h"
 #include "../engine/common/RecentSentences.h"
@@ -829,6 +832,128 @@ void renderV160Shots(const QString &dirPath) {
 
 /* The 1.5.1 suggestion window, light and dark, vertical and horizontal,
    as it looks for the "!" snippets and an ordinary word. */
+/* 1.6.1 on-screen keyboard review (MATRAKI_V161_SHOTS=<dir>): layouts x
+   themes, Shift / AltGr / pressed states, small size, the theme and layout
+   pickers and Settings › Appearance. */
+void renderV161Shots(const QString &dirPath) {
+  QDir dir(dirPath);
+  if (!dir.exists()) dir.mkpath(".");
+  TopBar *bar = new TopBar();
+  auto settle = []() {
+    for (int i = 0; i < 6; ++i) {
+      QApplication::processEvents();
+      QThread::msleep(20);
+    }
+  };
+  auto save = [&](QWidget *w, const QString &name) {
+    w->show();
+    settle();
+    w->grab().save(dir.filePath(name + QStringLiteral(".png")));
+  };
+  auto load = [](const QString &file) {
+    QFile f(QDir(LayoutsFilePath()).filePath(file + QStringLiteral(".json")));
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+  };
+  const QString keepTheme = Appearance::oskTheme(), keepShape = Appearance::oskShape();
+  OnScreenKeyboard *osk = bar->previewOsk();
+  osk->resize(780, 290);
+  osk->resize(780, osk->height());
+  struct L { const char *file; const char *path; };
+  const QList<L> layouts = {{"Probhat", "Probhat.json"}, {"National_Jatiya", "National_Jatiya.json"},
+                            {"Bijoy", "Bijoy.json"}, {"phonetic", "avrophonetic.json"}};
+  auto setLayout = [&](const QString &file) {
+    if (file == QLatin1String("phonetic")) osk->setActiveLayout(QStringLiteral("avrophonetic.json"), QStringLiteral("Avro Phonetic"), QJsonObject());
+    else osk->setActiveLayout(file + QStringLiteral(".json"), file, load(file));
+  };
+  gSettings->setThemeMode(QStringLiteral("light"));
+  ThemeManager::instance().setModeString(QStringLiteral("light"));
+  osk->setBanglaMode(true);
+  for (const char *theme : {"clean", "onyx", "rose", "neon"}) {
+    osk->setShapeId(QString());
+    osk->setThemeId(QString::fromLatin1(theme));
+    for (const L &l : layouts) {
+      setLayout(QString::fromLatin1(l.file));
+      save(osk, QStringLiteral("osk-%1-%2").arg(QString::fromLatin1(l.file).toLower(), QString::fromLatin1(theme)));
+    }
+  }
+  /* every theme once (Probhat) */
+  setLayout(QStringLiteral("Probhat"));
+  for (const OskTheme::Theme &t : OskTheme::all()) {
+    osk->setThemeId(QString::fromLatin1(t.id));
+    save(osk, QStringLiteral("theme-%1").arg(QString::fromLatin1(t.id)));
+  }
+  /* states */
+  osk->setThemeId(QStringLiteral("rose"));
+  osk->view()->setShift(true);
+  osk->view()->setPressed('K', true);
+  save(osk, QStringLiteral("state-probhat-shift-rose"));
+  osk->view()->setShift(false);
+  osk->view()->setPressed('K', false);
+  osk->view()->setAltGr(true);
+  save(osk, QStringLiteral("state-probhat-altgr-rose"));
+  osk->view()->setAltGr(false);
+  osk->setThemeId(QStringLiteral("onyx"));
+  setLayout(QStringLiteral("Bijoy"));
+  osk->view()->setPressed(0x10, true);
+  save(osk, QStringLiteral("state-bijoy-physical-shift-onyx"));
+  osk->view()->setPressed(0x10, false);
+  osk->setBanglaMode(false);
+  osk->setThemeId(QStringLiteral("clean"));
+  save(osk, QStringLiteral("osk-english-clean"));
+  osk->setBanglaMode(true);
+  for (const char *other : {"Munir_Optima", "Borno", "Avro_Easy", "Unijoy", "InScript"}) {
+    setLayout(QString::fromLatin1(other));
+    save(osk, QStringLiteral("osk-%1-clean").arg(QString::fromLatin1(other).toLower()));
+  }
+  /* shapes */
+  setLayout(QStringLiteral("Probhat"));
+  for (const char *shape : {"rounded", "pill", "cut", "flat"}) {
+    osk->setThemeId(QStringLiteral("sky"));
+    osk->setShapeId(QString::fromLatin1(shape));
+    save(osk, QStringLiteral("shape-%1-sky").arg(QString::fromLatin1(shape)));
+  }
+  osk->setShapeId(QString());
+  /* sizes */
+  osk->setThemeId(QStringLiteral("rose"));
+  for (int w : {440, 560, 1100}) {
+    osk->resize(w, 100);
+    osk->resize(w, int(w / KeyboardView::kAspect * 1.0 + 40));
+    save(osk, QStringLiteral("size-%1-rose").arg(w));
+  }
+  osk->resize(780, 290);
+  /* pickers */
+  for (const char *theme : {"clean", "rose", "neon"}) {
+    osk->setThemeId(QString::fromLatin1(theme));
+    osk->showPicker(OskPicker::Mode::Themes);
+    save(osk, QStringLiteral("picker-themes-%1").arg(QString::fromLatin1(theme)));
+    osk->showPicker(OskPicker::Mode::Layouts);
+    save(osk, QStringLiteral("picker-layouts-%1").arg(QString::fromLatin1(theme)));
+    osk->hidePicker();
+  }
+  osk->resize(480, 200);
+  osk->setThemeId(QStringLiteral("onyx"));
+  osk->showPicker(OskPicker::Mode::Themes);
+  save(osk, QStringLiteral("picker-themes-small-onyx"));
+  osk->hidePicker();
+  osk->hide();
+  for (const QString mode : {QStringLiteral("light"), QStringLiteral("dark")}) {
+    gSettings->setThemeMode(mode);
+    ThemeManager::instance().setModeString(mode);
+    Appearance::setOskTheme(QStringLiteral("rose"));
+    const Appearance::Style keep = Appearance::load();
+    AppearanceDialog d;
+    save(&d, QStringLiteral("appearance-") + mode);
+    if (auto *sa = d.findChild<QScrollArea *>()) {
+      sa->verticalScrollBar()->setValue(sa->verticalScrollBar()->maximum());
+      save(&d, QStringLiteral("appearance-osk-") + mode);
+    }
+    d.hide();
+    Appearance::save(keep);
+  }
+  Appearance::setOskTheme(keepTheme);
+  Appearance::setOskShape(keepShape);
+}
+
 void renderPopupShot(const QString &file) {
   if (!gSettings) gSettings = new Settings();
   const QString savedTheme = gSettings->getThemeMode();
@@ -998,6 +1123,12 @@ int main(int argc, char *argv[]) {
   if (!v160Dir.isEmpty()) {
     ScreenFit::install();
     renderV160Shots(v160Dir);
+    return 0;
+  }
+  const QString v161Dir = qEnvironmentVariable("MATRAKI_V161_SHOTS");
+  if (!v161Dir.isEmpty()) {
+    ScreenFit::install();
+    renderV161Shots(v161Dir);
     return 0;
   }
   const QString storeDir = qEnvironmentVariable("MATRAKI_STORE_SHOTS");

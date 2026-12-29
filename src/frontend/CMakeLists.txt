@@ -44,6 +44,8 @@ set(SRC_GUI TopBar.cpp
         OnlineSuggest.cpp
         AdvancedDialogs.cpp
         OnScreenKeyboard.cpp
+        OskLayouts.cpp
+        OskPaint.cpp
         LayoutEditorDialog.cpp
         images.qrc
         sounds.qrc)
@@ -131,4 +133,9 @@ if(MATRAKI_BUILD_TESTS)
         target_link_libraries(smart-features-test crypt32)
     endif()
     add_test(NAME smart-features COMMAND smart-features-test ${CMAKE_SOURCE_DIR}/data ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures)
+    # 1.6.1: on-screen keyboard layout maps (all 47 keys, Shift too) and the
+    # theme registry (ids, groups, legend contrast).
+    add_executable(osk-test tests/OskTest.cpp OskLayouts.cpp LayoutJson.cpp)
+    target_link_libraries(osk-test Qt5::Core Qt5::Gui)
+    add_test(NAME osk COMMAND osk-test ${CMAKE_SOURCE_DIR}/data)
 endif()

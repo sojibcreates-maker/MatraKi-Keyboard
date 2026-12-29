@@ -1138,6 +1138,23 @@ OnScreenKeyboard *TopBar::ensureOsk() {
   if (!osk_) {
     osk_ = new OnScreenKeyboard(nullptr);
     connect(osk_, &OnScreenKeyboard::languageClicked, this, &TopBar::toggleLanguage);
+    /* 1.6.1: a layout picked on the OSK becomes the typing layout too. */
+    connect(osk_, &OnScreenKeyboard::layoutRequested, this, [this](const QString &id) {
+      if (id == QLatin1String("english")) {
+        if (modeBangla_) toggleLanguage();
+        return;
+      }
+      const QString name = OnScreenKeyboard::layoutNameFor(id);
+      if (name.isEmpty() || !gLayout) return;
+      if (!gLayout->searchLayouts().contains(name)) return;
+      selectLayout(name);
+      RefreshLayouts();
+      if (layoutViewer) layoutViewer->refreshLayoutViewer();
+      if (!modeBangla_) toggleLanguage();
+#ifdef _WIN32
+      WinInputEngine::instance().setBanglaMode(true);
+#endif
+    });
     connect(osk_, &OnScreenKeyboard::keyClicked, this, [](unsigned int vk, bool shift, const QString &text) {
 #ifdef _WIN32
       WinInputEngine::instance().injectKey(vk, shift, text);
@@ -1169,7 +1186,7 @@ void TopBar::updateOskLayout() {
   QJsonObject root;
   QFile f(gSettings ? gSettings->getLayoutPath() : QString());
   if (f.open(QIODevice::ReadOnly) && f.size() < 4 * 1024 * 1024) root = QJsonDocument::fromJson(f.readAll()).object();
-  osk_->setLayoutInfo(gSettings ? gSettings->getLayoutName() : QString(), root);
+  osk_->setActiveLayout(gSettings ? gSettings->getLayoutPath() : QString(), gSettings ? gSettings->getLayoutName() : QString(), root);
 }
 
 void TopBar::toggleOnScreenKeyboard() {
@@ -1205,7 +1222,7 @@ void TopBar::openAppearance() {
   d->setAttribute(Qt::WA_DeleteOnClose);
   connect(d, &AppearanceDialog::changed, this, [this]() {
     updateModeUi(modeBangla_);
-    if (osk_) osk_->update();
+    if (osk_) osk_->setThemeId(QString());
   });
   showDialog(d);
 }

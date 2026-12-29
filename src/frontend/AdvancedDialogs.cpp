@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QSlider>
 #include <QSpinBox>
@@ -38,7 +39,9 @@
 #include "BackupManager.h"
 #include "CandidatePopup.h"
 #include "MatraKiToggle.h"
+#include "OnScreenKeyboard.h"
 #include "OnlineSuggest.h"
+#include "OskTheme.h"
 #include "PersonalDialogs.h"
 #include "SpeechMap.h"
 #include "ThemeManager.h"
@@ -282,8 +285,20 @@ void OnlineSuggestDialog::save() {
 AppearanceDialog::AppearanceDialog(QWidget *parent)
     : FeatureDialog(QStringLiteral("চেহারা (Appearance)"),
                     QStringLiteral("সাজেশন উইন্ডো ও টুলবারের রং, লেখার আকার, কোণ ও স্বচ্ছতা — বদলালে সাথে সাথে দেখা যায়।"), parent) {
-  resize(600, 600);
+  resize(720, 820);
   original_ = Appearance::load();
+  /* 1.6.1: the settings scroll, so the OSK theme tiles fit small screens. */
+  auto *scroll = new QScrollArea(this);
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto *content = new QWidget(scroll);
+  content->setObjectName(QStringLiteral("appearanceContent"));
+  content->setStyleSheet(QStringLiteral("QWidget#appearanceContent { background: transparent; }"));
+  scroll->viewport()->setAutoFillBackground(false);
+  auto *cv = new QVBoxLayout(content);
+  cv->setContentsMargins(0, 0, 8, 0);
+  cv->setSpacing(10);
   auto *grid = new QGridLayout();
   grid->setHorizontalSpacing(12);
   grid->setVerticalSpacing(8);
@@ -328,11 +343,11 @@ AppearanceDialog::AppearanceDialog(QWidget *parent)
   grid->addWidget(new QLabel(QStringLiteral("স্বচ্ছতা"), this), r, 0);
   grid->addLayout(op, r++, 1);
   grid->setColumnStretch(1, 1);
-  body()->addLayout(grid);
+  cv->addLayout(grid);
 
   QLabel *pv = new QLabel(QStringLiteral("প্রিভিউ"), this);
   pv->setObjectName(QStringLiteral("fuMuted"));
-  body()->addWidget(pv);
+  cv->addWidget(pv);
   auto *previewRow = new QHBoxLayout();
   sample_ = new CandidatePopup(this);
   sample_->setWindowFlags(Qt::Widget);
@@ -346,8 +361,49 @@ AppearanceDialog::AppearanceDialog(QWidget *parent)
   barSample_->setFixedSize(84, 26);
   previewRow->addWidget(barSample_, 0, Qt::AlignTop);
   previewRow->addStretch(1);
-  body()->addLayout(previewRow);
-  body()->addStretch(1);
+  cv->addLayout(previewRow);
+
+  /* 1.6.1: on-screen keyboard theme + key shape, same tiles as the OSK's
+     palette button. Applied live; Cancel puts the old one back. */
+  originalOskTheme_ = Appearance::oskTheme();
+  originalOskShape_ = Appearance::oskShape();
+  QLabel *oskLbl = new QLabel(QStringLiteral("অন-স্ক্রিন কীবোর্ডের থিম ও কী-র আকার"), this);
+  oskLbl->setObjectName(QStringLiteral("fuMuted"));
+  cv->addWidget(oskLbl);
+  oskPicker_ = new OskPicker(OskPicker::Mode::Themes, this);
+  oskPicker_->setMinimumHeight(250);
+  {
+    const MatraKiPalette pal = ThemeManager::instance().palette();
+    oskPicker_->setChrome(OskTheme::byId(Appearance::oskTheme(), pal.dark), QColor(pal.text), false);
+    oskPicker_->setDarkApp(pal.dark);
+    oskPicker_->setCurrent(Appearance::oskTheme(), Appearance::oskShape(), QString());
+  }
+  cv->addWidget(oskPicker_);
+  QPushButton *useOsk = new QPushButton(QStringLiteral("কীবোর্ড থিমের রং সাজেশন উইন্ডোতেও নিন"), this);
+  cv->addWidget(useOsk, 0, Qt::AlignLeft);
+  connect(oskPicker_, &OskPicker::themePicked, this, [this](const QString &id) {
+    Appearance::setOskTheme(id);
+    const MatraKiPalette pal = ThemeManager::instance().palette();
+    oskPicker_->setChrome(OskTheme::byId(id, pal.dark), QColor(pal.text), false);
+    emit changed();
+  });
+  connect(oskPicker_, &OskPicker::shapePicked, this, [this](const QString &id) {
+    Appearance::setOskShape(id);
+    emit changed();
+  });
+  connect(useOsk, &QPushButton::clicked, this, [this]() {
+    const OskTheme::Theme &t = OskTheme::byId(Appearance::oskTheme(), ThemeManager::instance().palette().dark);
+    Appearance::Style st = styleFromUi();
+    st.preset = QStringLiteral("custom");
+    st.accent = QColor::fromRgba(t.accent).name();
+    st.background = QColor::fromRgb(OskTheme::over(t.key, t.bgTop)).name();
+    st.text = QColor::fromRgba(t.text).name();
+    setStyleUi(st);
+    preview();
+  });
+  cv->addStretch(1);
+  scroll->setWidget(content);
+  body()->addWidget(scroll, 1);
 
   QPushButton *reset = new QPushButton(QStringLiteral("ডিফল্টে ফেরান"), this);
   QPushButton *cancel = new QPushButton(QStringLiteral("বাতিল"), this);
@@ -386,6 +442,8 @@ AppearanceDialog::AppearanceDialog(QWidget *parent)
     preview();
   });
   connect(cancel, &QPushButton::clicked, this, [this]() {
+    Appearance::setOskTheme(originalOskTheme_);
+    Appearance::setOskShape(originalOskShape_);
     Appearance::save(original_);
     CandidatePopup::appearanceChanged();
     emit changed();

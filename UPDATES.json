@@ -8,10 +8,10 @@
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "1.6.0",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/v1.6.0",
-      "appimage-url": "",
-      "rpm-url": "",
+      "latest-version": "1.2.0",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb",
+      "appimage-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage",
+      "rpm-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm",
       "changelog": "MatraKi v1.2.0 (Onyx Design System) - Edge-to-edge frameless UI, vector icon engine, in-app updater, brand new keycap aesthetics & adaptive theme"
     },
     "windows": {

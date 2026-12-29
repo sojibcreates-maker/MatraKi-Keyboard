@@ -1,5 +1,25 @@
 # Change Log
 
+## [1.6.1] - 2026-12-29 — Redesigned on-screen keyboard: real Bangla letters, layout picker, 17 themes / নতুন অন-স্ক্রিন কীবোর্ড: আসল বাংলা অক্ষর, লেআউট বাছাই, ১৭টি থিম
+
+### বাংলা
+* **নতুন অন-স্ক্রিন কীবোর্ড** (Ctrl+Alt+O): এখন প্রতিটি কী-তে বড় করে আসল বাংলা অক্ষর (Tiro Bangla), ডান কোণে ছোট করে Shift-এর অক্ষর; Shift বা AltGr চাপলে বড় অক্ষরগুলো বদলে যায়। উপরের সারিতে বাংলা সংখ্যা ১২৩…০, গোল/আকার দেওয়া কী, নরম ছায়া, রঙিন Enter ও ভাষা-কী, আর চওড়া স্পেসবারে «মাত্রা-কী · লেআউটের নাম»।
+* **লেআউট বেছে নিন কীবোর্ড থেকেই**: ফোনেটিক, প্রভাত, জাতীয়, মুনীর অপটিমা, বর্ণ, অভ্র ইজি, বিজয় (ইউনিকোড), ইউনিজয়, ইনস্ক্রিপ্ট ও ইংরেজি। কীবোর্ড সবসময় এখনকার টাইপিং লেআউট দেখায়; উপরের লেআউট-বোতাম থেকে অন্যটা বাছলে টাইপিংও সেই লেআউটে হয়। ফোনেটিকে বাংলা অক্ষর বড়, ইংরেজি অক্ষর ছোট।
+* **নতুন তিনটি লেআউট**: বিজয় (ইউনিকোড), ইউনিজয় ও ইনস্ক্রিপ্ট — টুলবারের লেআউট তালিকাতেও আছে।
+* **১৭টি থিম**, চার ভাগে — হালকা (পরিষ্কার সাদা, কাগজ, পুদিনা, আকাশ, ল্যাভেন্ডার), গাঢ় (অনিক্স, অ্যামোলেড কালো, মধ্যরাতের নীল, গ্রাফাইট), রঙিন (গোধূলি, নিয়ন সাইবার, পুরনো টাইপরাইটার, ক্যান্ডি), ছবির মতো (গোলাপ বাগান, সমুদ্র, সবুজ বন, তারার রাত) — আর «অটো», যা অ্যাপের আলো/অন্ধকার মেনে চলে। কী-র আকার: গোল কোণ, পিল, কাটা কোণ, সমতল। কীবোর্ডের রং-প্যালেট বোতাম আর সেটিংস › চেহারা — দুই জায়গাতেই লাইভ প্রিভিউসহ বাছাই; পছন্দ মনে থাকে। চাইলে কীবোর্ড থিমের রং সাজেশন উইন্ডোতেও নেওয়া যায়।
+* বড়-ছোট করলে কীবোর্ডের অনুপাত ঠিক থাকে, ছোট আকারেও পড়া যায়; আসল কীবোর্ডে চাপলে কী জ্বলে ওঠে। আঁকা দ্রুত — কী-গুলো একবার এঁকে রাখা হয়, চাপলে শুধু সেই কী-টি নতুন করে আঁকা হয়।
+* টাইপিং আগের মতোই: কীবোর্ড ফোকাস কাড়ে না, সাজেশন কাজ করে।
+
+### English
+* **Redesigned on-screen keyboard** (Ctrl+Alt+O): every key shows its real Bangla letter big and centred in Tiro Bangla (regular), with the Shift letter small at the top right; Shift and AltGr (on screen or on the physical keyboard) swap the big legends. Bangla digit row ১২৩…০, shaped keys with a soft shadow, accent Enter and language key, wide space bar labelled «মাত্রা-কী · <layout>».
+* **Layout picker on the OSK**: Avro Phonetic, Probhat, National (Jatiya), Munir Optima, Borno, Avro Easy, Bijoy (Unicode output, Bijoy key positions), Unijoy, InScript and English. The OSK follows the active input layout; picking one on the OSK switches typing to it as well. Phonetic shows the Bangla letter big and the English key small.
+* **New layout files**: Bijoy (Unicode), Unijoy and InScript (Bengali) — also in the toolbar's layout list.
+* **17 OSK themes in four groups** — Light (Clean Light, Paper, Mint, Sky, Lavender), Dark (Dark Onyx, AMOLED Black, Midnight Blue, Graphite), Colourful (Sunset Gradient, Neon Cyber, Retro Typewriter, Candy) and Photo-style (Rose Garden, Ocean, Forest, Starry Night; procedurally drawn art, no image files) — plus «Auto» following the app's light / dark mode. Key shapes: rounded, pill, cut-corner, flat. Picked with live previews from the OSK's palette button and in Settings › Appearance; remembered. «Use the keyboard theme colours for suggestions» copies the theme's accent / background / text to the candidate window.
+* Resizing keeps the keyboard's proportions and stays readable at small sizes; physical presses light up. Faster painting: the key layer is cached per size / theme / state and a press repaints only that key.
+* Typing is unchanged from 1.6.0 (non-activating window, SendInput, phonetic through the engine, AltGr letters as Unicode).
+* Update feed: the Linux entry is no longer moved to Windows/macOS-only releases (it points at 1.2.0, the last release with Linux packages).
+* Tests (Linux `ctest`): new `osk` test — all 47 keys (normal and Shift) have a legend in every OSK layout, the layout files are loadable, theme ids/groups and legend contrast (WCAG ≥ 4.5 for letters, ≥ 3 for small legends and accent keys).
+
 ## [1.6.0] - 2026-12-29 — Compact toolbar, on-screen keyboard, spell check everywhere, recent sentences, backup, word manager, layout editor, appearance, optional Google / Gemini suggestions, new installer / কমপ্যাক্ট টুলবার, অন-স্ক্রিন কীবোর্ড, সব অ্যাপে বানান যাচাই, সাম্প্রতিক বাক্য, ব্যাকআপ, শব্দ ম্যানেজার, লেআউট এডিটর, চেহারা, ঐচ্ছিক Google / Gemini সাজেশন, নতুন ইনস্টলার
 
 ### বাংলা
