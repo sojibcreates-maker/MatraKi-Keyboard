@@ -504,6 +504,9 @@ begin
   WizardForm.Bevel1.Visible := False;
   ContentW := WizardForm.OuterNotebook.Width - ScaleX(64);
   ContentH := WizardForm.OuterNotebook.Height - ScaleY(36);
+  { the page that hosts InnerNotebook keeps its old size otherwise and clips it }
+  WizardForm.InnerPage.SetBounds(0, 0, WizardForm.OuterNotebook.Width, WizardForm.OuterNotebook.Height);
+  WizardForm.FinishedPage.SetBounds(0, 0, WizardForm.OuterNotebook.Width, WizardForm.OuterNotebook.Height);
   WizardForm.InnerNotebook.SetBounds(ScaleX(32), ScaleY(28), ContentW, ContentH);
   { custom page surfaces still report the pre-resize width here }
   PageW := ContentW;
