@@ -231,7 +231,7 @@ class V411IntroTest {
         // the intro ends: now the prompt is asked, once
         tapBox(intro, LuxIntro.skipBox(frame(intro)))
         assertFalse(content.getChildAt(0) is IntroView)
-        assertEquals(android.Manifest.permission.POST_NOTIFICATIONS, shadowOf(a).lastRequestedPermission?.permissions?.firstOrNull())
+        assertEquals(android.Manifest.permission.POST_NOTIFICATIONS, shadowOf(a).lastRequestedPermission?.requestedPermissions?.firstOrNull())
         assertTrue(p.updAskedNotif)
         // after the intro, pause → resume does not speak
         val b3 = g.asks
@@ -241,7 +241,7 @@ class V411IntroTest {
         // without the intro the prompt is asked at open, as before
         val q = Prefs(ctx); q.updAskedNotif = false
         val a2 = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        assertEquals(android.Manifest.permission.POST_NOTIFICATIONS, shadowOf(a2).lastRequestedPermission?.permissions?.firstOrNull())
+        assertEquals(android.Manifest.permission.POST_NOTIFICATIONS, shadowOf(a2).lastRequestedPermission?.requestedPermissions?.firstOrNull())
         a2.finish()
     }
 
