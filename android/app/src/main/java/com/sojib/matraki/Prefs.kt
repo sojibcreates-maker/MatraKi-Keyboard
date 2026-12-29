@@ -304,6 +304,8 @@ class Prefs(ctx: Context) {
     /** The toolbar's shortcuts, in order (at most 6, [ToolbarTools]). */
     var toolbar: List<String> get() = ToolbarTools.parse(sp.getString("toolbar_tools", null)); set(v) = sp.edit().putString("toolbar_tools", ToolbarTools.encode(v)).apply()
     var animOpen: Boolean get() = sp.getBoolean("anim_open", false); set(v) = sp.edit().putBoolean("anim_open", v).apply()
+    /** v4.1.1 «ভয়েস গাইড»: spoken Bangla help in the intro and setup ([VoiceGuide]); on by default. */
+    var voiceGuide: Boolean get() = sp.getBoolean("voice_guide", true); set(v) = sp.edit().putBoolean("voice_guide", v).apply()
     /** v3.15 first-open intro slideshow shown */
     var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
     /** v3.17: the app (Settings) takes the keyboard theme's colours; off = the premium light look. */

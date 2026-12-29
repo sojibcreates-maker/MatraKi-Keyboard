@@ -88,13 +88,17 @@ internal fun luxMotion(ctx: Context): Boolean =
     else runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) > 0f
 
 /**
- * v3.17 first-open intro (design 11, light): one view that draws the whole slideshow with [LuxIntro] (the JVM preview
- * renderer draws the same). Swipe or tap the button; «এড়িয়ে যান» on slides 1–4; «চালু করুন» on slide 2 opens the
- * keyboard settings and moves on; «শুরু করুন» finishes.
+ * First-open intro: one view that draws the whole slideshow with [LuxIntro] (the JVM preview renderer draws the
+ * same). Swipe or tap the button; «এড়িয়ে যান» on slides 1–4; «চালু করুন» on slide 2 opens the keyboard settings and
+ * moves on; «শুরু করুন» finishes. v4.1.1: drawn in the app palette [pal] (light / dark / auto); each slide speaks
+ * its clip through [voice] when it appears (the next swipe, skip or finish stops it); the corner 🔊/🔇 button turns
+ * the voice guide on or off ([Prefs.voiceGuide]).
  */
 @SuppressLint("ViewConstructor")
-class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en: Boolean, private val onEnable: () -> Unit, private val onDone: () -> Unit) : View(ctx) {
+class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en: Boolean, private val onEnable: () -> Unit, private val onDone: () -> Unit,
+                private val pal: AppPalette = AppTheme.modernLight, private val voice: VoiceGuide? = null) : View(ctx) {
     private val pen = AndroidLuxPen(ctx, tiro)
+    private val prefs = Prefs(ctx)
     private val n = LuxIntro.slides.size
     private var pos = 0f
     private var grow = 0f
@@ -106,10 +110,41 @@ class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en:
     private var vt: VelocityTracker? = null
     private var downX = 0f; private var downY = 0f; private var startPos = 0f; private var dragging = false
     private val density = resources.displayMetrics.density
+    /** The slide the intro is on or moving to. */
+    var slide = 0; private set
+    private var spoken = -1
+    private var finished = false
+    var sound = prefs.voiceGuide; private set
 
     init { isFocusable = true; isClickable = true; describe() }
 
-    private fun describe() { val s = LuxIntro.slides[Math.round(pos).coerceIn(0, n - 1)]; contentDescription = "${s.line1} ${s.line2}। ${s.body}" }
+    private fun describe() {
+        val s = LuxIntro.slides[Math.round(pos).coerceIn(0, n - 1)]
+        contentDescription = "${s.line1} ${s.line2}। ${s.body}"
+    }
+
+    /** Speaks slide [i]'s clip once each time the slide changes. */
+    private fun announce(i: Int) {
+        if (finished || i == spoken) return
+        spoken = i
+        voice?.play(VoiceGuide.INTRO[i.coerceIn(0, VoiceGuide.INTRO.size - 1)])
+    }
+
+    /** The 🔊/🔇 button: saves the choice; off stops the clip, on speaks the current slide again. */
+    fun toggleSound() {
+        sound = !sound; prefs.voiceGuide = sound
+        if (!sound) voice?.stop() else { spoken = -1; announce(slide) }
+        invalidate()
+        announceForAccessibility(if (sound) "ভয়েস গাইড চালু" else "ভয়েস গাইড বন্ধ")
+    }
+
+    /** Jumps straight to slide [i] without speaking (previews and screenshots). */
+    fun showSlide(i: Int) { anim?.cancel(); slide = i.coerceIn(0, n - 1); pos = slide.toFloat(); spoken = slide; describe(); invalidate() }
+
+    /** Stops any clip (the activity calls it from onPause / onDestroy). */
+    fun quiet() { voice?.stop() }
+
+    private fun finish() { if (finished) return; finished = true; anim?.cancel(); voice?.stop(); onDone() }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -117,19 +152,24 @@ class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en:
             ticker = ValueAnimator.ofFloat(0f, 1f).apply { duration = 3600; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator(); addUpdateListener { invalidate() }; start() }
             ValueAnimator.ofFloat(0f, 1f).apply { duration = 700; startDelay = 150; interpolator = DecelerateInterpolator(1.4f); addUpdateListener { grow = it.animatedValue as Float }; start() }
         } else grow = 1f
+        post { announce(slide) }
     }
-    override fun onDetachedFromWindow() { ticker?.cancel(); ticker = null; anim?.cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { ticker?.cancel(); ticker = null; anim?.cancel(); voice?.stop(); super.onDetachedFromWindow() }
 
     override fun onDraw(canvas: Canvas) {
         pen.c = canvas
         val time = if (motion) (SystemClock.uptimeMillis() - t0) / 1000f else 0f
-        LuxIntro.draw(pen, width.toFloat(), height.toFloat(), density, pos, time, grow, motion)
+        LuxIntro.draw(pen, width.toFloat(), height.toFloat(), density, pos, time, if (motion && isAttachedToWindow) grow else 1f, motion, pal, sound)
         pen.c = null
     }
 
-    private fun settle(target: Float) {
+    /** Moves to [target]; [speak] = false when the phone's settings are about to open (the setup clips speak then). */
+    private fun settle(target: Float, speak: Boolean = true) {
         anim?.cancel()
-        anim = ValueAnimator.ofFloat(pos, target.coerceIn(0f, n - 1f)).apply {
+        val to = target.coerceIn(0f, n - 1f)
+        slide = Math.round(to)
+        if (speak) announce(slide) else { voice?.stop(); spoken = slide }
+        anim = ValueAnimator.ofFloat(pos, to).apply {
             duration = 320; interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener { pos = it.animatedValue as Float; describe(); invalidate() }
             start()
@@ -139,20 +179,22 @@ class IntroView(ctx: Context, tiro: Typeface?, @Suppress("UNUSED_PARAMETER") en:
     private fun tap(x: Float, y: Float) {
         val f = LuxIntro.frame(width.toFloat(), height.toFloat(), density)
         val vx = x / f.u; val vy = y / f.u
-        val i = Math.round(pos)
+        val i = slide
         fun hit(b: FloatArray) = vx >= b[0] && vx <= b[2] && vy >= b[1] - 8 && vy <= b[3] + 8
         when {
+            hit(LuxIntro.soundBox(f)) -> toggleSound()
             hit(LuxIntro.buttonBox(f)) -> when {
-                i >= n - 1 -> onDone()
-                i == LuxIntro.ENABLE -> { onEnable(); settle(i + 1f) }
+                i >= n - 1 -> finish()
+                i == LuxIntro.ENABLE -> { settle(i + 1f, speak = false); onEnable() }
                 else -> settle(i + 1f)
             }
-            i < n - 1 && hit(LuxIntro.skipBox(f)) -> onDone()
+            i < n - 1 && hit(LuxIntro.skipBox(f)) -> finish()
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (finished) return true
         val v = vt ?: VelocityTracker.obtain().also { vt = it }
         v.addMovement(e)
         val w = max(1, width).toFloat()

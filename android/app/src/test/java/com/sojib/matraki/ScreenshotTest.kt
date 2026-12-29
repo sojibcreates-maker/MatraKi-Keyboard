@@ -96,6 +96,28 @@ class ScreenshotTest {
         shot(a.window.decorView, 1080, "v41-settings-toolbar", 2340)
     }
 
+    /** v4.1.1: the redesigned intro, every slide, light and dark (voice button on; slide 3 with it off). */
+    @Test fun intro() { assumeTrue(System.getenv("MATRAKI_SHOTS") == "1"); logged("intro") { introShots() } }
+    private fun introShots() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val tiro = Ui.bnFont(ctx, "tiro")
+        for ((look, pal) in listOf("light" to AppTheme.modernLight, "dark" to AppTheme.modernDark)) for (i in 0 until LuxIntro.slides.size) {
+            Prefs(ctx).voiceGuide = i != 2
+            val v = IntroView(ctx, tiro, false, {}, {}, pal = pal)
+            v.showSlide(i)
+            shot(v, 1080, "v411-intro-$look-${i + 1}", 2340)
+        }
+        Prefs(ctx).voiceGuide = true
+        // Settings › ভয়েস with the «ভয়েস গাইড» switch
+        val p = Prefs(ctx); p.introSeen = true; p.appLook = "light"
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        SettingsActivity::class.java.getDeclaredMethod("show", Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(a, 2)
+        val entries = SettingsActivity::class.java.getDeclaredField("entries").apply { isAccessible = true }.get(a) as List<*>
+        val e = entries.first { it.toString().contains("id=voice,") }
+        SettingsActivity::class.java.declaredMethods.first { it.name == "openSub" }.apply { isAccessible = true }.invoke(a, e)
+        shot(a.window.decorView, 1080, "v411-settings-voice", 2340)
+    }
+
     @Test fun settingsWithUpdate() {
         assumeTrue(System.getenv("MATRAKI_SHOTS") == "1")
         val ctx = RuntimeEnvironment.getApplication()

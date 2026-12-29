@@ -13,13 +13,15 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 40
-        versionName = "4.1"
+        versionCode = 41
+        versionName = "4.1.1"
         // v4.0: SHA-256 of the release signing certificate (CN=Md Sojib Hossain, O=MatraKi, C=BD). The built-in
         // updater installs only APKs signed with this certificate.
         buildConfigField("String", "UPDATE_CERT_SHA256", "\"d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00\"")
     }
     buildFeatures { buildConfig = true }
+    // v4.1.1: the voice-guide clips are opened with AssetManager.openFd, which needs them stored uncompressed
+    androidResources { noCompress += listOf("ogg") }
     // v4.0: «github» = the APK from GitHub releases with the built-in updater; «store» = app stores (no updater,
     // no REQUEST_INSTALL_PACKAGES; the store updates the app).
     flavorDimensions += "dist"

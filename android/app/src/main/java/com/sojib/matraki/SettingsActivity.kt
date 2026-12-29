@@ -87,26 +87,61 @@ class SettingsActivity : Activity() {
         if (i?.getBooleanExtra(Updater.EXTRA_OPEN, false) != true) return
         i.removeExtra(Updater.EXTRA_OPEN)
         val start = i.getBooleanExtra(Updater.EXTRA_START, false); i.removeExtra(Updater.EXTRA_START)
-        if (introOn) { prefs.introSeen = true; introOn = false; buildShell() }
+        if (introOn) closeIntro()
         tab = 2; show(2); openSub(entries.first { it.id == "update" })
         if (start) Updater.available(this)?.let { if (Updater.canInApp(this, it) && (Updater.dl == Updater.Dl.IDLE || Updater.dl == Updater.Dl.FAILED)) startDl(it) }
     }
 
     private var introOn = false
+    private var introView: IntroView? = null
+    /** v4.1.1 «ভয়েস গাইড»: the spoken intro and setup clips ([VoiceGuide]). */
+    private val voice by lazy { VoiceGuide(this) }
+    private val setupVoice = SetupVoice()
+    /** 0 = MatraKi off in the phone's keyboard list, 1 = on but not the current keyboard, 2 = the current keyboard. */
+    private fun imeState(): Int {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val enabled = runCatching { imm.enabledInputMethodList.any { it.packageName == packageName } }.getOrDefault(false)
+        if (!enabled) return 0
+        val selected = (Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: "").startsWith(packageName)
+        return if (selected) 2 else 1
+    }
+    /** The user started the setup («চালু করুন»): from now on the setup clips follow what the phone reports. */
+    private fun watchSetup() { setupVoice.seen(imeState()); setupVoice.watching = true }
+    private val setupCheck = Runnable { setupVoice.next(imeState())?.let { voice.play(it) } }
+
     private fun showIntro() {
         introOn = true
-        // v3.17: the intro is light (design 11, light version): ivory bars with dark icons
-        window.statusBarColor = Lux.PAGE; window.navigationBarColor = Lux.PAGE
-        if (android.os.Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        else if (android.os.Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        // v4.1.1: the intro follows the app look (light by default, dark, or auto with the phone's dark mode)
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val ip = AppTheme.look(if (prefs.appLook == "lux") "light" else prefs.appLook, night)
+        window.statusBarColor = ip.page; window.navigationBarColor = ip.page
+        window.decorView.setBackgroundColor(ip.page)
+        if (android.os.Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility = if (ip.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        else if (android.os.Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = if (ip.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        setContentView(IntroView(this, tiro, prefs.uiEnglish,
+        val v = IntroView(this, tiro, prefs.uiEnglish,
             onEnable = {
+                watchSetup()
                 val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
                 try { if (!enabled) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) else imm.showInputMethodPicker() } catch (_: Exception) {}
             },
-            onDone = { prefs.introSeen = true; introOn = false; tab = 0; buildShell() }))
+            onDone = { introView = null; prefs.introSeen = true; introOn = false; tab = 0; buildShell() },
+            pal = ip, voice = voice)
+        introView = v
+        setContentView(v)
     }
+
+    /** Leaves the intro (back key, update notification): quiet first. */
+    private fun closeIntro() { introView?.quiet(); introView = null; prefs.introSeen = true; introOn = false; buildShell() }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // back from the phone's keyboard settings or the keyboard picker: say what to do next (once per step)
+        ui.removeCallbacks(setupCheck)
+        if (hasFocus && setupVoice.watching) ui.postDelayed(setupCheck, 600)
+    }
+
+    override fun onPause() { ui.removeCallbacks(setupCheck); voice.stop(); super.onPause() }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt("tab", tab) }
 
@@ -169,7 +204,7 @@ class SettingsActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (introOn) { prefs.introSeen = true; introOn = false; buildShell(); return }
+        if (introOn) { closeIntro(); return }
         if (spot != null) { closeSpot(); return }
         if (subPage == "tips" && tour.tab == 3) { tour.tab = 0; tipsPage(); return }
         if (subPage != null) show(2) else if (tab != 0) show(0) else super.onBackPressed()
@@ -183,7 +218,7 @@ class SettingsActivity : Activity() {
         if (subPage == "update") renderUpdate()
     }
 
-    override fun onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy() }
+    override fun onDestroy() { ui.removeCallbacksAndMessages(null); voice.stop(); super.onDestroy() }
 
     // =============================================================== Layouts tab
     private fun layoutsTab(): View {
@@ -197,6 +232,7 @@ class SettingsActivity : Activity() {
             c.addView(title(if (!enabled) L("MatraKi চালু করুন", "Enable MatraKi") else L("MatraKi বেছে নিন", "Select MatraKi"), 18f))
             c.addView(small(if (!enabled) L("সেটিংসে MatraKi-র পাশের সুইচ অন করুন। সতর্কবার্তা এলে OK চাপুন, এটা সব কিবোর্ডেই দেখায়।", "Turn on the switch next to MatraKi. Tap OK on the warning; Android shows it for every keyboard.") else L("প্রায় শেষ! এখন কিবোর্ড তালিকা থেকে MatraKi বেছে নিন।", "Almost done! Now pick MatraKi from the keyboard list.")))
             c.addView(primary(if (!enabled) L("কিবোর্ড চালু করুন", "Enable keyboard") else L("MatraKi বেছে নিন", "Select MatraKi")) {
+                watchSetup()
                 if (!enabled) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) else imm.showInputMethodPicker()
             })
         }
@@ -484,7 +520,7 @@ class SettingsActivity : Activity() {
     private val entries = listOf(
         Entry("typing", R.drawable.ic_keyboard, "টাইপিং ও সাজেশন", "স্মার্ট অভিধান, অটো-কারেক্ট, প্রেডিকশন", "typing suggestion autocorrect dictionary বানান prediction digits সংখ্যা", "Typing & suggestions", "Smart dictionary, autocorrect, prediction"),
         Entry("glide", R.drawable.ic_gesture, "গ্লাইড ও জেসচার", "আঙুল টেনে লেখা, কার্সর ও মুছে ফেলা", "glide swipe gesture cursor delete", "Glide & gestures", "Swipe typing, cursor and delete gestures"),
-        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বাংলায় Google, ইংরেজিতে Whisper, অফলাইন বাংলা", "voice whisper google groq mic speech dictation offline ভয়েস মাইক বলে লেখা অফলাইন", "Voice", "Google for Bangla, Whisper for English, offline Bangla"),
+        Entry("voice", R.drawable.ic_mic, "ভয়েস", "বাংলায় Google, ইংরেজিতে Whisper, অফলাইন বাংলা", "voice whisper google groq mic speech dictation offline guide narration ভয়েস মাইক বলে লেখা অফলাইন ভয়েস গাইড", "Voice", "Google for Bangla, Whisper for English, offline Bangla"),
         Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, মুদ্রা, ইউনিট, তারিখ, রিরাইট", "calculator currency qar bdt dollar riyal taka rate unit date emoji rewrite ai @today = smart মুদ্রা টাকা রিয়াল ডলার রিরাইট", "Smart tools", "Calculator, currency, units, date, rewrite"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
         Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, ভাগ করা কিবোর্ড, লং-প্রেস", "height size split tablet landscape one hand number row emoji row long press ইমোজি উচ্চতা ভাগ ট্যাবলেট", "Height & one-handed mode", "Size, split keyboard, long press"),
@@ -933,6 +969,11 @@ class SettingsActivity : Activity() {
 
     // =============================================================== voice (v3.8; v3.9 built-in key)
     private fun voicePage(c: LinearLayout, col: LinearLayout, e: Entry) {
+        // v4.1.1: spoken Bangla help in the intro and while setting the keyboard up
+        pill(c, L("ভয়েস গাইড", "Voice guide"), prefs.voiceGuide, L("পরিচিতি আর কিবোর্ড চালু করার সময় বাংলায় বলে দেয় কী করতে হবে। ফোন সাইলেন্ট, ভাইব্রেট বা «বিরক্ত করবেন না» মোডে থাকলে চুপ থাকে।",
+            "Speaks short Bangla tips in the intro and while you turn the keyboard on. Stays quiet when the phone is on silent, vibrate or Do Not Disturb.")) {
+            prefs.voiceGuide = it; if (!it) voice.stop()
+        }
         c.addView(title(L("ভয়েস ইঞ্জিন", "Voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
         val engines = listOf("smart", "phone", "whisper")
         chipGrid(c, listOf(L("স্মার্ট (বাংলায় Google, ইংরেজিতে Whisper)", "Smart (Google for Bangla, Whisper for English)"),
@@ -1458,13 +1499,13 @@ class SettingsActivity : Activity() {
     }
     private fun help() {
         dialog().setTitle(L("দ্রুত সাহায্য", "Quick help")).setMessage(luxArrows(L(
-            "• টুলবার: ইমোজি, ক্লিপবোর্ড, ভয়েস, অনুবাদ ও রিরাইট, এক হাতে, সেটিংস\n• লেআউট বদলাতে: স্পেসের বাঁয়ের সোনালি ভাষার কী\n• স্পেস চেপে ধরুন: সব লেআউট, অন্য কিবোর্ড, «কার্সর ও এডিট», প্রাইভেট মোড\n" +
+            "• টুলবার: পছন্দের সর্বোচ্চ ৬টি টুল বেছে নিন (সেটিংস › «টুলবার»), চেপে ধরে টেনে সাজান, «রিসেট» চাপলে আগের মতো; টুলবারের শেষের ▦ বোতামে সব টুল (ইমোজি, ক্লিপবোর্ড, ভয়েস, অনুবাদ, QR, খুঁজে বদলান …)\n• লেআউট বদলাতে: স্পেসের বাঁয়ের «বাং/EN» কী\n• স্পেস চেপে ধরুন: সব লেআউট, অন্য কিবোর্ড, «কার্সর ও এডিট», প্রাইভেট মোড\n" +
             "• কার্সর সরাতে: স্পেসবারে আঙুল টানুন · শব্দ মুছতে: মুছার কী থেকে বামে টানুন\n• হিসাব: =500*15%  · মুদ্রা: =100 qar  · তারিখ: @today  · শর্টকাট: !salam  · নিজের তথ্য: @email\n" +
-            "• এআই রিরাইট: অনুবাদ বোতাম › «রিরাইট» (ভদ্র, ছোট, ফরমাল, বানান ঠিক …)\n• শব্দের পরে ইমোজি: খুশি, ঈদ, ধন্যবাদ লিখলে বারের শেষে\n" +
+            "• এআই রিরাইট: ▦ › «এআই রিরাইট» বা অনুবাদ › «রিরাইট» (ভদ্র, ছোট, ফরমাল, বানান ঠিক …)\n• শব্দের পরে ইমোজি: খুশি, ঈদ, ধন্যবাদ লিখলে বারের শেষে\n" +
             "• ক্লিপবোর্ডে খুঁজুন, পিন দিন, বামে টেনে মুছুন\n• কোনো সাজেশন সরাতে: সেটা চেপে ধরুন\n• ব্যাকআপ: সেটিংস › «ব্যাকআপ ও রিস্টোর» · অফলাইন বাংলা ভয়েস: সেটিংস › «ভয়েস»\n• সব ফিচার: সেটিংস › «কীভাবে ব্যবহার করবেন»",
-            "• Toolbar: emoji, clipboard, voice, translate & rewrite, one hand, settings\n• Switch layout: the gold language key left of space\n• Long-press space: layouts, another keyboard, «Cursor & edit», private mode\n" +
+            "• Toolbar: pick up to 6 tools (Settings › «Toolbar»), hold & drag to order them, «Reset» puts the default back; the ▦ button at the end of the toolbar opens every tool (emoji, clipboard, voice, translate, QR, find & replace …)\n• Switch layout: the «বাং/EN» key left of space\n• Long-press space: layouts, another keyboard, «Cursor & edit», private mode\n" +
             "• Move the cursor: slide on the space bar · Delete a word: swipe left from delete\n• Calculator: =500*15%  · Currency: =100 qar  · Date: @today  · Shortcut: !salam  · Your details: @email\n" +
-            "• AI rewrite: translate button › «Rewrite» (polite, shorter, formal, fix spelling …)\n• Emoji after words: type happy, eid, thanks and it's at the end of the bar\n" +
+            "• AI rewrite: ▦ › «AI rewrite» or translate › «Rewrite» (polite, shorter, formal, fix spelling …)\n• Emoji after words: type happy, eid, thanks and it's at the end of the bar\n" +
             "• Clipboard: search, pin, swipe left to delete\n• Remove a suggestion: long-press it\n• Backup: Settings › «Backup & restore» · Offline Bangla voice: Settings › «Voice»\n• Every feature: Settings › «How to use»"))).setPositiveButton(L("ঠিক আছে", "OK"), null).themed()
     }
 

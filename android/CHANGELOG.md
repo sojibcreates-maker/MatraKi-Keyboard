@@ -1,3 +1,14 @@
+## 4.1.1 (code 41) · 2026-12-29
+বাংলা
+• নতুন পরিচিতি (৫টি স্লাইড): v4-এর হালকা চেহারা, নীল অ্যাকসেন্ট; অ্যাপের চেহারা গাঢ় বা অটো হলে পরিচিতিও তাই; প্রতি স্লাইডে ছোট লাইভ ডেমো (সুইচ, ami → আমি সাজেশন, থিম, ভয়েস তরঙ্গ)। সব বাংলা টিরো বাংলা রেগুলারে।
+• ভয়েস গাইড: প্রতিটি স্লাইড এলে বাংলায় বলে দেয়; পরের স্লাইড, «এড়িয়ে যান» বা শেষ করলে আগেরটা থামে। কিবোর্ড সেটিংসে চালু হলে ও চালু আছে কিন্তু বেছে নেওয়া হয়নি হলে ভয়েসে পরের ধাপ। কোণার 🔊/🔇 বোতাম ও সেটিংস › ভয়েস › «ভয়েস গাইড» (ডিফল্ট চালু)। ফোন সাইলেন্ট/ভাইব্রেট বা «বিরক্ত করবেন না» মোডে চুপ।
+• «দ্রুত সাহায্য» এখন নতুন টুলবারের কথা বলে (সর্বোচ্চ ৬টি টুল, চেপে ধরে টেনে সাজানো, রিসেট, ▦ বোতামে সব টুল)।
+
+English
+- `LuxIntro` (LuxDraw.kt) redrawn in the app palette (`AppTheme.modernLight` / `modernDark`, chosen by «অ্যাপের চেহারা»; «সোনালি» shows light); new `soundBox`. `IntroView` keeps the 4.0.1 VelocityTracker order (released before skip/finish), ignores touches after finishing, `showSlide()` for previews.
+- `VoiceGuide.kt`: MediaPlayer from `assets/voice/*.ogg` via AssetFileDescriptor (stored uncompressed, `noCompress += "ogg"`), USAGE_ASSISTANCE_SONIFICATION / CONTENT_TYPE_SPEECH, AUDIOFOCUS_GAIN_TRANSIENT, one clip at a time, released on stop / onPause / onDestroy; silent when ringer ≠ normal or the DND filter ≠ ALL; missing clips (`event_update_ready`, `event_done`) return false. `SetupVoice` picks `event_enabled` / `event_not_selected` from the keyboard state after returning from the system screens. `Prefs.voiceGuide` (default on).
+- Tests: `V411IntroTest` (Robolectric); `ScreenshotTest.intro` (light + dark, every slide) and Settings › Voice. No new permissions. versionCode 41, versionName 4.1.1.
+
 ## 4.1 (code 40) · 2026-12-29
 বাংলা
 • কাস্টম টুলবার: সর্বোচ্চ ৬টি শর্টকাট, চেপে ধরে টেনে সাজানো, রিসেট; টুলবারের শেষে ▦ «সব টুল» প্যানেল; সেটিংস › টুলবার।

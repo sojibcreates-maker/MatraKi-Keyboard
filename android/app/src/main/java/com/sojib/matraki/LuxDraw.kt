@@ -176,24 +176,24 @@ object Lux {
 }
 
 /**
- * The first-open intro, design 11 in its light version: five slides with a frosted-glass card (gold chip, diagonal
- * reflection, a brushed-gold disc behind it), a big two-line Bangla headline with the second line in gold, gold
- * hairlines, a thin gold progress line and a brushed-gold button with a drawn arrow. Motion: a gold shine sweeps
- * across the card, the headline and the button; the card tilts slightly in 3-D; the progress line grows.
- * Laid out on a virtual frame at least 360 × 740 dp (8 dp grid, 24 dp margins).
+ * The first-open intro. v4.1.1: the v4 modern look (mock-up «সেটিংস ও বিল্টইন আপডেট»): the app palette's page
+ * (light grey or dark), one white / dark card with a soft shadow and a small live demo per slide, a two-line Bangla
+ * headline with the second line in the accent blue, progress pills and a full-width blue button with a drawn arrow.
+ * The top bar has the logo, a 🔊/🔇 voice-guide button and «এড়িয়ে যান». Motion: the card floats a little, the active
+ * pill breathes, the voice wave moves. Laid out on a virtual frame at least 360 × 740 dp (8 dp grid, 24 dp margins).
+ * All Bangla in Tiro Bangla Regular (the pen never fakes bold).
  */
 object LuxIntro {
     class Slide(val line1: String, val line2: String, val body: String, val button: String)
     val slides = listOf(
-        Slide("মাত্রাকি-তে", "স্বাগতম", "বাংলা আর ইংরেজিতে দ্রুত, সুন্দর লেখার আধুনিক কিবোর্ড। আপনার লেখা থাকে আপনার ফোনেই।", "পরের"),
-        Slide("কিবোর্ড", "চালু করুন", "সেটিংসে মাত্রাকি-র সুইচ চালু করুন, তারপর কিবোর্ডের তালিকা থেকে বেছে নিন।", "চালু করুন"),
-        Slide("উচ্চারণে", "লিখুন", "যেমন বলেন তেমন ইংরেজি হরফে লিখুন, মাত্রাকি নিজেই বাংলা করে দেবে।", "পরের"),
-        Slide("আপনার রঙে", "সাজান", "মিনিমাল, একুশে, বিজয়, বৈশাখ, ঈদের থিম, অথবা নিজের ছবি।", "পরের"),
+        Slide("মাত্রা-কী-তে", "স্বাগতম", "বাংলা আর ইংরেজিতে দ্রুত, সুন্দর লেখার আধুনিক কিবোর্ড। আপনার লেখা থাকে আপনার ফোনেই।", "পরের"),
+        Slide("কিবোর্ড", "চালু করুন", "সেটিংসে মাত্রা-কী-র সুইচ চালু করুন, তারপর কিবোর্ডের তালিকা থেকে বেছে নিন।", "চালু করুন"),
+        Slide("উচ্চারণে", "লিখুন", "যেমন বলেন তেমন ইংরেজি হরফে লিখুন, মাত্রা-কী নিজেই বাংলা করে দেবে।", "পরের"),
+        Slide("আপনার রঙে", "সাজান", "হালকা, গাঢ়, ক্লাসিক থিম, কী-র নানা শেপ, অথবা নিজের ছবি থেকে থিম।", "পরের"),
         Slide("এআই আর", "ভয়েস", "পরের শব্দ বলে দেয় ফোনের ভেতরেই। মাইক চেপে বলুন, লেখা হয়ে যাবে।", "শুরু করুন"))
     const val SKIP = "এড়িয়ে যান"
     const val ENABLE = 1
-    private val BN = "০১২৩৪৫৬৭৮৯"
-    private fun bn(n: Int) = n.toString().map { BN[it - '0'] }.joinToString("")
+    const val BRAND = "মাত্রা-কী"
 
     /** The virtual frame for a view of w × h px: its dp unit [u] (px), width and height in virtual dp. */
     class Frame(val u: Float, val vw: Float, val vh: Float)
@@ -203,110 +203,104 @@ object LuxIntro {
         return Frame(u, w / u, h / u)
     }
     /** Hit boxes in virtual dp. */
-    fun buttonBox(f: Frame) = floatArrayOf(24f, f.vh - 96f, f.vw - 24f, f.vh - 48f)
-    fun skipBox(f: Frame) = floatArrayOf(f.vw - 140f, 12f, f.vw - 8f, 60f)
+    fun buttonBox(f: Frame) = floatArrayOf(24f, f.vh - 96f, f.vw - 24f, f.vh - 40f)
+    fun skipBox(f: Frame) = floatArrayOf(f.vw - 196f, 14f, f.vw - 70f, 66f)
+    /** The 🔊/🔇 voice-guide button (top right corner). */
+    fun soundBox(f: Frame) = floatArrayOf(f.vw - 68f, 16f, f.vw - 16f, 64f)
 
     /**
-     * Draws the whole intro at swipe position [pos] (0..4, fractional while dragging). [time] in seconds drives the
-     * shine and tilt (pass a fixed value for a still), [grow] 0..1 the first-open progress growth.
+     * Draws the whole intro at swipe position [pos] (0..4, fractional while dragging) in palette [pal]. [time] in
+     * seconds drives the motion (pass a fixed value for a still), [grow] 0..1 the first-open fade-in of the progress,
+     * [sound] whether the voice guide is on (the corner button's icon).
      */
-    fun draw(p: LuxPen, w: Float, h: Float, density: Float, pos: Float, time: Float, grow: Float = 1f, motion: Boolean = true) {
+    fun draw(p: LuxPen, w: Float, h: Float, density: Float, pos: Float, time: Float, grow: Float = 1f, motion: Boolean = true,
+             pal: AppPalette = AppTheme.modernLight, sound: Boolean = true) {
         val f = frame(w, h, density); val u = f.u; val vw = f.vw; val vh = f.vh
         fun X(v: Float) = v * u
-        // page: ivory with warm light
-        p.rrect(0f, 0f, w, h, 0f, Lux.PAGE)
-        p.glow(X(vw - 80f), X(170f), X(240f), 0x40E3C98D)
-        p.glow(X(40f), X(vh - 160f), X(220f), 0x26EBDDBF)
-        p.glow(X(vw * 0.5f), X(vh * 0.55f), X(260f), 0x55FFFFFF)
-        // top bar
-        val bnHead = Grad(X(24f), X(20f), X(110f), X(44f), Lux.GOLD_HEAD, null)
-        p.gradText("মাত্রাকি", X(24f), X(42f), X(16f), true, 0, bnHead)
-        val idx = Math.round(pos).coerceIn(0, slides.size - 1)
-        val skipA = (1f - (pos - (slides.size - 2)).coerceIn(0f, 1f))
-        if (skipA > 0.01f) { p.saveAlpha(skipA); p.text(SKIP, X(vw - 24f), X(42f), X(14f), false, Lux.MUTED, 2); p.restore() }
-        Lux.hair(p, X(24f), X(vw - 24f), X(64f), X(1f), 0xFFB8934A.toInt(), 150)
-        // counter ০১ —— ০৫
-        p.text(bn(0) + bn(idx + 1), X(24f), X(96f), X(13f), true, Lux.GOLD_TEXT, 0)
-        p.line(X(52f), X(91.5f), X(84f), X(91.5f), X(1f), 0xFFCDB98C.toInt())
-        p.text(bn(0) + bn(slides.size), X(92f), X(96f), X(13f), false, Lux.MUTED, 0)
+        val n = slides.size
+        // page with a soft accent light in the top corner
+        p.rrect(0f, 0f, w, h, 0f, pal.page)
+        p.glow(X(vw - 40f), X(90f), X(260f), Lux.a(pal.accent, if (pal.dark) 0x22 else 0x1C))
+        p.glow(X(30f), X(vh - 120f), X(220f), Lux.a(pal.accent, if (pal.dark) 0x14 else 0x10))
+        // top bar: logo + name, «এড়িয়ে যান», voice button
+        p.logo(X(24f), X(22f), X(36f))
+        p.text(BRAND, X(70f), X(47f), X(19f), false, pal.ink, 0)
+        val idx = Math.round(pos).coerceIn(0, n - 1)
+        val skipA = (1f - (pos - (n - 2)).coerceIn(0f, 1f))
+        if (skipA > 0.01f) { p.saveAlpha(skipA); p.text(SKIP, X(vw - 80f), X(47f), X(15f), false, pal.accent, 2); p.restore() }
+        val sb = soundBox(f); val scx = X((sb[0] + sb[2]) / 2f); val scy = X((sb[1] + sb[3]) / 2f)
+        p.circle(scx, scy, X(21f), pal.surface)
+        p.ring(scx, scy, X(21f), X(1f), pal.line)
+        Lux.icon(p, "sound", scx, scy, X(22f), if (sound) pal.accent else pal.mut, 1.8f)
+        if (!sound) p.line(scx - X(9f), scy - X(9f), scx + X(9f), scy + X(9f), X(1.8f), pal.mut)
         // slides (the current one and its neighbour while swiping)
         val i0 = Math.floor(pos.toDouble()).toInt()
         for (i in i0..i0 + 1) {
-            if (i < 0 || i >= slides.size) continue
+            if (i < 0 || i >= n) continue
             val off = i - pos; if (abs(off) >= 1f) continue
-            p.saveAlpha(1f - min(1f, abs(off)) * 0.85f); p.translate(off * w, 0f)
-            slide(p, i, f, time, motion)
-            p.translate(-off * w, 0f); p.restore()
+            p.saveAlpha(1f - min(1f, abs(off)) * 0.85f); p.translate(off * w * 0.6f, 0f)
+            slide(p, i, f, time, motion, pal)
+            p.translate(-off * w * 0.6f, 0f); p.restore()
         }
-        // progress hairline (grows with the position)
-        val py = vh - 136f
-        p.line(X(24f), X(py), X(vw - 24f), X(py), X(1.2f), 0xFFE4DCCB.toInt())
-        val prog = ((pos + 1f) / slides.size).coerceIn(0f, 1f) * grow
-        if (prog > 0f) p.gradRRect(X(24f), X(py - 1f), X(24f + (vw - 48f) * prog), X(py + 1f), X(1f), Grad(X(24f), 0f, X(vw - 24f), 0f, Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
-        // brushed-gold button with a drawn arrow
-        val b = buttonBox(f)
-        val bl = X(b[0]); val bt = X(b[1]); val br = X(b[2]); val bb = X(b[3]); val rad = X(24f)
-        Lux.shadow(p, bl, bt, br, bb, rad, 0x4D8A6420, X(14f), X(6f))
-        p.gradRRect(bl, bt, br, bb, rad, Grad(bl, bt, br, bb + X(20f), Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
-        p.save(); p.clipRRect(bl, bt, br, bb, rad)
-        brushed(p, bl, bt, br, bb, u, 20 + idx)
-        if (motion) p.gradRRect(bl, bt, br, bb, rad, Lux.shineGrad(bl, bt, br, bb, sweep(time, 0.35f), 0x66FFF8E6, X(46f)))
+        // progress pills
+        val py = vh - 128f
+        p.saveAlpha(grow.coerceIn(0f, 1f))
+        var x = 24f
+        for (k in 0 until n) {
+            val near = (1f - abs(pos - k)).coerceIn(0f, 1f)
+            val pw = 8f + 20f * near
+            val breathe = if (motion && near > 0.5f) 0.85f + 0.15f * sin(time * 2.4f) else 1f
+            p.rrect(X(x), X(py - 4f), X(x + pw), X(py + 4f), X(4f), if (near > 0.5f) Lux.a(pal.accent, (255 * breathe).toInt()) else pal.line)
+            x += pw + 8f
+        }
         p.restore()
-        p.strokeRRect(bl, bt, br, bb, rad, X(1f), 0x5CFFF6DC)
-        val labA = labelFade(pos)
+        p.text(bn(idx + 1) + " / " + bn(n), X(vw - 24f), X(py + 5f), X(13f), false, pal.mut, 2)
+        // full-width accent button with a drawn arrow
+        val b = buttonBox(f)
+        val bl = X(b[0]); val bt = X(b[1]); val br = X(b[2]); val bb = X(b[3]); val rad = X(28f)
+        Lux.shadow(p, bl, bt, br, bb, rad, Lux.a(pal.accent, 0x40), X(12f), X(5f))
+        p.rrect(bl, bt, br, bb, rad, pal.accent)
         val lab = slides[idx].button
-        val lw = p.measure(lab, X(16f), true)
+        val lw = p.measure(lab, X(17f), false)
         val cx = (bl + br) / 2f - X(12f); val cy = (bt + bb) / 2f
-        p.saveAlpha(labA)
-        p.text(lab, cx, cy + X(6f), X(16f), true, Lux.INK, 1)
-        Lux.arrow(p, cx + lw / 2f + X(10f), cx + lw / 2f + X(26f), cy, X(1.6f), X(5f), Lux.INK)
+        p.saveAlpha(labelFade(pos))
+        p.text(lab, cx, cy + X(6f), X(17f), false, pal.onAccent, 1)
+        Lux.arrow(p, cx + lw / 2f + X(10f), cx + lw / 2f + X(26f), cy, X(1.8f), X(5f), pal.onAccent)
         p.restore()
     }
+
+    private const val BN = "০১২৩৪৫৬৭৮৯"
+    private fun bn(n: Int) = n.toString().map { BN[it - '0'] }.joinToString("")
 
     /** Button label: fades out half-way between slides and back in. */
     private fun labelFade(pos: Float): Float { val fr = pos - Math.floor(pos.toDouble()).toFloat(); return (abs(fr - 0.5f) * 2f).coerceIn(0.15f, 1f) }
 
-    /** Shine sweep phase: crosses in the first ~40 % of a 3.6 s cycle, then rests off-shape. */
+    /** Shine sweep phase (kept for older callers): crosses in the first ~40 % of a 3.6 s cycle, then rests. */
     fun sweep(time: Float, delay: Float): Float {
         val cyc = 3.6f; val tt = ((time - delay) % cyc + cyc) % cyc
         return if (tt < 1.4f) tt / 1.4f else 1.6f
     }
 
-    private fun brushed(p: LuxPen, l: Float, t: Float, r: Float, b: Float, u: Float, seed: Int) {
-        var s = seed * 9301 + 49297
-        var y = t
-        while (y < b) {
-            s = (s * 9301 + 49297) % 233280
-            val al = 10 + s % 22
-            p.line(l, y, r, y, u * 0.5f, if (s % 3 == 0) Lux.a(0x5A3E12, al) else Lux.a(0xFFFFFF, al))
-            y += u * (1.2f + (s % 5) * 0.35f)
-        }
-    }
-
-    private fun slide(p: LuxPen, i: Int, f: Frame, time: Float, motion: Boolean) {
+    private fun slide(p: LuxPen, i: Int, f: Frame, time: Float, motion: Boolean, pal: AppPalette) {
         val u = f.u; fun X(v: Float) = v * u
         val vw = f.vw
-        card(p, i, f, time, motion)
+        val bob = if (motion) sin(time * 1.6f) * 3f else 0f
+        p.translate(0f, X(bob))
+        card(p, i, f, time, motion, pal)
+        p.translate(0f, -X(bob))
         val s = slides[i]
         val hs = headSize(p, f)
-        p.text(s.line1, X(22f), X(384f), hs, true, Lux.INK, 0)
-        val l2w = p.measure(s.line2, hs, true)
-        val hg = Grad(X(22f), X(400f), X(22f) + l2w, X(452f), Lux.GOLD_HEAD, null)
-        p.gradText(s.line2, X(22f), X(444f), hs, true, 0, hg)
-        if (motion) {
-            val ph = sweep(time, 0.15f)
-            if (ph <= 1f) p.gradText(s.line2, X(22f), X(444f), hs, true, 0, Lux.shineGrad(X(22f), X(398f), X(22f) + l2w, X(454f), ph, 0xFF8A6A2C.toInt(), X(34f)))
-        }
-        Lux.hair(p, X(24f), X(88f), X(472f), X(1.4f), 0xFFB8934A.toInt(), 230)
+        p.text(s.line1, X(24f), X(412f), hs, false, pal.ink, 0)
+        p.text(s.line2, X(24f), X(462f), hs, false, pal.accent, 0)
         var y = 506f
-        for (ln in wrap(p, s.body, X(16f), X(vw - 48f))) { p.text(ln, X(24f), X(y), X(16f), false, Lux.MUTED, 0); y += 26f }
+        for (ln in wrap(p, s.body, X(16f), X(vw - 48f))) { p.text(ln, X(24f), X(y), X(16f), false, pal.mut, 0); y += 26f }
     }
 
-    /** Headline size: 46 dp, smaller only if the widest line would not fit the width. */
+    /** Headline size: 40 dp, smaller only if the widest line would not fit the width. */
     private fun headSize(p: LuxPen, f: Frame): Float {
-        var sz = 46f * f.u
-        val maxW = (f.vw - 44f) * f.u
-        for (s in slides) for (t in listOf(s.line1, s.line2)) { val w = p.measure(t, sz, true); if (w > maxW) sz *= maxW / w }
+        var sz = 40f * f.u
+        val maxW = (f.vw - 48f) * f.u
+        for (s in slides) for (t in listOf(s.line1, s.line2)) { val w = p.measure(t, sz, false); if (w > maxW) sz *= maxW / w }
         return sz
     }
 
@@ -320,87 +314,101 @@ object LuxIntro {
         return out
     }
 
-    private fun card(p: LuxPen, i: Int, f: Frame, time: Float, motion: Boolean) {
+    private fun card(p: LuxPen, i: Int, f: Frame, time: Float, motion: Boolean, pal: AppPalette) {
         val u = f.u; fun X(v: Float) = v * u
-        val l = X(24f); val t = X(124f); val r = X((f.vw - 24f)); val b = X(318f); val rad = X(22f)
+        val l = X(24f); val t = X(96f); val r = X(f.vw - 24f); val b = X(352f); val rad = X(28f)
         val cxCard = (l + r) / 2f; val cyCard = (t + b) / 2f
-        // brushed-gold disc behind the glass
-        val dx = r - X(52f); val dy = t + X(44f)
-        p.gradCircle(dx, dy, X(64f), Grad(dx - X(64f), dy - X(64f), dx + X(64f), dy + X(64f), Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
-        p.save()
-        if (motion) p.tiltY(sin(time * 2f * PI.toFloat() / 6f) * 4f, cxCard, cyCard)
-        Lux.shadow(p, l, t, r, b, rad, 0x1F6B4E1E, X(16f), X(8f))
-        // frosted glass: milky white over the disc (seen through it as a soft gold blur), a diagonal reflection,
-        // gradient hairline border
-        p.gradRRect(l, t, r, b, rad, Grad(l, t, r, b, intArrayOf(0xF5FFFFFF.toInt(), 0xEEFFFDF8.toInt(), 0xF7FFFFFF.toInt()), null))
-        p.save(); p.clipRRect(l, t, r, b, rad)
-        p.glow(dx, dy, X(96f), 0x66D9BC7A)
-        p.gradPoly(floatArrayOf(l + X(40f), t, l + X(170f), t, l + X(70f), b, l - X(60f), b), Grad(l, t, l + X(170f), b, intArrayOf(0x00FFFFFF, 0x99FFFFFF.toInt(), 0x00FFFFFF), floatArrayOf(0f, 0.5f, 1f)))
-        if (motion) { val ph = sweep(time, 0f); if (ph <= 1f) p.gradRRect(l, t, r, b, rad, Lux.shineGrad(l, t, r, b, ph, 0x40F3DFA8, X(60f))) }
-        p.restore()
-        p.gradStroke(l, t, r, b, rad, X(1.2f), Grad(l, t, r, b, intArrayOf(0xFFFFFFFF.toInt(), 0xFFD6B878.toInt(), 0xFFE9E1D0.toInt(), 0xFFB8934A.toInt()), floatArrayOf(0f, 0.35f, 0.7f, 1f)))
-        // chip
-        val cl = l + X(24f); val ct = t + X(28f)
-        p.gradRRect(cl, ct, cl + X(40f), ct + X(30f), X(7f), Grad(cl, ct, cl + X(40f), ct + X(30f), Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
-        val chipLine = 0xB36E5428.toInt()
-        p.line(cl, ct + X(10f), cl + X(40f), ct + X(10f), X(0.8f), chipLine); p.line(cl, ct + X(20f), cl + X(40f), ct + X(20f), X(0.8f), chipLine)
-        p.line(cl + X(20f), ct, cl + X(20f), ct + X(30f), X(0.8f), chipLine)
-        p.text("মাত্রাকি", r - X(24f), t + X(49f), X(15f), false, Lux.INK, 2)
-        val cx = cxCard; val cy = cyCard + X(14f)
+        Lux.shadow(p, l, t, r, b, rad, if (pal.dark) 0x40000000 else 0x1A1B2A44, X(18f), X(8f))
+        p.rrect(l, t, r, b, rad, pal.surface)
+        p.strokeRRect(l + X(0.5f), t + X(0.5f), r - X(0.5f), b - X(0.5f), rad, X(1f), pal.line)
+        val ink = pal.ink; val mut = pal.mut; val acc = pal.accent
         when (i) {
             0 -> {
-                Lux.shadow(p, r - X(88f), b - X(84f), r - X(24f), b - X(20f), X(16f), 0x338A6420, X(8f), X(4f))
-                p.logo(r - X(88f), b - X(84f), X(64f))
-                p.text("বাংলা · ইংরেজি", l + X(24f), b - X(60f), X(12f), false, Lux.MUTED, 0)
-                val tw = p.measure("মাত্রাকি কিবোর্ড", X(20f), true)
-                p.gradText("মাত্রাকি কিবোর্ড", l + X(24f), b - X(31f), X(20f), true, 0, Grad(l + X(24f), 0f, l + X(24f) + tw, 0f, Lux.GOLD_HEAD, null))
+                val ls = X(84f)
+                Lux.shadow(p, cxCard - ls / 2f, t + X(34f), cxCard + ls / 2f, t + X(34f) + ls, X(22f), 0x26000000, X(10f), X(5f))
+                p.logo(cxCard - ls / 2f, t + X(34f), ls)
+                p.text("মাত্রা-কী কিবোর্ড", cxCard, t + X(158f), X(22f), false, ink, 1)
+                // two language chips
+                val c1 = "বাংলা"; val c2 = "English"
+                val w1 = p.measure(c1, X(14f), false) + X(28f); val w2 = p.measure(c2, X(14f), false) + X(28f)
+                val cy = t + X(196f); val x0 = cxCard - (w1 + w2 + X(10f)) / 2f
+                p.rrect(x0, cy - X(16f), x0 + w1, cy + X(16f), X(16f), pal.soft)
+                p.text(c1, x0 + w1 / 2f, cy + X(5f), X(14f), false, acc, 1)
+                val x1 = x0 + w1 + X(10f)
+                p.rrect(x1, cy - X(16f), x1 + w2, cy + X(16f), X(16f), pal.surface2)
+                p.text(c2, x1 + w2 / 2f, cy + X(5f), X(14f), false, ink, 1)
             }
             1 -> {
-                p.text("মাত্রাকি", l + X(24f), cy + X(10f), X(20f), true, Lux.INK, 0)
-                p.text("বাংলা ও ইংরেজি কিবোর্ড", l + X(24f), cy + X(34f), X(12f), false, Lux.MUTED, 0)
-                val tl = r - X(88f); val tt = cy - X(4f)
-                p.save(); p.translate(tl, tt)
-                Lux.toggle(p, X(64f), X(32f), u, 1f, Lux.GOLD, Lux.WELL, Lux.CARD, Lux.LINE)
-                p.restore()
-                p.text("অন-স্ক্রিন কিবোর্ড", l + X(24f), b - X(20f), X(11f), false, Lux.MUTED, 0)
+                p.text("অন-স্ক্রিন কিবোর্ড", l + X(24f), t + X(44f), X(13f), false, mut, 0)
+                // MatraKi row (switch on, animated once per cycle) and a dimmed second keyboard
+                val k = if (motion) ((sin(time * 1.3f) + 1f) / 2f).let { if (it > 0.35f) 1f else it / 0.35f } else 1f
+                fun row(y: Float, name: String, sub: String, on: Float, logo: Boolean) {
+                    p.rrect(l + X(16f), y, r - X(16f), y + X(72f), X(18f), pal.surface2)
+                    if (logo) p.logo(l + X(28f), y + X(18f), X(36f)) else p.rrect(l + X(28f), y + X(18f), l + X(64f), y + X(54f), X(10f), pal.line)
+                    p.text(name, l + X(76f), y + X(32f), X(17f), false, ink, 0)
+                    p.text(sub, l + X(76f), y + X(54f), X(12f), false, mut, 0)
+                    p.save(); p.translate(r - X(84f), y + X(20f))
+                    Lux.toggle(p, X(52f), X(32f), u, on, pal.gold, pal.switchOff, if (on > 0.5f) 0xFFFFFFFF.toInt() else pal.thumbOff, pal.line)
+                    p.restore()
+                }
+                row(t + X(62f), BRAND, "বাংলা ও ইংরেজি কিবোর্ড", k, true)
+                row(t + X(146f), "অন্য কিবোর্ড", "ফোনের আগের কিবোর্ড", 0f, false)
             }
             2 -> {
-                val wa = p.measure("ami", X(22f), false); val wb = p.measure("আমি", X(40f), true)
-                val total = wa + X(16f) + X(36f) + X(16f) + wb
-                val xa = cx - total / 2f; val xr = xa + wa + X(16f); val xb = xr + X(36f) + X(16f)
-                p.text("ami", xa, cy + X(10f), X(22f), false, Lux.MUTED, 0)
-                Lux.arrow(p, xr, xr + X(36f), cy + X(3f), X(1.5f), X(6f), Lux.GOLD_TEXT)
-                p.gradText("আমি", xb, cy + X(16f), X(40f), true, 0, Grad(xb, 0f, xb + wb, 0f, Lux.GOLD_HEAD, null))
+                // an input with "ami" and a blinking caret, then the suggestion bar
+                val il = l + X(20f); val ir = r - X(20f); val it0 = t + X(36f)
+                p.rrect(il, it0, ir, it0 + X(56f), X(28f), pal.surface2)
+                p.text("ami", il + X(22f), it0 + X(36f), X(20f), false, ink, 0)
+                val cw = p.measure("ami", X(20f), false)
+                if (!motion || (time * 1.6f) % 1f < 0.6f) p.rrect(il + X(24f) + cw, it0 + X(16f), il + X(26f) + cw, it0 + X(42f), X(1f), acc)
+                p.line(cxCard, it0 + X(70f), cxCard, it0 + X(96f), X(1.8f), mut)
+                p.poly(floatArrayOf(cxCard - X(6f), it0 + X(90f), cxCard, it0 + X(97f), cxCard + X(6f), it0 + X(90f)), false, false, X(1.8f), mut)
+                val chips = listOf("আমি", "আমার", "আমরা")
+                val cy = it0 + X(140f); val cwid = (ir - il - X(16f)) / 3f
+                for ((k, c) in chips.withIndex()) {
+                    val x0 = il + k * (cwid + X(8f))
+                    if (k == 0) p.rrect(x0, cy - X(22f), x0 + cwid, cy + X(22f), X(16f), acc)
+                    p.text(c, x0 + cwid / 2f, cy + X(7f), X(19f), false, if (k == 0) pal.onAccent else ink, 1)
+                }
             }
             3 -> {
-                val fin = arrayOf(intArrayOf(0xFFF6F1E6.toInt(), 0xFFC9A961.toInt()), intArrayOf(0xFF2A2A2C.toInt(), 0xFFE9E7E1.toInt()),
-                    intArrayOf(0xFF0E543C.toInt(), 0xFFD83C32.toInt()), intArrayOf(0xFF96241E.toInt(), 0xFFF5E1BE.toInt()))
-                val names = arrayOf("মিনিমাল", "একুশে", "বিজয়", "বৈশাখ")
+                // four mini keyboards
+                val looks = listOf(Triple(0xFFE8EBF1.toInt(), 0xFFFFFFFF.toInt(), 0xFF1A73E8.toInt()), Triple(0xFF16181D.toInt(), 0xFF2B2F37.toInt(), 0xFF5AAEFF.toInt()),
+                    Triple(0xFFE9DFC8.toInt(), 0xFFF7F1E3.toInt(), 0xFF8A5A2B.toInt()), Triple(0xFFF9DDE6.toInt(), 0xFFFFF4F7.toInt(), 0xFFD6467A.toInt()))
+                val names = listOf("হালকা", "গাঢ়", "ক্লাসিক", "গোলাপি")
+                val gap = X(10f); val tw = (r - l - X(40f) - gap * 3) / 4f; val th = X(96f); val ty = t + X(52f)
                 for (k in 0 until 4) {
-                    val x = cx - X(96f) + k * X(64f); val y = cy
-                    p.circle(x, y + X(1.5f), X(19f), 0x1A3A2A10)
-                    p.circle(x, y, X(18f), fin[k][0]); p.pie(x, y, X(18f), -45f, 180f, fin[k][1])
-                    p.ring(x, y, X(18f), X(0.8f), 0x22000000)
-                    if (k == 0) p.gradStroke(x - X(24f), y - X(24f), x + X(24f), y + X(24f), X(24f), X(1.5f), Grad(x - X(24f), y - X(24f), x + X(24f), y + X(24f), Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
-                    p.text(names[k], x, y + X(44f), X(11f), k == 0, if (k == 0) Lux.INK else Lux.MUTED, 1)
+                    val x0 = l + X(20f) + k * (tw + gap)
+                    val (bg, key, ac) = looks[k]
+                    val sel = k == (if (motion) ((time / 1.8f).toInt() % 4) else 0)
+                    if (sel) p.strokeRRect(x0 - X(4f), ty - X(4f), x0 + tw + X(4f), ty + th + X(4f), X(16f), X(2f), acc)
+                    p.rrect(x0, ty, x0 + tw, ty + th, X(12f), bg)
+                    val kw = (tw - X(12f)) / 4f
+                    for (row in 0 until 3) for (c in 0 until 4) {
+                        val kx = x0 + X(4f) + c * (kw + X(1.3f)); val ky = ty + X(12f) + row * X(22f)
+                        val last = row == 2 && c == 3
+                        p.rrect(kx, ky, kx + kw - X(1f), ky + X(17f), X(4f), if (last) ac else key)
+                    }
+                    p.text(names[k], x0 + tw / 2f, ty + th + X(36f), X(13f), false, if (sel) ink else mut, 1)
                 }
             }
             4 -> {
-                val x0 = l + X(24f); val g = Grad(x0, cy - X(30f), x0 + X(190f), cy + X(40f), Lux.GOLD_HEAD, null)
-                val avail = (r - X(78f + 16f)) - x0
-                val n = 26; val step = avail / n
-                for (k in 0 until n) {
-                    val hgt = X(4f) + X(30f) * abs(sin(k * 0.62f)) * (0.35f + 0.65f * sin(k / (n - 1f) * PI.toFloat()))
+                val cy = cyCard - X(10f)
+                val x0 = l + X(24f); val avail = (r - X(100f)) - x0
+                val nb = 24; val step = avail / nb
+                for (k in 0 until nb) {
+                    val wob = if (motion) 0.55f + 0.45f * abs(sin(time * 3f + k * 0.5f)) else 1f
+                    val hgt = X(6f) + X(44f) * abs(sin(k * 0.62f)) * (0.35f + 0.65f * sin(k / (nb - 1f) * PI.toFloat())) * wob
                     val x = x0 + k * step
-                    p.gradRRect(x, cy - hgt / 2f, x + X(3f), cy + hgt / 2f, X(1.5f), g)
+                    p.rrect(x, cy - hgt / 2f, x + X(4f), cy + hgt / 2f, X(2f), if (k % 3 == 0) Lux.a(acc, 0x99) else acc)
                 }
-                val mx = r - X(52f)
-                Lux.shadow(p, mx - X(26f), cy - X(26f), mx + X(26f), cy + X(26f), X(26f), 0x338A6420, X(8f), X(4f))
-                p.gradCircle(mx, cy, X(26f), Grad(mx - X(26f), cy - X(26f), mx + X(26f), cy + X(26f), Lux.GOLD_RICH, Lux.GOLD_RICH_POS))
-                Lux.icon(p, "mic", mx, cy, X(30f), Lux.INK, 1.8f)
-                p.text("এআই ফোনেই চলে, ভয়েসে ইন্টারনেট লাগে", l + X(24f), b - X(20f), X(11f), false, Lux.MUTED, 0)
+                val mx = r - X(56f)
+                val pulse = if (motion) X(6f) * ((time * 1.2f) % 1f) else 0f
+                p.circle(mx, cy, X(30f) + pulse, Lux.a(acc, if (motion) (0x40 * (1f - (time * 1.2f) % 1f)).toInt() else 0x30))
+                p.circle(mx, cy, X(28f), acc)
+                Lux.icon(p, "mic", mx, cy, X(30f), pal.onAccent, 1.9f)
+                p.text("এআই ফোনেই চলে, ভয়েসে ইন্টারনেট লাগে", l + X(24f), b - X(28f), X(12f), false, mut, 0)
             }
         }
-        p.restore()
     }
 }
