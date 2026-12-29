@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v4.0 «github» flavor only: the built-in updater (download in the app, verify SHA-256 + signing certificate,
+     install through PackageInstaller). The «store» flavor has none of this; the store updates the app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: lets a MatraKi-installed MatraKi update itself after one confirmation (ignored otherwise) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <application>
+        <!-- result of a PackageInstaller session (asks for the user's confirmation, reports success / failure) -->
+        <receiver android:name=".UpdateInstallReceiver" android:exported="false" />
+        <!-- read-only access to the one verified update file, for the ACTION_VIEW fallback installer -->
+        <provider android:name=".UpdateFileProvider"
+            android:authorities="com.sojib.matraki.updates"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

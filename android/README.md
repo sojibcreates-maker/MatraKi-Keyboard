@@ -1,10 +1,10 @@
-# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v3.23)
+# MatraKi (মাত্রা-কী) — Free Bangla Keyboard for Android (v4.0)
 
 **MatraKi for Android** is a free, open-source **Bangla keyboard for Android** and the mobile companion to the MatraKi desktop keyboard for Windows, macOS and Linux. Type Bangla and English with an Avro-style phonetic layout, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy or Borno, write by hand, or speak with voice typing, with glide typing, next-word prediction and spelling fixes. It installs as a **Bengali keyboard APK** — no Play Store account needed.
 
 মাত্রা-কী অ্যান্ড্রয়েড — বাংলা ও ইংরেজি লেখার জন্য দ্রুত, স্মার্ট ও বিনামূল্যের **বাংলা কিবোর্ড**। ফনেটিক (অভ্রের মতো), প্রভাত, ইউনিজয়, বিজয়, জাতীয়, ইনস্ক্রিপ্ট, অভ্র ইজি ও বর্ণমালা লেআউটে, হাতে লিখে বা মুখে বলে **বাংলা টাইপিং** করুন — গ্লাইড টাইপিং, পরের শব্দের পূর্বাভাস ও বানান সংশোধনসহ।
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20v3.23-C9A961?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20v4.0-1A73E8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.0/MatraKi-Keyboard-v4.0.apk)
 [![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#install--ইনস্টল)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](../LICENSE)
 
@@ -12,9 +12,19 @@
 
 | Version | File | Requirement | Link |
 | :--- | :--- | :--- | :--- |
-| **v3.23** (latest) | `MatraKi-Keyboard-v3.23.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.23) |
+| **v4.0** (latest) | `MatraKi-Keyboard-v4.0.apk` | Android 7.0+ (API 24) | [**Direct APK download**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.0/MatraKi-Keyboard-v4.0.apk) · [Release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.0) · SHA-256 in `MatraKi-Keyboard-v4.0-SHA256SUMS.txt` |
 
 Free · open source (GPL-3.0).
+
+> ### ⚠ v3.24 থেকে v4.0: একবার আনইনস্টল করে ইনস্টল করুন
+> v4.0 থেকে মাত্রা-কী নতুন সাইনিং কী-তে সাইন করা (সার্টিফিকেট SHA-256 `d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00`)। পুরোনো কী আর নেই, তাই অ্যান্ড্রয়েড v3.24-এর ওপর সরাসরি আপডেট নেবে না («App not installed» / «Package conflicts»)।
+> 1. পুরোনো অ্যাপে **সেটিংস › ব্যাকআপ ও রিস্টোর › «ব্যাকআপ ফাইল সেভ করুন»** — শেখা শব্দ, শর্টকাট, থিম ফাইলে থাকবে।
+> 2. পুরোনো মাত্রা-কী **আনইনস্টল** করুন।
+> 3. `MatraKi-Keyboard-v4.0.apk` ইনস্টল করুন, কিবোর্ড চালু করুন, তারপর **ব্যাকআপ থেকে রিস্টোর** করুন।
+>
+> এটা একবারই। v4.0 থেকে পরের সব আপডেট অ্যাপের ভেতরেই নামে ও ইনস্টল হয়।
+>
+> **From v3.24 to v4.0: uninstall once.** v4.0 is signed with a new key (the old one is lost), so Android won't install it over v3.24. Save a backup (Settings › Backup & restore), uninstall, install v4.0, restore. Updates after v4.0 install inside the app.
 
 ## লেআউট / Layouts
 - **ফনেটিক (Phonetic, Avro-style)** — `ami banglay gan gai` → আমি বাংলায় গান গাই
@@ -43,6 +53,15 @@ Free · open source (GPL-3.0).
 - **Incognito mode**, **OTP chip**, **number pad** for phone/number fields
 - **Backup & restore**, and a bilingual **Bangla/English settings app**
 - **Offline:** everything except translate, handwriting and voice runs on the phone — অনুবাদ, হাতে লেখা ও ভয়েস ছাড়া সব অফলাইনে
+
+## What's new in v4.0
+- **Built-in updater / বিল্ট-ইন আপডেটার:** checks on app open and every ~12 h; «নতুন আপডেট» card in Settings and a notification; downloads inside the app with progress; a stopped download resumes; the file's size, SHA-256 and signing certificate are checked before Android's install screen opens (PackageInstaller). Android 8+ asks once for «Install unknown apps» for MatraKi — the app explains why in Bangla.
+- **Smarter typing / আরও স্মার্ট:** Bangla Wikipedia word and next-word statistics (CC BY-SA 4.0) merged into the dictionary: 158,235 words (+8,235), 116,643 next-word pairs after 28,513 words (was 63,975 after 13,456). The on-device AI model is unchanged.
+- **Clipboard / ক্লিপবোর্ড:** copies from password fields and copies the app marks sensitive (Android 13+ `EXTRA_IS_SENSITIVE`) are never kept; card numbers and generated passwords neither.
+- **Suggestion bar / সাজেশন বার:** a tap commits exactly the word you saw even if the strip refreshed under your finger; long-press removes a learned word (the strip and the text update at once).
+- **New look / নতুন চেহারা:** minimal light (default), dark and auto app look with a blue accent; «অটো» keyboard theme uses the new MatraKi light/dark keys; Bangla UI text in Tiro Bangla Regular (no faux bold).
+- **Stability / স্থিতিশীলতা:** an error in background suggestion work no longer closes the keyboard; PIN fields count as password fields; space-before-punctuation check fixed.
+- Releases are now built and signed in GitHub Actions (APK + store AAB + SHA-256), no APKs in the repo.
 
 ## What's new in v3.23
 - **আরও বড় ও স্মার্ট মাত্রাকি এআই / Bigger, smarter AI model:** about 2× larger (embedding 512, GRU 1024, 9.35 M parameters, 9.6 MB int8 asset), widened from the v3.22 model and trained 60 more hours. Next-word top-3: chat 19.5→23.5 %, web 19.2→22.6 %, Wikipedia 25.3→28.0 %, English 26.0→27.8 %; completion after 2 letters: chat 42.8→45.1 %, web 44.1→44.9 %, Wikipedia 44.0→45.6 %. Still offline and private; your learned words are kept. Suggestion time about 25–32 ms vs 14–16 ms on the test machine (runs on the background suggestion thread). APK about 13.7 MB (was 9.3 MB).
@@ -175,45 +194,42 @@ Free · open source (GPL-3.0).
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install / ইনস্টল
-1. ফোনে `MatraKi-Keyboard-v3.23.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
+1. ফোনে `MatraKi-Keyboard-v4.0.apk` ডাউনলোড করে খুলুন। / Download and open the APK on your phone.
 2. প্রয়োজনে “Install unknown apps” অনুমতি দিন। Play Protect সতর্কবার্তা দেখাতে পারে (Play Store-এর বাইরের অ্যাপ বলে) — “Install anyway” চাপুন।
    Allow “Install unknown apps” if asked. Play Protect may warn because the app is sideloaded — tap “Install anyway”.
 3. অ্যাপটি খুলে **MatraKi চালু করুন** → **কিবোর্ড বেছে নিন**। / Open the app, enable MatraKi, then select it as your keyboard.
 
 ## Automatic updates / অটো আপডেট
-The app checks this repository for new versions (since v3.6; since v3.6.1 it only notifies and never installs anything itself). It reads the feed
-[`android/update.json`](update.json) from
+Since v4.0 the app («github» build) updates itself. It reads the feed [`android/update.json`](update.json) from
 `https://raw.githubusercontent.com/sojibcreates-maker/MatraKi-Keyboard/main/android/update.json`
-(fallback: `https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/update.json`):
+(fallback: jsDelivr) when the settings app opens (at most every 30 min), every ~12 h (JobScheduler) and on *Settings › Updates › Check for updates*:
 
 ```json
-{ "versionCode": 36, "versionName": "3.23",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk",
-  "apkMirror": "https://cdn.jsdelivr.net/gh/sojibcreates-maker/MatraKi-Keyboard@main/android/release/MatraKi-Keyboard-v3.23.apk",
-  "minSdk": 24, "date": "2026-12-04", "notes_bn": "…", "notes_en": "…",
-  "sha256": "<sha256 of the APK>", "size": 13669006 }
+{ "versionCode": 38, "versionName": "4.0",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.0",
+  "apkDirect": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.0/MatraKi-Keyboard-v4.0.apk",
+  "certSha256": "d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00", "resignedAfter": 37,
+  "minSdk": 24, "date": "…", "notes_bn": "…", "notes_en": "…", "sha256": "<sha256 of the APK>", "size": 0 }
 ```
 
-A periodic JobScheduler job (~12 h, network required, kept across reboots) and the settings app (at most every 3 h, or
-*Settings › Updates › Check for updates*) read the feed. When `versionCode` is higher than the installed one, the app shows a
-notification «মাত্রা-কী X এসেছে — ডাউনলোড করতে ট্যাপ করুন»; tapping it, or «ডাউনলোড করুন» on the Updates page (which also shows
-the version and notes), opens `apkUrl` in the browser. You open the downloaded file and install it yourself, the same way as the
-first install. The app does not download, verify or install APKs itself and does not ask for «Install unknown apps»
-(removed in v3.6.1 after Google Play Protect blocked v3.6). Switches: automatic checks and notifications.
+- v4.0+: «নতুন আপডেট» card + notification → «ডাউনলোড» (in the app, progress, resume) → size + SHA-256 + package name +
+  higher versionCode + signing certificate (`certSha256` = the certificate compiled into the app) → «ইনস্টল» (PackageInstaller
+  session; Android shows its confirmation). Android 8+ needs «Install unknown apps» for MatraKi once; the app explains it.
+  Downloads only from github.com / *.githubusercontent.com. The «store» build (AAB) has no updater and no install permission.
+- v3.24 and older open `apkUrl` in the browser: it is the release page, and the first note lines tell them to back up,
+  uninstall and install once (`resignedAfter: 37` = builds up to versionCode 37 used the old key).
 
 ## Publishing an update / নতুন আপডেট প্রকাশ
-1. Bump `versionCode` (must be higher) and `versionName` in `android/app/build.gradle.kts`.
-2. Build a signed release with the **same** release key: `gradle :app:assembleRelease`.
-3. From the repo root, write two short note files (one change per line, Bangla and English) and run:
-   ```bash
-   tools/android-publish.sh <versionCode> <versionName> android/app/build/outputs/apk/release/app-release.apk notes_bn.txt notes_en.txt
-   ```
-   It copies the APK to `android/release/MatraKi-Keyboard-v<versionName>.apk` and rewrites `android/update.json` with the real `sha256` and `size`.
-4. Add the entry to `android/CHANGELOG.md`, update the download links (README.md, this file, `docs/index.html` incl. the JSON-LD `softwareVersion`/`downloadUrl`).
-5. Commit and push to `main`. Installed apps (v3.6.1+) show the notification within ~12 hours, or at once via *Settings › Updates › Check for updates*.
-6. Optional: create a GitHub release `android-v<versionName>` that links the APK.
+1. Bump `versionCode` and `versionName` in `android/app/build.gradle.kts`; add `android/notes/v<versionName>.json`
+   (`notes_bn`, `notes_en`, one change per line) and the `android/CHANGELOG.md` entry. Commit to `main`.
+2. Create the GitHub release `android-v<versionName>` (or run the *Android release* workflow by hand with that tag).
+3. `.github/workflows/android-release.yml` runs the unit tests and lint, builds the signed «github» APK and «store» AAB with the
+   key from the repo secrets (`MATRAKI_KEYSTORE_B64`, `MATRAKI_STORE_PASSWORD`, `MATRAKI_KEY_ALIAS`, `MATRAKI_KEY_PASSWORD`),
+   checks the certificate, uploads the APK, AAB and `SHA256SUMS.txt` to the release, and only then rewrites `android/update.json`.
+   Optional secret `GROQ_API_KEY` = the built-in Whisper voice key.
+4. APKs are no longer committed to `android/release/` (the old files stay for old links).
 
-Never change `update.json` without the APK it points to being pushed first (or in the same commit): the notification links straight to `apkUrl`, and v3.6 (which still installs in-app) rejects a file whose SHA-256 or size does not match.
+Never sign with another key: installed apps refuse an update whose certificate differs from `certSha256`.
 
 ## FAQ
 **Is MatraKi for Android free?** Yes. It is free and open source under GPL-3.0.

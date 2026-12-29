@@ -14,7 +14,13 @@ data class UpdateInfo(
     val notesBn: String,
     val notesEn: String,
     val sha256: String,
-    val size: Long
+    val size: Long,
+    /** v4.0: the APK itself (GitHub release asset). [apkUrl] is the release page, which v3.24 opens in the browser. */
+    val apkDirect: String = "",
+    /** v4.0: SHA-256 of the certificate the APK is signed with (lower-case hex). */
+    val certSha256: String = "",
+    /** v4.0: installs up to this versionCode were signed with the old key: they must uninstall once. */
+    val resignedAfter: Int = 0
 )
 
 object UpdateFeed {
@@ -34,12 +40,28 @@ object UpdateFeed {
         val url = str("apkUrl").trim()
         val sha = str("sha256").trim().lowercase()
         val size = num("size")?.toLong() ?: 0L
+        val cert = str("certSha256").trim().lowercase().replace(":", "")
         if (code <= 0 || !isHttps(url) || !hex64.matches(sha) || size <= 0L) null
         else UpdateInfo(code, str("versionName").ifBlank { code.toString() }, url, str("apkMirror").trim().takeIf { isHttps(it) } ?: "",
-            num("minSdk")?.toInt() ?: 1, str("date"), str("notes_bn"), str("notes_en"), sha, size)
+            num("minSdk")?.toInt() ?: 1, str("date"), str("notes_bn"), str("notes_en"), sha, size,
+            str("apkDirect").trim().takeIf { isHttps(it) && isTrustedHost(it) } ?: "",
+            cert.takeIf { hex64.matches(it) } ?: "", num("resignedAfter")?.toInt() ?: 0)
     } catch (_: Exception) { null }
 
     fun isHttps(u: String) = u.startsWith("https://") && u.length > 10
+
+    /** v4.0: the in-app download only goes to GitHub (release assets redirect to its CDN, which is followed by host). */
+    fun isTrustedHost(u: String): Boolean {
+        val host = u.removePrefix("https://").substringBefore('/').substringBefore(':').lowercase()
+        return host == "github.com" || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com")
+    }
+
+    /** v4.0: true when this feed can be installed by the built-in updater (direct APK, checksum, certificate). */
+    fun inApp(info: UpdateInfo, expectedCert: String) = info.apkDirect.isNotEmpty() && info.certSha256 == expectedCert.lowercase()
+
+    /** v4.0: the installed build was signed with the old key, so Android refuses the update: uninstall first. */
+    fun needsReinstall(info: UpdateInfo, installedCode: Long, installedCert: String) =
+        (info.resignedAfter > 0 && installedCode <= info.resignedAfter) || (installedCert.isNotEmpty() && info.certSha256.isNotEmpty() && installedCert != info.certSha256)
 
     /** True when the feed's build is newer than the installed one. */
     fun isNewer(feedCode: Int, installedCode: Long) = feedCode.toLong() > installedCode
@@ -50,8 +72,11 @@ object UpdateFeed {
     /** Note lines without the leading bullet characters. */
     fun noteLines(notes: String) = notes.split('\n').map { it.trim().trimStart('-', '•', '*').trim() }.filter { it.isNotEmpty() }
 
-    /** The link the notification and the «ডাউনলোড করুন» button open in the browser (the APK on GitHub). */
+    /** The page the browser opens (v4.0: the GitHub release page; older feeds: the APK). */
     fun downloadUrl(info: UpdateInfo) = info.apkUrl
+
+    /** Name of the partial / finished download for [info]. */
+    fun fileName(info: UpdateInfo) = "MatraKi-" + info.versionName.filter { it.isLetterOrDigit() || it == '.' || it == '-' } + "-" + info.versionCode + ".apk"
 
     fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 }

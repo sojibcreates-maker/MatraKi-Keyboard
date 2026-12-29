@@ -313,8 +313,8 @@ class EmojiStrip(ctx: Context, private val th: Theme, private val hRow: Int, pri
 
 /** Candidate strip / toolbar on top of the keyboard (Onyx pill style). */
 class CandidateBar(private val ctx: Context, private val th: Theme, private val hBar: Int,
-                   private val onPick: (Int) -> Unit, private val onTool: (String) -> Unit,
-                   private val onRemove: (Int) -> Unit, private val showLogo: Boolean = true) : LinearLayout(ctx) {
+                   private val onPick: (Int, String) -> Unit, private val onTool: (String) -> Unit,
+                   private val onRemove: (Int, String) -> Unit, private val showLogo: Boolean = true) : LinearLayout(ctx) {
     private val logoW = if (showLogo) Ui.dp(ctx, 42f) else 0
     private val menuBtn = Ui.icon(ctx, R.drawable.lc_layout_grid, th.accent) { toggle() }
     private val scroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
@@ -361,13 +361,22 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     // v3.11: chips are reused (no new views per keystroke); the first three share the visible width
     // (Gboard style) and the rest, up to 8+ candidates, scroll horizontally.
     private val pool = ArrayList<TextView>()
+    private val downWord = HashMap<Int, String?>()
     private val defBg by lazy { Ui.bg(th.accent, hBar / 2f) }
     private fun chipAt(i: Int): TextView {
         while (pool.size <= i) {
             val k = pool.size
             pool.add(Ui.chip(ctx, "", th, 17f).apply {
-                setOnClickListener { onPick(k) }
-                setOnLongClickListener { onRemove(k); true }
+                // v4.0: the word under the finger is remembered at touch-down, so a strip that is refreshed by the
+                // suggestion worker while the finger is down still commits the word the user saw and tapped
+                setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) downWord[k] = lastWords.getOrNull(k); false }
+                setOnClickListener { (downWord[k] ?: lastWords.getOrNull(k))?.let { onPick(k, it) }; downWord.remove(k) }
+                setOnLongClickListener { v ->
+                    val w = downWord[k] ?: lastWords.getOrNull(k) ?: return@setOnLongClickListener false
+                    downWord.remove(k)
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    onRemove(k, w); true
+                }
             })
         }
         return pool[i]
@@ -725,4 +734,9 @@ class CalcPanel(ctx: Context, th: Theme, height: Int, bnDigits: Boolean, onInser
             addView(line, LayoutParams(-1, rowH))
         }
     }
+}
+
+/** v4.0 candidate-bar tap resolution (pure, unit-tested): which entry of [list] the tapped chip [i] showing [w] means. */
+object CandPick {
+    fun index(list: List<String>, i: Int, w: String): Int = if (list.getOrNull(i) == w) i else list.indexOf(w)
 }

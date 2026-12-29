@@ -47,7 +47,7 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>
-        <!-- update check (notify only; the browser downloads) -->
+        <!-- v4.0 update check every ~12 h (the «github» flavor also downloads and installs in the app) -->
         <service android:name=".UpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

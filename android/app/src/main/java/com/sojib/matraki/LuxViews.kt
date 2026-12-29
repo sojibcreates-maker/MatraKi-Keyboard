@@ -70,7 +70,7 @@ class AndroidLuxPen(ctx: Context, private val face: Typeface?) : LuxPen {
         fp.color = -1; fp.shader = RadialGradient(cx, cy, r, color, color and 0x00FFFFFF, Shader.TileMode.CLAMP); c?.drawCircle(cx, cy, r, fp); fp.shader = null
     }
     private fun font(size: Float, bold: Boolean, align: Int) {
-        tp.typeface = face ?: Typeface.DEFAULT; tp.textSize = size; tp.isFakeBoldText = bold
+        tp.typeface = face ?: Typeface.DEFAULT; tp.textSize = size; tp.isFakeBoldText = false // v4.0: Tiro Bangla Regular only, never faux-bold
         tp.textAlign = when (align) { 1 -> Paint.Align.CENTER; 2 -> Paint.Align.RIGHT; else -> Paint.Align.LEFT }
     }
     override fun text(s: String, x: Float, y: Float, size: Float, bold: Boolean, color: Int, align: Int) { font(size, bold, align); tp.shader = null; tp.color = color; c?.drawText(s, x, y, tp) }

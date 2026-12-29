@@ -1,3 +1,26 @@
+# MatraKi v4.0 (versionCode 38), 2026-12-29
+
+## v4.0 (code 38) · 2026-12-29
+**⚠ একবারের জন্য / One time only:** v4.0 নতুন সাইনিং কী-তে সাইন করা (সার্টিফিকেট SHA-256 `d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00`, CN=Md Sojib Hossain, O=MatraKi, C=BD)। v3.24 থেকে আগে ব্যাকআপ (সেটিংস › ব্যাকআপ ও রিস্টোর) → আনইনস্টল → v4.0 ইনস্টল → রিস্টোর। এরপরের আপডেট অ্যাপের ভেতরেই। / v4.0 is signed with a new key; from v3.24 back up, uninstall, install v4.0, restore. Later updates install in the app.
+
+বাংলা
+• বিল্ট-ইন আপডেটার: অ্যাপ খুললে ও প্রতি ~১২ ঘণ্টায় চেক; সেটিংসে «নতুন আপডেট» কার্ড ও নোটিফিকেশন; অ্যাপের ভেতরেই ডাউনলোড ও প্রগ্রেস; থেমে গেলে সেখান থেকেই আবার; সাইজ, SHA-256, প্যাকেজ, সংস্করণ ও সাইনিং সার্টিফিকেট মিলিয়ে তারপর ইনস্টল (PackageInstaller)। অ্যান্ড্রয়েড ৮+-এ «অজানা অ্যাপ ইনস্টল» অনুমতি একবার, বাংলায় কারণ বলে দেয়। স্টোর সংস্করণে আপডেটার নেই।
+• আরও স্মার্ট সাজেশন: বাংলা উইকিপিডিয়ার শব্দ ও পরের-শব্দের পরিসংখ্যান (CC BY-SA 4.0) যোগ — ১,৫৮,২৩৫ শব্দ (+৮,২৩৫), ২৮,৫১৩ শব্দের পরে ১,১৬,৬৪৩ শব্দজোড়া (আগে ১৩,৪৫৬ শব্দে ৬৩,৯৭৫)। অন-ডিভাইস এআই মডেল আগের মতোই।
+• ক্লিপবোর্ড: পাসওয়ার্ড/পিন ঘরের কপি, অ্যাপ যেটাকে «সংবেদনশীল» চিহ্ন দেয় (অ্যান্ড্রয়েড ১৩+), কার্ড নম্বর আর তৈরি-করা পাসওয়ার্ড ইতিহাসে জমা হয় না।
+• সাজেশন বার: ট্যাপের সময় বার বদলে গেলেও যে শব্দটা দেখে চেপেছেন সেটাই বসে; লম্বা চাপে শেখা শব্দ মুছে যায়, বার আর লেখা সঙ্গে সঙ্গে ঠিক হয়।
+• নতুন চেহারা: হালকা (ডিফল্ট), গাঢ় ও অটো, নীল অ্যাকসেন্ট (সেটিংস › থিম › অ্যাপের চেহারা); কিবোর্ডের «অটো» থিম নতুন মাত্রা-কী হালকা/গাঢ়; বাংলা লেখা টিরো বাংলা রেগুলারে, নকল-বোল্ড নেই।
+• স্থিতিশীলতা: পেছনের সাজেশন-কাজে ত্রুটি হলে কিবোর্ড আর বন্ধ হয় না (ক্র্যাশ লগে থাকে); পিন ঘরও পাসওয়ার্ড ঘর; দাঁড়ির আগের ফাঁকা মোছার চেক ঠিক।
+• রিলিজ এখন GitHub Actions-এ তৈরি ও সাইন হয় (APK + স্টোর AAB + SHA-256)।
+
+English
+- **Built-in updater** (`Updater.kt`, `UpdatePlan`, `UpdateInstallReceiver`, `UpdateFileProvider`; «github» flavor only): checks on app open (≤ every 30 min) and every ~12 h; «নতুন আপডেট» card on top of Settings and a notification; in-app download with progress (notification too), HTTP Range resume, partial files of other versions deleted; size + SHA-256 + package name + higher versionCode + signing certificate (`BuildConfig.UPDATE_CERT_SHA256`, also the installed app's) verified before a PackageInstaller session (confirmation by Android; ACTION_VIEW fallback via a read-only provider); Android 8+ «Install unknown apps» flow explained in Bangla, install resumes on return; downloads only from github.com / *.githubusercontent.com. New feed fields `apkDirect`, `certSha256`, `resignedAfter`; `apkUrl` is the release page so v3.24 opens it in the browser with the reinstall steps. Permissions (github flavor): `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`. «store» flavor: no updater, no install permission.
+- **Bangla Wikipedia corpus merged** (`ai/merge_corpus.py`): `data/bn-corpus-model.json` normalised (precomposed য় ড় ঢ় → base + nukta), 8,235 new words (score ≥ 4, ≥ 3 letters, wiki junk filtered) into `data/bn_words.txt`, 30,040 existing pairs boosted and 52,089 new pairs (count ≥ 6) into `dictsrc/bn_bigrams.txt`; binaries regenerated (bn_index 4,501,290 → 4,762,538 B, bn_bigrams 734,299 → 1,421,626 B). CC BY-SA 4.0 credit in Settings › About.
+- **Clipboard**: `ClipGuard` skips `ClipDescription.EXTRA_IS_SENSITIVE` (and the compat key), password/PIN fields (known from `onStartInput`), Luhn-valid card numbers and 16+ char password-like tokens.
+- **Candidate bar**: word captured at touch-down (`CandPick`), so a refreshed strip can't commit a different word; long-press removal refreshes the strip and the composing auto-pick.
+- **UI**: `Themes.m4Light` / `m4Dark` (auto), `AppTheme.modernLight` / `modernDark` / `look()`, «অ্যাপের চেহারা» (light default, dark, auto, gold); no faux-bold Bangla in Settings, LuxPen or keys.
+- **Fixes**: `SafeHandler` on the suggestion worker (an exception there used to kill the IME process), `a.lm!!` race after memory trim, number-password fields not treated as password, `getTextBeforeCursor() == " "` compared a CharSequence with a String.
+- Versions: versionCode 38, versionName 4.0; product flavors `github` / `store`; BuildConfig on; CI `.github/workflows/android-release.yml` (tests, lint, signed APK + AAB, apksigner cert check, SHA256SUMS, release upload, feed update). The old `android-release-asset.yml` (attached committed APKs) is removed.
+
 # MatraKi v3.23 (versionCode 36), 2026-12-09
 
 ## v3.24 (code 37) · 2026-12-10

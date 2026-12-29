@@ -115,7 +115,7 @@ class V321Test {
         // the keyboard really routes everything through privateOn (source check)
         val ime = src("MatraKiIME.kt")
         assertTrue(ime.contains("private val noLearn get() = restricted || noSuggestField || privateOn"))
-        assertTrue(ime.contains("if (privateOn || restricted || !prefs.clipHistory) return@OnPrimaryClipChangedListener"))
+        assertTrue(ime.contains("if (privateOn || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener"))
         assertTrue(ime.contains("Currency.Fetch.ensure(prefs, privateOn)"))
         assertTrue(ime.contains("prefs.voiceAiClean && key.isNotBlank() && !privateOn"))
         assertTrue(ime.contains("Rewrite.blocked(passwordField, privateOn"))

@@ -77,8 +77,10 @@ class SettingsActivity : Activity() {
     private fun handleUpdateIntent(i: Intent?) {
         if (i?.getBooleanExtra(Updater.EXTRA_OPEN, false) != true) return
         i.removeExtra(Updater.EXTRA_OPEN)
+        val start = i.getBooleanExtra(Updater.EXTRA_START, false); i.removeExtra(Updater.EXTRA_START)
         if (introOn) { prefs.introSeen = true; introOn = false; buildShell() }
         tab = 2; show(2); openSub(entries.first { it.id == "update" })
+        if (start) Updater.available(this)?.let { if (Updater.canInApp(this, it) && (Updater.dl == Updater.Dl.IDLE || Updater.dl == Updater.Dl.FAILED)) startDl(it) }
     }
 
     private var introOn = false
@@ -103,7 +105,8 @@ class SettingsActivity : Activity() {
         // v3.17: rebuilding the same tab (e.g. after picking a theme) keeps its scroll position
         val keepY = if (::body.isInitialized && subPage == null) (body.getChildAt(0) as? ScrollView)?.scrollY ?: 0 else 0
         th = prefs.themeObj(this)
-        pal = if (prefs.appFollowTheme) AppTheme.from(prefs.baseTheme(this)) else AppTheme.lux
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        pal = if (prefs.appFollowTheme) AppTheme.from(prefs.baseTheme(this)) else AppTheme.look(prefs.appLook, night)
         window.statusBarColor = page; window.navigationBarColor = surface
         window.decorView.setBackgroundColor(page)
         if (android.os.Build.VERSION.SDK_INT >= 26) window.decorView.systemUiVisibility =
@@ -114,11 +117,11 @@ class SettingsActivity : Activity() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(16), dp(12), dp(8)) }
         bar.addView(ImageView(this).apply { setImageResource(R.drawable.logo); elevation = dp(2).toFloat(); clipToOutline = false }, LinearLayout.LayoutParams(dp(40), dp(40)))
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        tcol.addView(TextView(this).apply { text = "MatraKi মাত্রা-কী"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(ink); typeface = Typeface.create(tiro, Typeface.BOLD) })
+        tcol.addView(TextView(this).apply { text = "MatraKi মাত্রা-কী"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(ink); typeface = tiro })
         tcol.addView(TextView(this).apply { text = "Type Smarter. Write Better."; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(mut); letterSpacing = 0.02f })
         bar.addView(tcol, LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(TextView(this).apply {
-            text = if (prefs.uiEnglish) "বাং" else "EN"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(brass); gravity = Gravity.CENTER
+            text = if (prefs.uiEnglish) "বাং" else "EN"; typeface = tiro; setTextColor(brass); gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); background = Ui.bgStroke(surface, dp(16).toFloat(), line, dp(1))
             setOnClickListener { prefs.uiEnglish = !prefs.uiEnglish; buildShell() }
         }, LinearLayout.LayoutParams(dp(48), dp(32)).apply { marginEnd = dp(4) })
@@ -149,7 +152,7 @@ class SettingsActivity : Activity() {
             val ind = FrameLayout(this).apply { background = if (sel) goldBg(dp(16).toFloat()) else null }
             ind.addView(LuxIconView(this, ic, if (sel) onGold else mut, weight = if (sel) 2f else 1.8f), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             item.addView(ind, LinearLayout.LayoutParams(dp(60), dp(32)))
-            item.addView(TextView(this).apply { text = label; typeface = Typeface.create(tiro, if (sel) Typeface.BOLD else Typeface.NORMAL); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(if (sel) ink else mut); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+            item.addView(TextView(this).apply { text = label; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(if (sel) ink else mut); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
             nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
         body.removeAllViews()
@@ -166,6 +169,8 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!introOn && tab == 0 && subPage == null && ::body.isInitialized) show(0)
+        // v4.0: back from «অজানা অ্যাপ ইনস্টল» with the permission: the install continues by itself
+        if (pendingInstall && Updater.mayInstall(this) && Updater.dlFile != null) { pendingInstall = false; doInstall() }
         if (subPage == "update") renderUpdate()
     }
 
@@ -234,7 +239,7 @@ class SettingsActivity : Activity() {
         }
         t.addView(pv)
         val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(10), 0, 0) }
-        foot.addView(TextView(this).apply { text = luxArrows(name); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(if (on) brass else ink) }, LinearLayout.LayoutParams(0, -2, 1f))
+        foot.addView(TextView(this).apply { text = luxArrows(name); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(if (on) brass else ink) }, LinearLayout.LayoutParams(0, -2, 1f))
         if (on) foot.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); setColorFilter(brass) }, LinearLayout.LayoutParams(dp(22), dp(22)))
         t.addView(foot)
         t.setOnClickListener {
@@ -251,7 +256,7 @@ class SettingsActivity : Activity() {
         pv.addView(FrameLayout(this).apply { background = goldBg(dp(20).toFloat()); addView(LuxIconView(this@SettingsActivity, "mic", onGold), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)) }, LinearLayout.LayoutParams(dp(40), dp(40)))
         pv.addView(small(L("বলে লিখুন…", "Speak to type…")).apply { setPadding(dp(8), 0, 0, 0) })
         t.addView(pv, LinearLayout.LayoutParams(-1, dp(66)))
-        t.addView(TextView(this).apply { text = L("ভয়েস টাইপিং", "Voice typing"); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(ink); setPadding(dp(2), dp(10), 0, 0) })
+        t.addView(TextView(this).apply { text = L("ভয়েস টাইপিং", "Voice typing"); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(ink); setPadding(dp(2), dp(10), 0, 0) })
         t.setOnClickListener { openSub(entries.first { it.id == "voice" }) }
         return t
     }
@@ -266,8 +271,14 @@ class SettingsActivity : Activity() {
         pageHeader(col, L("থিম", "Themes"), L("কিবোর্ডের রং, নিজের ছবি আর অ্যানিমেশন", "Keyboard colours, your own photo and animation"))
         // v3.17: the app has its own premium light look; this switch makes it take the keyboard theme's colours instead
         val ac = card(col)
+        // v4.0: the app's own look: light (default), dark, auto (follows the phone) or the v3.17 ivory & gold
+        ac.addView(TextView(this).apply { text = L("অ্যাপের চেহারা", "App look"); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink); setPadding(0, dp(4), 0, dp(8)) })
+        val looks = listOf("light", "dark", "auto", "lux")
+        segmented(ac, listOf(L("হালকা", "Light") to 0, L("গাঢ়", "Dark") to 1, L("অটো", "Auto") to 2, L("সোনালি", "Gold") to 3), looks.indexOf(prefs.appLook).coerceAtLeast(0)) {
+            prefs.appLook = looks[it]; tab = 1; ui.postDelayed({ buildShell() }, 120)
+        }
         pill(ac, L("অ্যাপের রং কিবোর্ডের থিমে", "App colours follow the keyboard theme"), prefs.appFollowTheme,
-            L("চালু করলে এই অ্যাপ কিবোর্ডের থিমের রং নেবে। বন্ধ থাকলে হালকা, প্রিমিয়াম সোনালি রং।", "On: this app takes the keyboard theme's colours. Off: the light premium gold look.")) {
+            L("চালু করলে এই অ্যাপ কিবোর্ডের থিমের রং নেবে। বন্ধ থাকলে ওপরে বাছা চেহারা।", "On: this app takes the keyboard theme's colours. Off: the look chosen above.")) {
             prefs.appFollowTheme = it; tab = 1; ui.postDelayed({ buildShell() }, 190)
         }
         // v3.15: themes in clear sections, each tile a live mini keyboard drawn with the theme's own art
@@ -377,7 +388,7 @@ class SettingsActivity : Activity() {
                 if (sel) { foreground = Ui.bgStroke(0, dp(20).toFloat(), brass, dp(3)) }
             }
             cell.addView(dot, LinearLayout.LayoutParams(dp(40), dp(40)))
-            cell.addView(TextView(this).apply { text = Backlight.label(id, prefs.uiEnglish); typeface = Typeface.create(tiro, if (sel) Typeface.BOLD else Typeface.NORMAL)
+            cell.addView(TextView(this).apply { text = Backlight.label(id, prefs.uiEnglish); typeface = tiro
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); setTextColor(if (sel) ink else mut); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }, LinearLayout.LayoutParams(dp(58), -2))
             br.addView(cell)
         }
@@ -436,7 +447,7 @@ class SettingsActivity : Activity() {
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND; background = Ui.bg(surface2, dp(14).toFloat()); clipToOutline = true
         }
         // v3.15: a live mini keyboard drawn by the same code as the keyboard background (auto = Onyx | Paper)
-        tile.addView(ThemeTileView(this, if (id == "auto") Themes.onyx else t, if (id == "auto") Themes.paper else null, tiro), FrameLayout.LayoutParams(-1, -1))
+        tile.addView(ThemeTileView(this, if (id == "auto") Themes.m4Dark else t, if (id == "auto") Themes.m4Light else null, tiro), FrameLayout.LayoutParams(-1, -1))
         if (sel) tile.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); setColorFilter(brass); background = Ui.bg(surface, dp(11).toFloat()) },
             FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(5), dp(5), 0) })
         wrap.addView(tile, LinearLayout.LayoutParams(-1, dp(84)))
@@ -483,6 +494,7 @@ class SettingsActivity : Activity() {
     private fun settingsTab(): View {
         val (sv, col) = scrollCol()
         pageHeader(col, L("সেটিংস", "Settings"), L("কিবোর্ড একদম আপনার মতো করে সাজান", "Make the keyboard exactly yours"))
+        updateBanner(col)
         val search = EditText(this).apply {
             hint = L("সেটিংস খুঁজুন", "Search settings"); setHintTextColor(mut); setTextColor(ink); typeface = tiro; isSingleLine = true
             background = Ui.bgStroke(surface, dp(26).toFloat(), line, dp(1)); setPadding(dp(18), dp(14), dp(18), dp(14))
@@ -546,7 +558,7 @@ class SettingsActivity : Activity() {
             addView(LuxIconView(this@SettingsActivity, "back", ink, weight = 2f), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         head.addView(iconTile(entryIcon[e.id] ?: "info", 36).apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = dp(14) })
-        head.addView(TextView(this).apply { text = L(e.title, e.titleEn); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f); setTextColor(ink); setPadding(dp(12), 0, 0, 0) },
+        head.addView(TextView(this).apply { text = L(e.title, e.titleEn); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f); setTextColor(ink); setPadding(dp(12), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(head)
         col.addView(goldHair(), LinearLayout.LayoutParams(dp(48), dp(2)).apply { setMargins(dp(4), dp(12), 0, dp(18)) })
@@ -791,8 +803,8 @@ class SettingsActivity : Activity() {
                 pill(t, L("নোটিফিকেশন", "Notifications"), prefs.updNotify, L("নতুন সংস্করণ এলে জানাবে", "Tell me when a new version arrives")) {
                     prefs.updNotify = it; if (it) askNotifPermission()
                 }
-                t.addView(small(L("নতুন সংস্করণ এলে মাত্রা-কী শুধু জানিয়ে দেয়; নিজে কিছু ডাউনলোড বা ইনস্টল করে না। «ডাউনলোড করুন» চাপলে ব্রাউজারে GitHub থেকে ফাইলটা নামবে, তারপর ফাইলটা খুলে ইনস্টল করুন। সেটিংস, থিম আর শেখা শব্দ সব থাকবে।",
-                    "When a new version is out, MatraKi only tells you; it never downloads or installs anything itself. Tap «Download» to get the file from GitHub in your browser, then open it to install. Your settings, themes and learned words stay.")).apply { setPadding(0, dp(10), 0, 0) })
+                t.addView(small(L("নতুন সংস্করণ এলে মাত্রা-কী জানিয়ে দেয়। আপনি «ডাউনলোড» চাপলে তবেই GitHub থেকে অ্যাপের ভেতরে নামে, SHA-256 আর মাত্রা-কী-র সাইন মিলিয়ে তারপর ইনস্টল হয় (অ্যান্ড্রয়েড একবার নিশ্চিত করতে বলবে)। সেটিংস, থিম আর শেখা শব্দ সব থাকবে।",
+                    "When a new version is out, MatraKi tells you. Only when you tap «Download» it downloads from GitHub inside the app, checks the SHA-256 and MatraKi's signature, then installs (Android asks you to confirm). Your settings, themes and learned words stay.")).apply { setPadding(0, dp(10), 0, 0) })
             }
             "lang" -> {
                 segmented(c, listOf("বাংলা" to 0, "English" to 1), if (prefs.uiEnglish) 1 else 0) { prefs.uiEnglish = it == 1; buildShell(); show(2) }
@@ -802,7 +814,7 @@ class SettingsActivity : Activity() {
                 val dev = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(14)) }
                 dev.addView(ImageView(this).apply { setImageResource(R.drawable.logo); background = Ui.bgStroke(surface2, dp(18).toFloat(), brass, dp(1)); setPadding(dp(6), dp(6), dp(6), dp(6)) }, LinearLayout.LayoutParams(dp(60), dp(60)))
                 val dt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
-                dt.addView(TextView(this).apply { text = "MatraKi Keyboard"; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(ink) })
+                dt.addView(TextView(this).apply { text = "MatraKi Keyboard"; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(ink) })
                 dt.addView(small(L("ডেভেলপার: Md Sojib Hossain (মোঃ সজীব হোসেন)", "Developer: Md Sojib Hossain")).apply { setTextColor(ink) })
                 dt.addView(TextView(this).apply { text = "v${Updater.installedName(this@SettingsActivity)} · Android"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(brass); typeface = tiro; setPadding(0, dp(3), 0, 0) })
                 dev.addView(dt, LinearLayout.LayoutParams(0, -2, 1f))
@@ -814,7 +826,7 @@ class SettingsActivity : Activity() {
                     background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf((brass and 0x00FFFFFF) or 0x33000000, (brass and 0x00FFFFFF) or 0x0A000000, 0x00000000)).apply { cornerRadius = dp(22).toFloat() }
                 }
                 prof.addView(DevAvatar(this, brass, surface), LinearLayout.LayoutParams(dp(116), dp(116)))
-                prof.addView(TextView(this).apply { text = L("মোঃ সজীব হোসেন", "Md Sojib Hossain"); gravity = Gravity.CENTER; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); setTextColor(ink); setPadding(0, dp(12), 0, 0) })
+                prof.addView(TextView(this).apply { text = L("মোঃ সজীব হোসেন", "Md Sojib Hossain"); gravity = Gravity.CENTER; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); setTextColor(ink); setPadding(0, dp(12), 0, 0) })
                 prof.addView(small(L("Md Sojib Hossain", "মোঃ সজীব হোসেন")).apply { gravity = Gravity.CENTER })
                 val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
                 for (t in listOf(L("ডেভেলপার", "Developer"), L("ডিজাইনার", "Designer"), L("মাত্রা-কী স্রষ্টা", "MatraKi creator"))) {
@@ -835,12 +847,15 @@ class SettingsActivity : Activity() {
                 linkRow(c, R.drawable.lc_coffee, 0xFFD96A55.toInt(), L("ডেভেলপারকে সাপোর্ট করুন", "Support the developer"), "supportkori.com/sojib", "https://www.supportkori.com/sojib")
                 c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4) })
                 infoRow(c, L("ডেভেলপার", "Developer"), "Md Sojib Hossain")
-                infoRow(c, L("বাংলা অভিধান", "Bangla dictionary"), L("১,৫০,০০০ শব্দ", "150,000 words"))
-                infoRow(c, L("প্রেডিকশন", "Prediction"), L("১,২০,০০০ শব্দজোড়া", "120,000 word pairs"))
+                infoRow(c, L("বাংলা অভিধান", "Bangla dictionary"), L("১,৫৮,২৩৫ শব্দ", "158,235 words"))
+                infoRow(c, L("প্রেডিকশন", "Prediction"), L("২৮,৫১৩ শব্দের পরে ১,১৬,৬৪৩ শব্দজোড়া", "116,643 next-word pairs after 28,513 words"))
                 infoRow(c, L("লেআউট", "Layouts"), L("ফনেটিক · প্রভাত · ইউনিজয় · বর্ণমালা · জাতীয় · বিজয় · ইনস্ক্রিপ্ট · অভ্র ইজি · হাতে লেখা · English", "Phonetic · Probhat · Unijoy · Alphabet · National · Bijoy · Inscript · Avro Easy · Handwriting · English"))
                 linkRow(c, R.drawable.lc_external_link, brass, L("ওপেন সোর্স (GPL-3.0)", "Open source (GPL-3.0)"), "github.com/sojibcreates-maker/MatraKi-Keyboard", "https://github.com/sojibcreates-maker/MatraKi-Keyboard")
                 linkRow(c, R.drawable.lc_external_link, brass, L("প্রাইভেসি নীতি", "Privacy policy"), L("কী ফোনে থাকে, কী বাইরে যায়", "What stays on the phone, what goes out"), "https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html")
                 c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC), bijoy2unicode table (MPL-2.0)").apply { setPadding(0, dp(10), 0, 0) })
+                // v4.0: the Bangla Wikipedia word and next-word statistics are CC BY-SA 4.0
+                c.addView(small(L("বাংলা শব্দ ও পরের-শব্দের পরিসংখ্যানের একাংশ বাংলা উইকিপিডিয়া থেকে (উইকিপিডিয়া অবদানকারীগণ, CC BY-SA 4.0, creativecommons.org/licenses/by-sa/4.0)। এআই মডেলের ডেটা: FineWeb-2 (ODC-BY 1.0), Tatoeba (CC BY 2.0 FR), উইকিপিডিয়া (CC BY-SA 4.0)।",
+                    "Part of the Bangla word and next-word statistics comes from Bangla Wikipedia (Wikipedia contributors, CC BY-SA 4.0, creativecommons.org/licenses/by-sa/4.0). AI model data: FineWeb-2 (ODC-BY 1.0), Tatoeba (CC BY 2.0 FR), Wikipedia (CC BY-SA 4.0).")).apply { setPadding(0, dp(6), 0, 0) })
                 val cr = card(col)
                 cr.addView(title(L("ক্র্যাশ লগ", "Crash log"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
                 val log = CrashLog.read(this)
@@ -881,7 +896,7 @@ class SettingsActivity : Activity() {
                 text = l; typeface = tiro; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); isSingleLine = true
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(if (sel) onGold else ink); background = if (sel) goldBg(dp(15).toFloat()) else null
-                if (sel) typeface = Typeface.create(tiro, Typeface.BOLD)
+                if (sel) typeface = tiro
                 setPadding(dp(2), dp(9), dp(2), dp(9)); setOnClickListener { on(i) }
             }, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply { width = 0 })
         }
@@ -1083,7 +1098,7 @@ class SettingsActivity : Activity() {
         items.forEach { (l, v) ->
             val sel = cur == v
             seg.addView(TextView(this).apply {
-                text = l; typeface = Typeface.create(tiro, if (sel) Typeface.BOLD else Typeface.NORMAL); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); isSingleLine = true
+                text = l; typeface = tiro; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); isSingleLine = true
                 setTextColor(if (sel) onGold else ink); background = if (sel) goldBg(dp(18).toFloat()) else null
                 if (sel) { elevation = dp(2).toFloat(); shadowTint(this) }
                 setPadding(0, dp(9), 0, dp(9)); setOnClickListener { on(v) }
@@ -1197,7 +1212,7 @@ class SettingsActivity : Activity() {
         override fun run() {
             if (subPage != "update") return
             renderUpdate()
-            if (Updater.phase != Updater.Phase.IDLE) ui.postDelayed(this, 400)
+            if (Updater.phase != Updater.Phase.IDLE || Updater.dl == Updater.Dl.DOWNLOADING || Updater.dl == Updater.Dl.VERIFYING || Updater.dl == Updater.Dl.INSTALLING) ui.postDelayed(this, 400)
         }
     }
 
@@ -1225,17 +1240,20 @@ class SettingsActivity : Activity() {
         c.addView(head)
         c.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
 
-        val st = TextView(this).apply { typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setTextColor(ink); setPadding(0, dp(12), 0, dp(4)) }
+        val st = TextView(this).apply { typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(ink); setPadding(0, dp(12), 0, dp(4)) }
         c.addView(st)
+        if (!Updater.enabled) {
+            st.text = L("এই সংস্করণ অ্যাপ স্টোর থেকে আপডেট হয়", "This version is updated by the app store")
+            return
+        }
         val info = Updater.available(this)
         when {
-            Updater.phase == Updater.Phase.CHECKING -> { st.text = L("চেক করা হচ্ছে…", "Checking…"); c.addView(ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(brass) }, LinearLayout.LayoutParams(dp(28), dp(28))) }
+            Updater.phase == Updater.Phase.CHECKING && info == null -> { st.text = L("চেক করা হচ্ছে…", "Checking…"); c.addView(ProgressBar(this).apply { isIndeterminate = true; indeterminateTintList = ColorStateList.valueOf(brass) }, LinearLayout.LayoutParams(dp(28), dp(28))) }
             info != null -> {
-                st.text = L("নতুন সংস্করণ ${num(info.versionName)} এসেছে", "Version ${info.versionName} is available"); st.setTextColor(brass)
+                st.text = L("নতুন আপডেট — ${num(info.versionName)}", "New update — ${info.versionName}"); st.setTextColor(brass)
                 c.addView(small(L("সংস্করণ ", "Version ") + num(info.versionName) + " · " + mb(info.size) + (if (info.date.isNotBlank()) " · " + num(info.date) else "")))
                 notes(c, info)
-                c.addView(primary(L("ডাউনলোড করুন", "Download") + " (" + mb(info.size) + ")") { openDownload(info) })
-                c.addView(small(L("ব্রাউজারে ফাইলটা নামবে; নামা শেষ হলে ফাইলটা খুলে «ইনস্টল» চাপুন।", "The file downloads in your browser; when it's done, open it and tap «Install».")).apply { setPadding(0, dp(8), 0, 0) })
+                updateActions(c, info)
             }
             else -> {
                 val err = errText(Updater.lastError)
@@ -1244,14 +1262,119 @@ class SettingsActivity : Activity() {
                 Updater.cached(this)?.takeIf { it.versionCode.toLong() == Updater.installedCode(this) }?.let { notes(c, it, L("এই সংস্করণে নতুন", "New in this version")) }
             }
         }
-        if (Updater.phase == Updater.Phase.IDLE) c.addView(secondary(L("আপডেট চেক করুন", "Check for updates")) { doCheck() })
+        if (Updater.phase == Updater.Phase.IDLE && Updater.dl !in setOf(Updater.Dl.DOWNLOADING, Updater.Dl.VERIFYING, Updater.Dl.INSTALLING))
+            c.addView(secondary(L("আপডেট চেক করুন", "Check for updates")) { doCheck() })
     }
+
+    /** v4.0: progress bar, «ডাউনলোড» / «ইনস্টল» and the permission explanation for [info]. */
+    private fun updateActions(c: LinearLayout, info: UpdateInfo) {
+        if (Updater.needsReinstall(this, info) || !UpdateFeed.inApp(info, Updater.expectedCert)) {
+            // the one-time move to the new signing key (or a feed without a direct APK): the release page
+            c.addView(small(L("এই আপডেটটা একবার হাতে ইনস্টল করতে হবে: আগে সেটিংস › ব্যাকআপ থেকে ব্যাকআপ রাখুন, পুরোনো মাত্রা-কী আনইনস্টল করুন, তারপর নতুনটা ইনস্টল করে ব্যাকআপ রিস্টোর করুন। এরপরের আপডেটগুলো অ্যাপের ভেতরেই হবে।",
+                "This update has to be installed by hand once: save a backup (Settings › Backup), uninstall the old MatraKi, install the new one and restore the backup. Later updates install inside the app.")).apply { setTextColor(ink); setPadding(0, dp(10), 0, 0) })
+            c.addView(primary(L("ডাউনলোড পেজ খুলুন", "Open the download page")) { openDownload(info) })
+            return
+        }
+        val err = UpdatePlan.errorText(Updater.dlError, prefs.uiEnglish)
+        when (Updater.dl) {
+            Updater.Dl.DOWNLOADING, Updater.Dl.VERIFYING -> {
+                val pct = UpdatePlan.percent(Updater.dlDone, Updater.dlTotal)
+                c.addView(progress(pct))
+                c.addView(small(if (Updater.dl == Updater.Dl.VERIFYING) L("যাচাই হচ্ছে (SHA-256 ও সাইন)…", "Verifying (SHA-256 and signature)…")
+                    else L("ডাউনলোড হচ্ছে… ", "Downloading… ") + num("$pct") + "% · " + mb(Updater.dlDone) + " / " + mb(Updater.dlTotal)).apply { setPadding(0, dp(6), 0, 0) })
+                if (Updater.dl == Updater.Dl.DOWNLOADING) c.addView(secondary(L("থামান", "Pause")) { Updater.cancelDownload(); ui.postDelayed(tick, 300) })
+                ui.removeCallbacks(tick); ui.postDelayed(tick, 400)
+            }
+            Updater.Dl.READY, Updater.Dl.INSTALLING, Updater.Dl.NEED_PERMISSION -> {
+                c.addView(progress(100))
+                c.addView(small(L("ডাউনলোড ও যাচাই শেষ ✓ (SHA-256 মিলেছে, মাত্রা-কী-র নিজের সাইন)", "Downloaded and verified ✓ (SHA-256 matches, signed by MatraKi)")).apply { setPadding(0, dp(6), 0, 0) })
+                if (err != null) c.addView(small(err).apply { setTextColor(errC); setPadding(0, dp(6), 0, 0) })
+                if (!Updater.mayInstall(this)) permissionNote(c)
+                else c.addView(primary(L("ইনস্টল", "Install")) { doInstall() })
+                if (Updater.dlError != null) c.addView(secondary(L("ফোনের ইনস্টলার দিয়ে খুলুন", "Open with the phone's installer")) { if (!Updater.viewInstall(this)) openDownload(info) })
+                c.addView(small(L("সেটিংস, থিম আর শেখা শব্দ সব থাকবে।", "Your settings, themes and learned words stay.")).apply { setPadding(0, dp(8), 0, 0) })
+            }
+            else -> {
+                if (err != null) c.addView(small(err).apply { setTextColor(errC); setPadding(0, dp(8), 0, 0) })
+                c.addView(primary(L("ডাউনলোড", "Download") + " (" + mb(info.size) + ")") { startDl(info) })
+                c.addView(small(L("অ্যাপের ভেতরেই নামবে; নামা শেষে ফাইলের SHA-256 আর সাইন যাচাই করে তারপর ইনস্টল। মাঝপথে থামলে পরে সেখান থেকেই চলবে।",
+                    "Downloads inside the app; the file's SHA-256 and signature are checked before installing. A stopped download continues where it stopped.")).apply { setPadding(0, dp(8), 0, 0) })
+                if (Updater.dlError != null) c.addView(secondary(L("ব্রাউজারে ডাউনলোড পেজ", "Download page in the browser")) { openDownload(info) })
+            }
+        }
+    }
+
+    private fun progress(pct: Int) = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 100; this.progress = pct; isIndeterminate = false
+        progressTintList = ColorStateList.valueOf(brass); progressBackgroundTintList = ColorStateList.valueOf(AppTheme.mix(surface2, brass, 0.18f))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(14) }
+    }
+
+    /** Android 8+: why MatraKi needs «অজানা অ্যাপ ইনস্টল», and the button to the system page. */
+    private fun permissionNote(c: LinearLayout) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(surface2, dp(14).toFloat()); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        box.addView(TextView(this).apply { text = L("একটা অনুমতি লাগবে", "One permission needed"); typeface = tiro; setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f) })
+        box.addView(small(L("নিরাপত্তার জন্য অ্যান্ড্রয়েড জানতে চায়, মাত্রা-কী আপডেট ইনস্টল করতে পারবে কি না। পরের পাতায় «এই উৎস থেকে অনুমতি দিন» চালু করে ফিরে আসুন, তারপর ইনস্টল নিজেই শুরু হবে। মাত্রা-কী শুধু নিজের যাচাই করা আপডেটই ইনস্টল করে, অন্য কোনো অ্যাপ নয়।",
+            "For your safety Android asks whether MatraKi may install its updates. On the next page turn on «Allow from this source» and come back; the install then starts by itself. MatraKi only installs its own verified updates, never other apps.")).apply { setTextColor(ink); setPadding(0, dp(4), 0, 0) })
+        c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        c.addView(primary(L("অনুমতি দিন", "Allow")) {
+            pendingInstall = true
+            try { startActivity(Updater.permissionIntent(this)) } catch (_: Exception) { toast(L("সেটিংস খোলা যায়নি", "Couldn't open settings")) }
+        })
+    }
+
+    private var pendingInstall = false
+
+    private fun startDl(info: UpdateInfo) {
+        Updater.clearNotification(this)
+        Updater.startDownload(this, info)
+        ui.removeCallbacks(tick); ui.post(tick)
+    }
+
+    private fun doInstall() {
+        if (!Updater.install(this)) { pendingInstall = true; renderUpdate(); return }
+        pendingInstall = false
+        ui.removeCallbacks(tick); ui.postDelayed(tick, 500)
+    }
+
+    /** v4.0 «নতুন আপডেট» card on top of the Settings tab (mock-up design): title, notes, size, progress, button. */
+    private fun updateBanner(col: LinearLayout) {
+        if (!Updater.enabled) return
+        val info = Updater.available(this) ?: return
+        val c = card(col)
+        c.background = Ui.bgStroke(AppTheme.mix(surface, brass, if (pal.dark) 0.14f else 0.07f), dp(20).toFloat(), AppTheme.mix(line, brass, 0.35f), dp(1))
+        c.addView(TextView(this).apply { text = L("নতুন আপডেট — v", "New update — v") + num(info.versionName); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(brass) })
+        val first = UpdateFeed.noteLines(if (prefs.uiEnglish) info.notesEn.ifBlank { info.notesBn } else info.notesBn.ifBlank { info.notesEn }).firstOrNull { !it.startsWith("MatraKi") && !it.startsWith("মাত্রা") }
+        c.addView(small((first?.let { if (it.length > 70) it.take(68) + "…" else it } ?: "") + " • " + mb(info.size)).apply { setPadding(0, dp(4), 0, 0) })
+        val busy = Updater.dl == Updater.Dl.DOWNLOADING || Updater.dl == Updater.Dl.VERIFYING
+        if (busy || Updater.dl == Updater.Dl.READY) c.addView(progress(if (Updater.dl == Updater.Dl.READY) 100 else UpdatePlan.percent(Updater.dlDone, Updater.dlTotal)))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
+        row.addView(small(when {
+            busy -> L("ডাউনলোড হচ্ছে… ", "Downloading… ") + num("${UpdatePlan.percent(Updater.dlDone, Updater.dlTotal)}") + "%"
+            Updater.dl == Updater.Dl.READY -> L("ইনস্টলের জন্য তৈরি", "Ready to install")
+            else -> L("ট্যাপ করে বিস্তারিত দেখুন", "Tap for details")
+        }), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply {
+            text = if (Updater.dl == Updater.Dl.READY) L("ইনস্টল", "Install") else if (busy) L("দেখুন", "View") else L("আপডেট", "Update")
+            typeface = tiro; gravity = Gravity.CENTER; setTextColor(onGold); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            background = goldBg(dp(22).toFloat()); setPadding(dp(22), dp(10), dp(22), dp(10))
+            setOnClickListener {
+                openSub(entries.first { it.id == "update" })
+                if (Updater.dl == Updater.Dl.READY) doInstall() else if (!busy && Updater.canInApp(this@SettingsActivity, info)) startDl(info)
+            }
+        })
+        c.addView(row)
+        c.setOnClickListener { openSub(entries.first { it.id == "update" }) }
+        if (busy) { ui.removeCallbacks(bannerTick); ui.postDelayed(bannerTick, 700) }
+    }
+
+    private val bannerTick = Runnable { if (tab == 2 && subPage == null && !isFinishing) show(2) }
 
     private fun notes(c: LinearLayout, info: UpdateInfo, head: String = L("কী নতুন", "What's new")) {
         val lines = UpdateFeed.noteLines(if (prefs.uiEnglish) info.notesEn.ifBlank { info.notesBn } else info.notesBn.ifBlank { info.notesEn })
         if (lines.isEmpty()) return
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(surface2, dp(14).toFloat()); setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        box.addView(TextView(this).apply { text = head; typeface = Typeface.create(tiro, Typeface.BOLD); setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f) })
+        box.addView(TextView(this).apply { text = head; typeface = tiro; setTextColor(brass); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f) })
         lines.take(12).forEach { box.addView(small("•  $it").apply { setTextColor(ink); setPadding(0, dp(3), 0, 0) }) }
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
     }
@@ -1268,6 +1391,7 @@ class SettingsActivity : Activity() {
     private fun openDownload(info: UpdateInfo) {
         try { Updater.clearNotification(this); startActivity(Updater.downloadIntent(info)) }
         catch (_: Exception) { toast(L("ব্রাউজার খোলা যায়নি", "Couldn't open the browser")) }
+        renderUpdate()
     }
 
     private fun askNotifPermission() {
@@ -1299,7 +1423,7 @@ class SettingsActivity : Activity() {
             d.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(Ui.bgStroke(surface, dp(24).toFloat(), line, dp(1)), dp(16)))
             d.findViewById<TextView>(android.R.id.message)?.apply { setTextColor(ink); typeface = tiro }
             val tid = resources.getIdentifier("alertTitle", "id", "android")
-            if (tid != 0) d.findViewById<TextView>(tid)?.apply { setTextColor(ink); typeface = Typeface.create(tiro, Typeface.BOLD) }
+            if (tid != 0) d.findViewById<TextView>(tid)?.apply { setTextColor(ink); typeface = tiro }
             for (w in intArrayOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) d.getButton(w)?.setTextColor(brass)
         }
         return d
@@ -1437,14 +1561,14 @@ class SettingsActivity : Activity() {
 
     /** Big page header: 30 sp title, muted line, short gold hairline (design 11). */
     private fun pageHeader(col: LinearLayout, t: String, sub: String?) {
-        col.addView(TextView(this).apply { text = t; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f); setTextColor(ink); setPadding(dp(4), dp(8), dp(4), 0) })
+        col.addView(TextView(this).apply { text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f); setTextColor(ink); setPadding(dp(4), dp(8), dp(4), 0) })
         if (sub != null) col.addView(small(sub).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(dp(4), dp(4), dp(4), 0) })
         col.addView(goldHair(), LinearLayout.LayoutParams(dp(48), dp(2)).apply { setMargins(dp(4), dp(14), 0, dp(20)) })
     }
 
     /** Small gold label above a group of cards. */
     private fun groupLabel(col: LinearLayout, t: String): TextView = TextView(this).apply {
-        text = t; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); setTextColor(brass); letterSpacing = 0.03f
+        text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); setTextColor(brass); letterSpacing = 0.03f
         setPadding(dp(6), dp(8), 0, dp(8))
     }.also { col.addView(it) }
 
@@ -1465,7 +1589,7 @@ class SettingsActivity : Activity() {
         parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); leftMargin = dp(2); rightMargin = dp(2) }); return c
     }
 
-    private fun title(t: String, size: Float) = TextView(this).apply { text = luxArrows(t); typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(ink) }
+    private fun title(t: String, size: Float) = TextView(this).apply { text = luxArrows(t); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(ink) }
     private fun small(t: String) = TextView(this).apply { text = luxArrows(t); typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(mut); setLineSpacing(0f, 1.18f) }
 
     private fun iconBtn(icon: String, on: () -> Unit) = FrameLayout(this).apply {
@@ -1488,7 +1612,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun primary(t: String, on: () -> Unit) = TextView(this).apply {
-        text = t; gravity = Gravity.CENTER; setTextColor(onGold); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); typeface = Typeface.create(tiro, Typeface.BOLD)
+        text = t; gravity = Gravity.CENTER; setTextColor(onGold); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); typeface = tiro
         background = goldBg(dp(26).toFloat()); setPadding(dp(16), dp(14), dp(16), dp(14)); setOnClickListener { on() }
         elevation = dp(3).toFloat(); shadowTint(this)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
@@ -1557,7 +1681,7 @@ class SettingsActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(14), 0, dp(2)) }
         row.addView(TextView(this).apply { text = t; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(ink) }, LinearLayout.LayoutParams(0, -2, 1f))
         val vt = TextView(this).apply {
-            text = v; typeface = Typeface.create(tiro, Typeface.BOLD); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); setTextColor(brass)
+            text = v; typeface = tiro; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); setTextColor(brass)
             background = Ui.bgStroke(soft, dp(12).toFloat(), AppTheme.mix(soft, brass, 0.18f), dp(1)); setPadding(dp(10), dp(3), dp(10), dp(4))
         }
         row.addView(vt); c.addView(row); return vt

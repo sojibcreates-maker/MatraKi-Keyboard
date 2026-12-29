@@ -1,0 +1,262 @@
+name: Android release (build, sign, publish)
+
+# v4.0: the Android APK/AAB are built and signed here (no more APKs committed to android/release/).
+#  - release published with a tag android-vX.Y, or a manual run (workflow_dispatch)
+#  - unit tests + lint, then the signed «github» APK (built-in updater) and the signed «store» AAB
+#  - the signing certificate is checked against the one the app's updater expects
+#  - SHA-256 sums, assets uploaded to the GitHub release, then android/update.json (in-app update feed) is
+#    rewritten from the uploaded asset (size, sha256, direct URL, cert) — only after the upload succeeded.
+# Signing key: repo secrets MATRAKI_KEYSTORE_B64 (PKCS12, base64), MATRAKI_STORE_PASSWORD, MATRAKI_KEY_ALIAS,
+# MATRAKI_KEY_PASSWORD. Optional: GROQ_API_KEY (built-in Whisper voice key; without it users add their own key).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Android release tag, e.g. android-v4.0 (empty = build only, no release upload)"
+        required: false
+        default: ""
+      publish:
+        description: "Upload to the release and update android/update.json"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.event.release.tag_name || github.ref_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'android-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+      code: ${{ steps.ver.outputs.code }}
+      publish: ${{ steps.meta.outputs.publish }}
+      apk: ${{ steps.out.outputs.apk }}
+      sha: ${{ steps.out.outputs.sha }}
+      size: ${{ steps.out.outputs.size }}
+      cert: ${{ steps.out.outputs.cert }}
+    steps:
+      - name: Release metadata
+        id: meta
+        env:
+          EV: ${{ github.event_name }}
+          REL_TAG: ${{ github.event.release.tag_name }}
+          REF: ${{ github.ref_name }}
+          IN_TAG: ${{ inputs.tag }}
+          IN_PUB: ${{ inputs.publish }}
+        run: |
+          case "$EV" in
+            release) TAG="$REL_TAG"; PUB=true ;;
+            *) TAG="$IN_TAG"; if [ -n "$TAG" ] && [ "$IN_PUB" = "true" ]; then PUB=true; else PUB=false; fi ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUB" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG publish=$PUB"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag != '' && steps.meta.outputs.tag || github.ref }}
+
+      - name: Version from build.gradle.kts
+        id: ver
+        run: |
+          V=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
+          C=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' android/app/build.gradle.kts)
+          CERT=$(grep -oP 'UPDATE_CERT_SHA256", "\\"\K[0-9a-f]{64}' android/app/build.gradle.kts)
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "code=$C" >> "$GITHUB_OUTPUT"; echo "cert=$CERT" >> "$GITHUB_OUTPUT"
+          echo "versionName=$V versionCode=$C expected cert=$CERT"
+          TAG="${{ steps.meta.outputs.tag }}"
+          if [ -n "$TAG" ] && [ "${TAG#android-v}" != "$V" ]; then echo "::error::tag $TAG does not match versionName $V"; exit 1; fi
+          test -n "$CERT" || { echo "::error::UPDATE_CERT_SHA256 missing"; exit 1; }
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Android SDK packages
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$SDK" > android/local.properties
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+          ls "$SDK/build-tools"
+
+      - name: Signing key and optional voice key (from secrets)
+        env:
+          KS_B64: ${{ secrets.MATRAKI_KEYSTORE_B64 }}
+          GROQ: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          test -n "$KS_B64" || { echo "::error::secret MATRAKI_KEYSTORE_B64 is missing"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/matraki-release.p12"
+          echo "MATRAKI_STORE_FILE=$RUNNER_TEMP/matraki-release.p12" >> "$GITHUB_ENV"
+          if [ -n "$GROQ" ]; then mkdir -p android/secrets; printf '%s' "$GROQ" > android/secrets/groq.key; echo "built-in Whisper key: yes"; else echo "built-in Whisper key: no (GROQ_API_KEY not set)"; fi
+
+      - name: Unit tests
+        working-directory: android
+        run: gradle --no-daemon -q :app:testGithubReleaseUnitTest
+
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: android/app/build/reports/tests/
+          if-no-files-found: ignore
+
+      - name: Screenshots (Robolectric, report only)
+        working-directory: android
+        continue-on-error: true
+        env:
+          MATRAKI_SHOTS: "1"
+        run: gradle --no-daemon -q :app:testGithubReleaseUnitTest --tests com.sojib.matraki.ScreenshotTest
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screenshots
+          path: android/app/build/screens/
+          if-no-files-found: ignore
+
+      - name: Lint (report only)
+        working-directory: android
+        continue-on-error: true
+        run: gradle --no-daemon -q :app:lintGithubRelease
+
+      - name: Build signed APK (github) and AAB (store)
+        working-directory: android
+        env:
+          MATRAKI_STORE_PASSWORD: ${{ secrets.MATRAKI_STORE_PASSWORD }}
+          MATRAKI_KEY_ALIAS: ${{ secrets.MATRAKI_KEY_ALIAS }}
+          MATRAKI_KEY_PASSWORD: ${{ secrets.MATRAKI_KEY_PASSWORD }}
+        run: gradle --no-daemon :app:assembleGithubRelease :app:bundleStoreRelease
+
+      - name: Verify signature, name and checksum
+        id: out
+        env:
+          V: ${{ steps.ver.outputs.version }}
+          EXPECT: ${{ steps.ver.outputs.cert }}
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          mkdir -p dist
+          APK=$(ls android/app/build/outputs/apk/github/release/*.apk | grep -v unsigned | head -1)
+          AAB=$(ls android/app/build/outputs/bundle/storeRelease/*.aab | head -1)
+          test -f "$APK" || { echo "::error::no signed APK"; ls -R android/app/build/outputs; exit 1; }
+          cp "$APK" "dist/MatraKi-Keyboard-v$V.apk"
+          cp "$AAB" "dist/MatraKi-Keyboard-v$V-store.aab"
+          "$BT/apksigner" verify --verbose --print-certs "dist/MatraKi-Keyboard-v$V.apk" | tee dist/apksigner.txt
+          GOT=$("$BT/apksigner" verify --print-certs "dist/MatraKi-Keyboard-v$V.apk" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          echo "signing cert SHA-256: $GOT"
+          [ "$GOT" = "$EXPECT" ] || { echo "::error::APK cert $GOT != expected $EXPECT"; exit 1; }
+          "$BT/aapt2" dump badging "dist/MatraKi-Keyboard-v$V.apk" | head -3
+          (cd dist && sha256sum "MatraKi-Keyboard-v$V.apk" "MatraKi-Keyboard-v$V-store.aab" > "MatraKi-Keyboard-v$V-SHA256SUMS.txt" && cat "MatraKi-Keyboard-v$V-SHA256SUMS.txt")
+          SHA=$(sha256sum "dist/MatraKi-Keyboard-v$V.apk" | awk '{print $1}')
+          SIZE=$(stat -c %s "dist/MatraKi-Keyboard-v$V.apk")
+          echo "apk=MatraKi-Keyboard-v$V.apk" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"; echo "size=$SIZE" >> "$GITHUB_OUTPUT"; echo "cert=$GOT" >> "$GITHUB_OUTPUT"
+          echo "### MatraKi Android v$V" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK SHA-256 \`$SHA\` ($SIZE bytes), signing cert SHA-256 \`$GOT\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: matraki-android-${{ steps.ver.outputs.version }}
+          path: |
+            dist/*.apk
+            dist/*.aab
+            dist/*SHA256SUMS.txt
+            android/app/build/reports/lint-results-githubRelease.html
+
+      - name: Upload to the GitHub release
+        if: ${{ steps.meta.outputs.publish == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          V: ${{ steps.ver.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "MatraKi Android v$V" --notes-file android/CHANGELOG.md --target main
+          fi
+          gh release upload "$TAG" dist/MatraKi-Keyboard-v$V.apk dist/MatraKi-Keyboard-v$V-store.aab dist/MatraKi-Keyboard-v$V-SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+
+  update-feed:
+    needs: build
+    if: ${{ needs.build.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Write android/update.json from the uploaded asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          APK: ${{ needs.build.outputs.apk }}
+          SHA: ${{ needs.build.outputs.sha }}
+          SIZE: ${{ needs.build.outputs.size }}
+          CERT: ${{ needs.build.outputs.cert }}
+        run: |
+          python3 - << 'EOF'
+          import json, os, re, subprocess, datetime
+          repo, tag, apk = os.environ["REPO"], os.environ["TAG"], os.environ["APK"]
+          rel = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/releases/tags/{tag}"]))
+          asset = next(a for a in rel["assets"] if a["name"] == apk)
+          assert asset["size"] == int(os.environ["SIZE"]), "uploaded size differs"
+          gradle = open("android/app/build.gradle.kts", encoding="utf-8").read()
+          ver = tag[len("android-v"):]
+          notes_path = f"android/notes/v{ver}.json"
+          notes = json.load(open(notes_path, encoding="utf-8")) if os.path.exists(notes_path) else {}
+          # versionCode of the tagged build: read from the release's source when main moved on
+          src = subprocess.run(["gh", "api", f"repos/{repo}/contents/android/app/build.gradle.kts?ref={tag}", "--jq", ".content"], capture_output=True, text=True).stdout
+          if src.strip():
+              import base64
+              gradle = base64.b64decode(src).decode("utf-8")
+          code = int(re.search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
+          min_sdk = int(re.search(r"minSdk\s*=\s*(\d+)", gradle).group(1))
+          feed = {
+              "versionCode": code,
+              "versionName": ver,
+              # v3.24 and older open apkUrl in the browser: the release page (one-time reinstall steps are there)
+              "apkUrl": rel["html_url"],
+              "apkMirror": "",
+              # v4.0+: the in-app updater downloads this, then checks sha256, size and certSha256
+              "apkDirect": asset["browser_download_url"],
+              "certSha256": os.environ["CERT"],
+              "resignedAfter": int(notes.get("resignedAfter", 37)),
+              "minSdk": min_sdk,
+              "date": datetime.date.today().isoformat(),
+              "notes_bn": notes.get("notes_bn", f"মাত্রাকি v{ver}"),
+              "notes_en": notes.get("notes_en", f"MatraKi v{ver}"),
+              "sha256": os.environ["SHA"],
+              "size": int(os.environ["SIZE"]),
+          }
+          open("android/update.json", "w", encoding="utf-8").write(json.dumps(feed, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps(feed, ensure_ascii=False, indent=2))
+          EOF
+      - name: Commit the feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/update.json
+          if git diff --cached --quiet; then echo "feed unchanged"; exit 0; fi
+          git commit -m "chore(android): update feed for ${{ needs.build.outputs.tag }}"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1

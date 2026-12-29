@@ -12,13 +12,31 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 37
-        versionName = "3.24"
+        versionCode = 38
+        versionName = "4.0"
+        // v4.0: SHA-256 of the release signing certificate (CN=Md Sojib Hossain, O=MatraKi, C=BD). The built-in
+        // updater installs only APKs signed with this certificate.
+        buildConfigField("String", "UPDATE_CERT_SHA256", "\"d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00\"")
+    }
+    buildFeatures { buildConfig = true }
+    // v4.0: «github» = the APK from GitHub releases with the built-in updater; «store» = app stores (no updater,
+    // no REQUEST_INSTALL_PACKAGES; the store updates the app).
+    flavorDimensions += "dist"
+    productFlavors {
+        create("github") { dimension = "dist"; buildConfigField("boolean", "UPDATER_ENABLED", "true") }
+        create("store") { dimension = "dist"; buildConfigField("boolean", "UPDATER_ENABLED", "false") }
+    }
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+        htmlReport = true
+        xmlReport = false
     }
     // Release signing: values come from a gitignored keystore.properties file
     // (storeFile, storePassword, keyAlias, keyPassword) or environment variables
     // MATRAKI_STORE_FILE, MATRAKI_STORE_PASSWORD, MATRAKI_KEY_ALIAS, MATRAKI_KEY_PASSWORD.
-    // Without them, the release build is left unsigned.
+    // Without them, the release build is left unsigned. v4.0: CI (.github/workflows/android-release.yml) decodes the
+    // PKCS12 keystore from the repo secret MATRAKI_KEYSTORE_B64; the key itself is never committed.
     val keyProps = java.util.Properties().apply {
         val f = rootProject.file("keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }
@@ -32,6 +50,8 @@ android {
                 storePassword = sig("storePassword", "MATRAKI_STORE_PASSWORD")
                 keyAlias = sig("keyAlias", "MATRAKI_KEY_ALIAS")
                 keyPassword = sig("keyPassword", "MATRAKI_KEY_PASSWORD")
+                if (storePath.endsWith(".p12") || storePath.endsWith(".pfx")) storeType = "pkcs12"
+                enableV1Signing = true; enableV2Signing = true; enableV3Signing = true
             }
         }
     }
@@ -45,7 +65,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions { unitTests.isReturnDefaultValues = true; unitTests.isIncludeAndroidResources = true }
 }
 // v3.9 built-in Groq key (Whisper voice for everyone, no setup). Read from the gitignored secrets/groq.key in the
 // project root; without that file the key is empty and the keyboard uses the phone's voice. The key is XOR-masked
@@ -78,4 +98,12 @@ val genBuiltInKey = tasks.register("genBuiltInKey") {
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(genBuiltInKey) }
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // v4.0: screenshots of the real views (ScreenshotTest, only with MATRAKI_SHOTS=1)
+    testImplementation("org.robolectric:robolectric:4.11.1")
+}
+// v4.0: ScreenshotTest (Robolectric) only runs in CI's screenshot step (MATRAKI_SHOTS=1)
+tasks.withType<Test>().configureEach {
+    if (System.getenv("MATRAKI_SHOTS") != "1") exclude("**/ScreenshotTest*")
+    else environment("MATRAKI_SHOTS", "1")
+    maxHeapSize = "3g"
 }

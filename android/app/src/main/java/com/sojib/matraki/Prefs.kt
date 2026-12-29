@@ -17,6 +17,11 @@ object Themes {
         0xFFC9A961.toInt(), 0xFF15130E.toInt(), 0xFF0E1012.toInt(), 0x66000000, 0xFF2C3033.toInt(), true)
     val paper = Theme(0xFFEDE9E0.toInt(), 0xFFFAF8F3.toInt(), 0xFFEFE6D1.toInt(), 0xFFE2DCCF.toInt(), 0xFF1A1A18.toInt(), 0xFF6E6A60.toInt(),
         0xFF8A6A2F.toInt(), Color.WHITE, 0xFFF1EDE4.toInt(), 0x22000000, 0xFFD8D1C2.toInt(), false)
+    /** v4.0 default look (mock-up «কীবোর্ড — হালকা / গাঢ়»): cool grey page, white rounded keys, blue accent. */
+    val m4Light = Theme(0xFFE8EBF1.toInt(), 0xFFFFFFFF.toInt(), 0xFFD9DFE8.toInt(), 0xFFD3D9E2.toInt(), 0xFF1B1F27.toInt(), 0xFF5F6875.toInt(),
+        0xFF1A73E8.toInt(), Color.WHITE, 0xFFEEF1F5.toInt(), 0x1A000000, 0xFFD7DCE4.toInt(), false)
+    val m4Dark = Theme(0xFF16181D.toInt(), 0xFF2B2F37.toInt(), 0xFF3B414B.toInt(), 0xFF3A3F48.toInt(), 0xFFF1F3F7.toInt(), 0xFF9AA3B0.toInt(),
+        0xFF5AAEFF.toInt(), 0xFF0B1220.toInt(), 0xFF1B1E24.toInt(), 0x55000000, 0xFF343943.toInt(), true)
     private fun mix(a: Int, b: Int, t: Float): Int {
         fun ch(s: Int) = ((((a shr s) and 255) * (1 - t) + ((b shr s) and 255) * t).toInt() and 255) shl s
         return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
@@ -45,7 +50,9 @@ object Themes {
     const val KEY_A = 0xE2
     const val SPECIAL_A = 0xDA
     val all = linkedMapOf(
-        "auto" to ("সিস্টেম অনুযায়ী" to onyx),
+        "auto" to ("অটো · হালকা/গাঢ়" to m4Light),
+        "m4_light" to ("মাত্রা-কী হালকা" to m4Light),
+        "m4_dark" to ("মাত্রা-কী গাঢ়" to m4Dark),
         "onyx" to ("Dark Onyx" to onyx),
         "paper" to ("Light Paper" to paper),
         "amoled" to ("AMOLED কালো" to Theme(Color.BLACK, 0xFF141414.toInt(), 0xFF2A2A2A.toInt(), 0xFF0B0B0B.toInt(), 0xFFEDEDED.toInt(), 0xFF8A8A8A.toInt(), 0xFFC9A961.toInt(), Color.BLACK, Color.BLACK, 0, 0xFF222222.toInt(), true)),
@@ -123,7 +130,7 @@ object Themes {
     class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
     /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
     val groups = listOf(
-        Group("modern", "মডার্ন", "Modern", listOf("auto", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
+        Group("modern", "মডার্ন", "Modern", listOf("auto", "m4_light", "m4_dark", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
         Group("winter", "শীতকাল", "Winter", listOf("w_snow", "w_fog", "w_khejur", "w_pitha", "w_pine")),
         Group("minimal", "মিনিমাল", "Minimal", listOf("kagoj", "mono", "mono_dark", "slate", "stone", "sage", "mist", "pure_black", "pure_white")),
         Group("color", "রঙিন", "Colourful", listOf("rose", "sky", "mint", "lavender", "sand", "plum", "coffee", "teal")),
@@ -133,7 +140,7 @@ object Themes {
         Group("qatar", "কাতার", "Qatar", listOf("q_flag", "q_doha", "q_dunes", "q_national", "q_pearl")),
         Group("fest", "উৎসব", "Festivals", listOf("boishakh", "falgun", "barsha", "nabanna", "shakrain")),
         Group("islamic", "ইসলামিক উৎসব", "Islamic festivals", listOf("eid_fitr", "eid_adha", "ramadan", "shab", "milad", "hijri")))
-    val en = mapOf("auto" to "System auto", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
+    val en = mapOf("auto" to "Auto · light/dark", "m4_light" to "MatraKi Light", "m4_dark" to "MatraKi Dark", "onyx" to "Dark Onyx", "paper" to "Light Paper", "amoled" to "AMOLED Black", "green" to "Bangla Green",
         "rose" to "Rose", "sky" to "Sky", "mint" to "Mint", "lavender" to "Lavender", "sand" to "Sand", "midnight" to "Midnight Blue", "plum" to "Plum Night",
         "coffee" to "Coffee", "teal" to "Teal", "crimson" to "Red & Green", "graphite" to "Graphite", "snow" to "Snow",
         "aurora" to "Aurora", "sunset" to "Sunset", "ocean" to "Ocean", "neon" to "Neon", "nord" to "Nord", "frost" to "Frost", "blossom" to "Blossom",
@@ -271,6 +278,8 @@ class Prefs(ctx: Context) {
     /** v3.15 first-open intro slideshow shown */
     var introSeen: Boolean get() = sp.getBoolean("intro_seen", false); set(v) = sp.edit().putBoolean("intro_seen", v).apply()
     /** v3.17: the app (Settings) takes the keyboard theme's colours; off = the premium light look. */
+    /** v4.0 app look: light (default), dark, auto (follows the phone), lux (the v3.17 ivory and gold). */
+    var appLook: String get() = sp.getString("app_look", "light") ?: "light"; set(v) = sp.edit().putString("app_look", v).apply()
     var appFollowTheme: Boolean get() = sp.getBoolean("app_follow_theme", false); set(v) = sp.edit().putBoolean("app_follow_theme", v).apply()
     // typing statistics (counts only, never the words)
     fun countSugg() = sp.edit().putInt("stat_sugg", sp.getInt("stat_sugg", 0) + 1).apply()
@@ -428,7 +437,8 @@ class Prefs(ctx: Context) {
         if (theme == "custom") return Themes.custom(cColor("bg", 0xFF101826.toInt()), cColor("key", 0xFF1E2A3D.toInt()), cColor("text", 0xFFF2EEE6.toInt()), cColor("accent", 0xFFC9A961.toInt()))
         if (theme == "auto") {
             val night = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            return if (night) Themes.onyx else Themes.paper
+            // v4.0: «অটো» follows the phone's dark mode with the new minimal MatraKi light / dark look
+            return if (night) Themes.m4Dark else Themes.m4Light
         }
         return (Themes.all[theme] ?: Themes.all["onyx"]!!).second
     }

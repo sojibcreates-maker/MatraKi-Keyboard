@@ -89,7 +89,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
               else @Suppress("DEPRECATION") (getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
         audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         mode = runCatching { Mode.valueOf(prefs.mode) }.getOrDefault(Mode.PHONETIC)
-        sgThread = android.os.HandlerThread("matraki-suggest").also { it.start(); sg = android.os.Handler(it.looper) }
+        sgThread = android.os.HandlerThread("matraki-suggest").also { it.start(); sg = SafeHandler(it.looper, applicationContext) }
         if (ai == null) ai = MatraAi({ DictBin.mapAsset(applicationContext, MatraAi.ASSET) }, java.io.File(applicationContext.filesDir, MatraAi.PERSONAL))
         ai?.enabled = prefs.aiOn
         if (bn == null) {
@@ -120,10 +120,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipListener = ClipboardManager.OnPrimaryClipChangedListener {
             try {
-                if (privateOn || restricted || !prefs.clipHistory) return@OnPrimaryClipChangedListener
+                // v4.0: nothing copied from a password field, and nothing the copying app marked sensitive
+                // (Android 13+ ClipDescription.EXTRA_IS_SENSITIVE: password managers, banking codes)
+                if (privateOn || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener
+                if (ClipGuard.sensitive(cm?.primaryClipDescription?.extras)) return@OnPrimaryClipChangedListener
                 val clip = cm?.primaryClip ?: return@OnPrimaryClipChangedListener
+                if (ClipGuard.sensitive(clip.description?.extras)) return@OnPrimaryClipChangedListener
                 if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
                 val t = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return@OnPrimaryClipChangedListener
+                if (ClipGuard.looksSecret(t)) return@OnPrimaryClipChangedListener
                 if (t.isNotBlank() && t.length <= 20000) { prefs.addClip(t); prefs.pruneClips() }
             } catch (_: Exception) {}
         }
@@ -187,7 +192,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         Ui.bangla = if (prefs.banglaFont) Ui.bnFont(this, prefs.bnFontName) else null
         val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg); setPadding(0, 0, 0, Ui.dp(this@MatraKiIME, prefs.bottomPad.toFloat())) }
         val barH = Ui.dp(this, 46f)
-        bar = CandidateBar(this, theme, barH, { i -> pickCandidate(i) }, { id -> onTool(id) }, { i -> removeSuggestion(i) }, prefs.showLogo)
+        bar = CandidateBar(this, theme, barH, { i, w -> pickCandidate(CandPick.index(candWords, i, w), w) }, { id -> onTool(id) }, { i, w -> CandPick.index(candWords, i, w).let { j -> if (j >= 0) removeSuggestion(j) } }, prefs.showLogo)
         bar!!.incognito = privateOn; bar!!.fancyOn = prefs.fancy != 0
         r.addView(bar, LinearLayout.LayoutParams(-1, barH))
         content = FrameLayout(this)
@@ -1131,9 +1136,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         roman.clear(); clearWord(); smart.clear(); undo = null; lastWord = ""; fromGlide = false
         // a voice result may come back while the keyboard view stays hidden: commit it into the refocused field
         val v = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
-        val pw = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
-            (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
-        if (!pw && attribute != null && attribute.inputType != 0) { passwordField = false; commitVoice(attribute) }
+        val pw = PrivateMode.isPassword(attribute?.inputType ?: 0)
+        // v4.0: known before the keyboard view shows, so a copy in a password field never reaches the history
+        passwordField = pw
+        if (!pw && attribute != null && attribute.inputType != 0) commitVoice(attribute)
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -1142,7 +1148,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         kb?.let { configureKb(it) }
         cacheFeedback(); cancelSugg(); wordCtx = null
         ai?.enabled = prefs.aiOn
-        if (prefs.aiStamp != seenAiStamp) { seenAiStamp = prefs.aiStamp; sg?.post { ai?.let { a -> if (a.ready) a.personal.load(a.lm!!.tok) } } }
+        if (prefs.aiStamp != seenAiStamp) { seenAiStamp = prefs.aiStamp; sg?.post { ai?.let { a -> val lm = a.lm; if (a.ready && lm != null) a.personal.load(lm.tok) } } }
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         restricted = false; layer = 0; phoneField = false; passwordField = false
@@ -1153,7 +1159,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         var forceEnglish = false
         when (cls) {
             // number / phone / date fields: number pad with ASCII digits, no suggestions or learning
-            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_DATETIME -> { layer = 3; restricted = true }
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_DATETIME -> { layer = 3; restricted = true; passwordField = PrivateMode.isPassword(info.inputType) }
             InputType.TYPE_CLASS_PHONE -> { layer = 3; restricted = true; phoneField = true }
             InputType.TYPE_CLASS_TEXT -> {
                 if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
@@ -1403,7 +1409,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val ic = currentInputConnection ?: return
         val hadWord = composing
         commitComposing(mode != Mode.ENGLISH)
-        if (mode != Mode.ENGLISH && !hadWord && text.length == 1 && text[0] in ",.?!;:।" && lastWord.isNotEmpty() && ic.getTextBeforeCursor(1, 0) == " ")
+        if (mode != Mode.ENGLISH && !hadWord && text.length == 1 && text[0] in ",.?!;:।" && lastWord.isNotEmpty() && ic.getTextBeforeCursor(1, 0)?.toString() == " ")
             ic.deleteSurroundingText(1, 0)
         ic.commitText(text, 1); afterNonWord()
     }
@@ -1438,7 +1444,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                 if (smart.isNotEmpty()) { smart.append(if (k.label == "।") "." else k.label); updateSmart(); return }
                 // English: punctuation keeps exactly what was typed (no autocorrect, no forced space) so URLs/emails like angle.com work
                 commitComposing(mode != Mode.ENGLISH)
-                val before = ic?.getTextBeforeCursor(1, 0)
+                val before = ic?.getTextBeforeCursor(1, 0)?.toString()
                 if (before == " " && lastWord.isNotEmpty() && mode != Mode.ENGLISH) ic?.deleteSurroundingText(1, 0)
                 ic?.commitText(if (shift > 0) k.shiftLabel else k.label, 1)
                 if (k.label == "।" && prefs.autoSpace) ic?.commitText(" ", 1)
@@ -1883,7 +1889,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         finishWord(chosen, suffix, originalForUndo = if (mode == Mode.ENGLISH && chosen != word.toString()) word.toString() else null)
     }
 
-    private fun pickCandidate(i: Int) {
+    private fun pickCandidate(i: Int, tapped: String? = null) {
+        // v4.0: the strip changed under the finger and the tapped word is gone: commit what the user saw
+        if (i < 0) { if (tapped != null && composing && !predictions && smart.isEmpty() && clipQuery == null && emojiQuery == null && pickList == null && spellList == null) finishWord(tapped, " ", null); return }
         val w = candWords.getOrNull(i) ?: return
         if (spellList != null && candWords === spellList) { applySpell(i); return }
         if (pickList != null && candWords === pickList) {
@@ -1947,7 +1955,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             toast(if (learned) L("“$w” শেখা শব্দ থেকে মুছে ফেলা হলো", "“$w” removed from learned words") else L("“$w” সাজেশন থেকে সরানো হলো", "“$w” removed from suggestions"))
             // refresh the strip without the removed word
             val rest = candWords.filterIndexed { j, _ -> j != i }
-            if (rest.isNotEmpty() && i != defaultIdx) { candWords = rest; if (defaultIdx > i) defaultIdx--; bar?.showCandidates(rest, defaultIdx) }
+            // v4.0: the strip is refreshed for every chip (the auto-pick too: the next one becomes the default)
+            if (rest.isNotEmpty()) {
+                candWords = rest
+                val wasDefault = defaultIdx == i
+                defaultIdx = when { defaultIdx > i -> defaultIdx - 1; wasDefault -> if (composing) 0 else -1; else -> defaultIdx }
+                // the removed word was shown in the text as the auto-pick: show the new one instead
+                if (wasDefault && roman.isNotEmpty()) { lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(rest[0], 1) }
+                bar?.showCandidates(rest, defaultIdx)
+            } else if (predictions) { predictions = false; candWords = emptyList(); bar?.showTools() }
         }
     }
 

@@ -327,7 +327,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             val d = labelFor(k)
             text.color = theme.text
             text.textSize = sp(19f) * textScale
-            boldDigits = true; text.isFakeBoldText = banglaFace != null && d.any { it in '\u0980'..'\u09FF' }
+            boldDigits = true; text.isFakeBoldText = false // v4.0: no faux-bold Bangla
             drawLabel(c, d, rect.centerX(), rect.centerY())
             boldDigits = false; text.isFakeBoldText = false
             return
@@ -352,7 +352,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             gradKey(c, lr, r, theme.accent, blend(theme.accent, 0xFF000000.toInt(), 0.24f), isPressed)
             val fg = theme.accentText
             text.textSize = if (lbl.length > 6) sp(10.5f) else sp(12f)
-            text.typeface = faceFor(lbl); text.isFakeBoldText = true
+            text.typeface = faceFor(lbl); text.isFakeBoldText = lbl.none { it in '\u0980'..'\u09FF' }
             val gs = dp(15f); val tw = text.measureText(lbl); val gap = dp(5f)
             val g = globe
             if (g != null && gs + gap + tw <= lr.width() - dp(10f)) {

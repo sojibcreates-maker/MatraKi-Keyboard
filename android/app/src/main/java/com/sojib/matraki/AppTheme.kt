@@ -83,10 +83,37 @@ object AppTheme {
     /** Gold-fill stops for a theme palette: its accent a little lighter, as is, a little deeper. */
     fun goldOf(accent: Int, dark: Boolean): IntArray = intArrayOf(mix(accent, WHITE, if (dark) 0.16f else 0.2f), accent, mix(accent, BLACK, 0.1f))
 
+    /** v4.0 modern minimal app look (mock-up «সেটিংস ও বিল্টইন আপডেট»): light grey page, white cards, blue accent. */
+    val modernLight: AppPalette by lazy {
+        val page = 0xFFF3F5F9.toInt(); val card = 0xFFFFFFFF.toInt(); val well = 0xFFEEF1F6.toInt(); val soft = 0xFFE3EDFC.toInt()
+        val acc = ensure(0xFF1A73E8.toInt(), intArrayOf(page, card, well, soft), 4.5)
+        AppPalette(false, page, card, well, 0xFFE1E5EC.toInt(), soft, 0xFF1B1F27.toInt(),
+            ensure(0xFF5F6875.toInt(), intArrayOf(page, card, well, soft), 4.5), acc, WHITE, 0xFFCDD3DD.toInt(), WHITE,
+            intArrayOf(acc, acc, acc), ensure(WHITE, intArrayOf(acc), 4.5))
+    }
+    val modernDark: AppPalette by lazy {
+        val page = 0xFF111318.toInt(); val card = 0xFF1C1F26.toInt(); val well = 0xFF252932.toInt(); val soft = 0xFF1E2D44.toInt()
+        val acc = ensure(0xFF5AAEFF.toInt(), intArrayOf(page, card, well, soft), 4.5)
+        val on = ensure(0xFF0B1220.toInt(), intArrayOf(acc), 4.5)
+        AppPalette(true, page, card, well, 0xFF2E333D.toInt(), soft, 0xFFF1F3F7.toInt(),
+            ensure(0xFF9AA3B0.toInt(), intArrayOf(page, card, well, soft), 4.5), acc, on, 0xFF3A404B.toInt(), 0xFFD9DDE3.toInt(),
+            intArrayOf(acc, acc, acc), on)
+    }
+
+    /** The app palette for the «অ্যাপের চেহারা» choice ([Prefs.appLook]) and the phone's dark mode. */
+    fun look(id: String, night: Boolean): AppPalette = when (id) {
+        "dark" -> modernDark
+        "auto" -> if (night) modernDark else modernLight
+        "lux" -> lux
+        else -> modernLight
+    }
+
     /** The app palette for keyboard theme [t] (the base theme, before any see-through overlay). */
     fun from(t: Theme): AppPalette {
         if (t === Themes.onyx) return onyx
         if (t === Themes.paper) return paper
+        if (t === Themes.m4Light) return modernLight
+        if (t === Themes.m4Dark) return modernDark
         val bg = opaque(t.bg)
         val dark = t.dark
         // art/gradient themes: the page is the theme's background a little towards its second colour
