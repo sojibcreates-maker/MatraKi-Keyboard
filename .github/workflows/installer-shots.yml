@@ -1,0 +1,85 @@
+name: Installer screenshots (Windows)
+
+# Builds the 1.6.0 installer from an existing release's portable zip (no
+# compile) and captures every wizard page at 100 % and, when the runner's
+# display allows it, 150 %. Manual only; uploads an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      stage_tag:
+        description: "Release whose portable zip fills the installer"
+        required: false
+        default: "v1.5.1"
+      app_version:
+        description: "Version shown in the installer"
+        required: false
+        default: "1.6.0"
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage from release zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.event.inputs.stage_tag }}"
+          $v = $tag.TrimStart('v')
+          gh release download $tag --pattern "*-windows-x86_64.zip" --dir "$env:RUNNER_TEMP/zip"
+          Expand-Archive -Path (Get-ChildItem "$env:RUNNER_TEMP/zip/*.zip")[0].FullName -DestinationPath "$env:RUNNER_TEMP/stage" -Force
+          $stage = (Get-ChildItem "$env:RUNNER_TEMP/stage" -Directory)[0].FullName
+          "STAGE=$stage" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          python -m pip install --quiet pillow
+          $ver = "${{ github.event.inputs.app_version }}"
+          $art = "$env:RUNNER_TEMP/installer-art"
+          python packaging/windows/make_installer_art.py "$PWD" "$art" "$ver"
+          $bytes = (Get-ChildItem -Path $env:STAGE -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          $mb = [math]::Ceiling($bytes / 1MB)
+          New-Item -ItemType Directory -Force -Path "$PWD/out" | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVer=$ver" "/DStageDir=$env:STAGE" "/DOutDir=$PWD\out" "/DArtDir=$art" "/DRepoDir=$PWD" "/DInstalledMB=$mb" "packaging\windows\matraki_setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem out
+      - name: Screen info
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen | Format-List
+      - name: Capture at 100 %
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem out/*-setup.exe)[0].FullName
+          ./packaging/windows/installer-shots.ps1 -Setup $setup -Out "$PWD/shots" -Tag 100
+      - name: Silent install still works (auto-updater flags)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem out/*-setup.exe)[0].FullName
+          $p = Start-Process -FilePath $setup -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -PassThru -Wait
+          Write-Host "silent exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "silent install failed" }
+          $k = Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MatraKi Keyboard_is1" -ErrorAction SilentlyContinue
+          if (-not $k) { $k = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MatraKi Keyboard_is1" -ErrorAction SilentlyContinue }
+          if (-not $k) { throw "uninstall key 'MatraKi Keyboard_is1' missing" }
+          Write-Host "uninstall key OK: $($k.DisplayName) $($k.DisplayVersion) at $($k.InstallLocation)"
+          Get-Process -Name MatraKi -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Capture at 150 %
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          ./packaging/windows/set-dpi.ps1 -Percent 150
+          Start-Sleep -Seconds 3
+          $setup = (Get-ChildItem out/*-setup.exe)[0].FullName
+          ./packaging/windows/installer-shots.ps1 -Setup $setup -Out "$PWD/shots" -Tag 150
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-shots
+          path: shots/
