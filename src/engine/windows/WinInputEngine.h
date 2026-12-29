@@ -45,8 +45,13 @@ public:
     void setToggleHotkeys(const QList<QPair<unsigned int, unsigned int>> &keys);
     /* Next-word suggestions after Space (Tab inserts). */
     void setPredictionsEnabled(bool on) { predictionsEnabled_ = on; }
+    /* 1.5.1: suggestion window as a vertical list (default) or one row. */
+    void setCandidatesVertical(bool vertical);
 
     bool processHookKey(unsigned int vkCode, unsigned int scanCode, bool keyDown, bool injected);
+    /* 1.5.1: a mouse button went down somewhere (low-level mouse hook);
+       physical screen coordinates. */
+    void processHookMouseDown(long x, long y);
 
 signals:
     void modeChanged(bool banglaEnabled);
@@ -57,6 +62,7 @@ private:
     ~WinInputEngine() override;
 
     void reinstallHook();
+    void onCandidateClicked(int index);
 
     struct ToggleKey { unsigned int mods; unsigned int vk; };
     std::vector<ToggleKey> toggleKeys_{ToggleKey{0x0002, 0x20}};

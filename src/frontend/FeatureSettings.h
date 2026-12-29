@@ -100,6 +100,10 @@ inline QString languageToggleHotkey() { return QStringLiteral("Ctrl+Space"); }
 inline bool nextWordSuggestions() { return store().value(QStringLiteral("smart/nextWord"), true).toBool(); }
 inline void setNextWordSuggestions(bool on) { store().setValue(QStringLiteral("smart/nextWord"), on); }
 
+/* 1.5.1: suggestion window as a vertical list (default) or one row. */
+inline bool candidatesVertical() { return store().value(QStringLiteral("smart/candidatesVertical"), true).toBool(); }
+inline void setCandidatesVertical(bool on) { store().setValue(QStringLiteral("smart/candidatesVertical"), on); }
+
 /* 1.5.0: interface size: "compact" (90 %), "normal" (Windows scaling) or
    "large" (115 %). Read before the QApplication exists (main.cpp). */
 inline QString uiSize() {

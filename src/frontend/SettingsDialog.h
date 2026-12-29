@@ -118,6 +118,7 @@ private:
   /* 1.5.0 */
   QComboBox *m_toggleKey = nullptr;
   MatraKiToggle *m_nextWord = nullptr;
+  MatraKiToggle *m_candVertical = nullptr;
   MatraKiToggle *m_autoInstall = nullptr;
   QComboBox *m_uiSize = nullptr;
   MyWordsDialog *m_myWords = nullptr;

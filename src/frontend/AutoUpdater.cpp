@@ -20,6 +20,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
+#include <QPointer>
+#include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -190,22 +192,33 @@ void AutoUpdater::tryInstall() {
   emit installing();
   const std::wstring file = QDir::toNativeSeparators(path_).toStdWString();
   const std::wstring params = silentArguments().toStdWString();
-  SHELLEXECUTEINFOW sei;
-  ZeroMemory(&sei, sizeof(sei));
-  sei.cbSize = sizeof(sei);
-  sei.fMask = SEE_MASK_NOASYNC;
-  sei.lpVerb = L"open";
-  sei.lpFile = file.c_str();
-  sei.lpParameters = params.c_str();
-  sei.nShow = SW_HIDE;
-  if (!ShellExecuteExW(&sei)) {
-    const DWORD err = GetLastError();
-    fail(err == ERROR_CANCELLED ? QStringLiteral("Windows-এর অনুমতি দেওয়া হয়নি")
-                                : QStringLiteral("ইনস্টলার চালানো যায়নি (ত্রুটি %1)").arg(err));
-    return;
-  }
-  /* Let the installer replace MatraKi.exe; it starts MatraKi again. */
-  QTimer::singleShot(1500, qApp, []() { QApplication::exit(0); });
+  /* 1.5.1: on a worker thread. ShellExecuteEx waits for the Windows (UAC)
+     answer; on the GUI thread that froze the keyboard hook, so typing in
+     every app stalled until someone answered the prompt. */
+  QPointer<AutoUpdater> self(this);
+  std::thread([self, file, params]() {
+    SHELLEXECUTEINFOW sei;
+    ZeroMemory(&sei, sizeof(sei));
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    sei.lpVerb = L"open";
+    sei.lpFile = file.c_str();
+    sei.lpParameters = params.c_str();
+    sei.nShow = SW_HIDE;
+    const bool ok = ShellExecuteExW(&sei) != FALSE;
+    const DWORD err = ok ? 0 : GetLastError();
+    QMetaObject::invokeMethod(qApp, [self, ok, err]() {
+      if (!ok) {
+        if (self) {
+          self->fail(err == ERROR_CANCELLED ? QStringLiteral("Windows-এর অনুমতি দেওয়া হয়নি")
+                                            : QStringLiteral("ইনস্টলার চালানো যায়নি (ত্রুটি %1)").arg(err));
+        }
+        return;
+      }
+      /* Let the installer replace MatraKi.exe; it starts MatraKi again. */
+      QTimer::singleShot(1500, qApp, []() { QApplication::exit(0); });
+    }, Qt::QueuedConnection);
+  }).detach();
 #else
   fail(QStringLiteral("শুধু Windows-এ"));
 #endif

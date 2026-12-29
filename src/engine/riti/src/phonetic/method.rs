@@ -186,8 +186,11 @@ impl Method for PhoneticMethod {
 
     fn candidate_committed(&mut self, index: usize) {
         // Check if user has selected a different suggestion
-        if self.prev_selection != index && get_settings_phonetic_database_on() {
-            let suggestion = split_string(&self.suggestion.suggestions[index], true)
+        // 1.5.1: an index past the list (the front-end may show extra
+        // candidates of its own) must never panic (panic = "abort").
+        let picked = self.suggestion.suggestions.get(index).map(|s| s.to_string());
+        if let (true, Some(picked)) = (self.prev_selection != index && get_settings_phonetic_database_on(), picked) {
+            let suggestion = split_string(&picked, true)
                 .1
                 .to_string();
             self.selections

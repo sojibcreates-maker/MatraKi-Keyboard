@@ -9,6 +9,7 @@
  */
 
 #include "WinIntegration.h"
+#include "ClipboardHistory.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -336,6 +337,9 @@ bool pasteTextPreservingClipboard(const QString &text) {
   const bool trailingEnter = body.endsWith(QLatin1Char('\n'));
   if (trailingEnter) body.chop(1);
   bool ok = true;
+  /* 1.5.1: MatraKi's own temporary clipboard use (voice typing, snippets,
+     emoji) and the restore afterwards are not the user's copies. */
+  ClipboardHistory::instance().suppress(1500);
   if (!body.isEmpty()) {
     cb->setText(body);
     ok = sendPasteShortcut();

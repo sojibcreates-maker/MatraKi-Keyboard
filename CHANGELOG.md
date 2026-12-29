@@ -1,5 +1,28 @@
 # Change Log
 
+## [1.5.1] - 2026-12-29 — Suggestions can be picked again (click, numbers, arrows), compact suggestion list, typing fixes / সাজেশন আবার বাছা যায় (ক্লিক, নম্বর, তীর), ছোট সাজেশন তালিকা, টাইপিং ঠিক
+
+### বাংলা
+* **সাজেশন বাছাই ঠিক হয়েছে**: সাজেশনের উপর মাউস দিয়ে **ক্লিক** করলেই বসে যায় (যে অ্যাপে লিখছেন তার ফোকাস সরে না), **১–৯ নম্বর** চাপলে সেই সাজেশন, **↑/↓ বা ←/→** দিয়ে বেছে **Enter / Tab / Space** — বাছাই করা সাজেশনটি পরিষ্কারভাবে রঙিন দেখায়। আগে সাজেশন জানালায় ক্লিক কাজই করত না।
+* **ছোট, গোছানো সাজেশন তালিকা**: এখন উপর-নিচে তালিকা (সর্বোচ্চ ৮টি), লম্বা লেখা ~৬০ অক্ষরে "…" দিয়ে ছোট করা (স্নিপেটের নাম যেমন (!salam) দেখা যায়), Tiro Bangla ১১ pt, ঠিক কার্সরের নিচে এবং সবসময় স্ক্রিনের ভেতরে। চাইলে সেটিংসে এক সারির (পাশাপাশি) তালিকা।
+* **শুধু "!" লিখলে আর পুরো সালাম বসে যায় না**: "!" টাইপ করলে স্নিপেটের তালিকা দেখায়, কিন্তু লেখায় শুধু "!" থাকে; Space চাপলে "!"-ই থাকে, নম্বর/ক্লিক/Enter দিয়ে বাছলে তবেই স্নিপেট বসে। "!" লিখে মুছে ফেলার পরের শব্দ আর ভুল করে স্নিপেট হয়ে যায় না।
+* **সংখ্যা লেখা যায়**: ১৫০০, ২০২৬-এর মতো সংখ্যার মাঝের অঙ্ক আর সাজেশন বাছাই হিসেবে হারিয়ে যায় না; "=১২+৩০" হিসাবেও অঙ্ক ঠিকমতো লেখা হয়।
+* **লেখা মুছে যাওয়ার সমস্যা ঠিক**: শব্দের মাঝে অন্য অ্যাপে গেলে, মাউসে অন্য জায়গায় ক্লিক করলে, Ctrl+V / Ctrl+Z / Home / End চাপলে বা ক্লিপবোর্ড/ইমোজি থেকে কিছু বসালে আগের লেখা আর ভুল করে মুছে যায় না।
+* **হঠাৎ বন্ধ হওয়া ঠিক**: ইংরেজি শব্দ বা ১লা/৳৫০০ ধরনের সাজেশনে শেষের দিকের সাজেশন বাছলে মাত্রা-কী বন্ধ হয়ে যেত — এখন আর হয় না।
+* **অন্যান্য**: Ctrl/Shift "আটকে" থাকলে বাংলা টাইপ বন্ধ হয়ে যাওয়া ঠিক; ক্লিপবোর্ড/ইমোজি শর্টকাট ব্যবহারের পর অক্ষর ভুল আসা ঠিক; Windows-এর অনুমতি (UAC) চাওয়ার সময় স্বয়ংক্রিয় আপডেট আর টাইপিং আটকে রাখে না; ভয়েস/স্নিপেটের সাময়িক পেস্ট আর ক্লিপবোর্ড ইতিহাসে জমে না।
+
+### English
+* **Root cause — suggestions could not be selected**: the suggestion window was a passive tooltip made of two text labels with no mouse handling at all, so clicking a suggestion did nothing. It is now a real non-activating candidate window (Qt::Tool + WindowDoesNotAcceptFocus, WS_EX_NOACTIVATE, WM_MOUSEACTIVATE → MA_NOACTIVATE): a click commits the suggestion through the existing SendInput path into the app that has the caret, without taking focus. Number keys 1–9 (top row and number pad), ↑/↓ and ←/→, Enter / Tab / Space all select; the highlighted row is drawn filled in the accent colour.
+* **Snippet input fixed**: typing "!" (or ":" / "@") typed the full first snippet into the app at once, ↑/↓ then typed the *display* text including "(!olikum)", and "!" + Space inserted the salam snippet. The app now shows what was typed ("!sal") until a candidate is chosen; a lone trigger highlights nothing so Space keeps a plain "!". "!" + Backspace no longer leaves stale snippet candidates that turned the next ordinary word into a snippet.
+* **Compact window**: vertical list by default (max 8 rows, long texts elided at ~60 characters on grapheme boundaries with the "(trigger)" kept), Tiro Bangla Regular 11 pt, placed at the caret (GetGUIThreadInfo, then the accessibility caret for Chrome/Edge/Word/Electron), flipped above when there is no room below, always kept on the screen. Horizontal option in Settings. The window is updated outside the keyboard hook, so caret lookups can never make Windows drop the hook.
+* **Crash fix**: candidates the front-end adds in front of riti's own (English words, ordinals, ৳ amounts) shifted the index sent to riti; picking one of the last ones indexed past riti's list and aborted the app (panic = abort). The index is now mapped to riti's own list, and riti bounds-checks it.
+* **Number keys**: 1–9 select only when there is a real choice and the word has no digits yet, so numbers such as 1500 can be typed; in "=" math they are always typed.
+* **No more deleted text**: a word in progress is now forgotten (left as typed, no backspaces sent) when the foreground window changes, the mouse is clicked anywhere outside the suggestion window (low-level mouse hook), Ctrl/Alt/Win shortcuts or Home/End/PgUp/PgDn/Delete are pressed, or a key the engine does not take is typed. Per-app language switching and layout changes no longer send the commit keys into the newly focused app.
+* **Hook robustness**: a modifier whose key-up was lost no longer counts as held for ever (1.5.0 then ignored every key as Ctrl+key); characters come from ToUnicodeEx with a clean key state and the target app's keyboard layout (MatraKi's own stale thread state could turn letters into control characters after a Ctrl+Alt tool shortcut; dead keys are untouched); key-ups of swallowed keys (Enter, Tab, digits) are swallowed too.
+* **Auto-updater**: the silent installer is started from a worker thread; ShellExecuteEx waiting for the UAC answer on the GUI thread froze the keyboard hook and stalled typing in every app.
+* **Clipboard history**: MatraKi's own temporary clipboard use (voice typing paste fallback, long snippets/emoji) and the restore afterwards are no longer recorded as user copies.
+* Tests (Linux, `-DMATRAKI_BUILD_TESTS=ON`, `ctest`): candidate rules and text shortening, and the shared input core (riti index guard, snippet state, raw "!" commit, math digits).
+
 ## [1.5.0] - 2026-12-29 — Crash fixes, বাং/EN toggle, compact windows, automatic updates / ক্র্যাশ ঠিক, বাং/EN বাটন, ছোট উইন্ডো ও স্বয়ংক্রিয় আপডেট
 
 ### বাংলা

@@ -877,6 +877,7 @@ void TopBar::reloadToolSettings() {
     if (FeatureSettings::languageToggleF12()) keys.append(qMakePair(0x0000u, 0x7Bu));        // F12
     WinInputEngine::instance().setToggleHotkeys(keys);
     WinInputEngine::instance().setPredictionsEnabled(FeatureSettings::nextWordSuggestions());
+    WinInputEngine::instance().setCandidatesVertical(FeatureSettings::candidatesVertical());
   }
   if (buttonMode) updateModeUi(WinInputEngine::instance().isBanglaMode());
   if (toolHotkeys.isEmpty()) {

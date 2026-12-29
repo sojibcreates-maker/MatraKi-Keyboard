@@ -51,6 +51,7 @@
 #include "HelpDialogs.h"
 #include "PersonalDialogs.h"
 #include "FeatureSettings.h"
+#include "CandidatePopup.h"
 #include "../engine/common/UserDictionary.h"
 #include <QStandardPaths>
 #include <QFileInfo>
@@ -468,33 +469,10 @@ void renderStoreShots(const QString &dirPath) {
     return QPoint(caret.x(), caret.y() + fm.height());
   };
 
-  /* Same look as the Windows candidate popup (WinInputEngine.cpp). */
+  /* The real Windows suggestion window (CandidatePopup). */
   auto candidatePopup = [&](const QString &preedit, const QStringList &cands, int sel) {
-    const MatraKiPalette pal = ThemeManager::instance().palette();
-    QWidget w(nullptr, Qt::ToolTip | Qt::FramelessWindowHint);
-    w.setAttribute(Qt::WA_TranslucentBackground);
-    auto *root = new QVBoxLayout(&w);
-    root->setContentsMargins(0, 0, 0, 0);
-    QWidget *card = new QWidget(&w);
-    card->setObjectName(QStringLiteral("onyxPopup"));
-    card->setStyleSheet(QStringLiteral("#onyxPopup { background:%1; border:1px solid %2; border-radius:8px; }"
-                                       "QLabel { color:%3; font-size:14px; background:transparent; }")
-                            .arg(pal.surface, pal.border, pal.text));
-    auto *lay = new QVBoxLayout(card);
-    lay->setContentsMargins(10, 7, 10, 7);
-    lay->setSpacing(3);
-    QLabel *pre = new QLabel(preedit, card);
-    pre->setStyleSheet(QStringLiteral("color:%1; font-size:15px;").arg(pal.accent));
-    QStringList f;
-    for (int i = 0; i < cands.size(); ++i) {
-      if (i == sel) f << QStringLiteral("<span style='color:%3;'>%1. %2</span>").arg(i + 1).arg(cands[i], pal.accent);
-      else f << QStringLiteral("<span style='color:%3;'>%1.</span> %2").arg(i + 1).arg(cands[i], pal.textMuted);
-    }
-    QLabel *cl = new QLabel(f.join(QStringLiteral(" &nbsp; ")), card);
-    lay->addWidget(pre);
-    lay->addWidget(cl);
-    root->addWidget(card);
-    w.adjustSize();
+    CandidatePopup w;
+    w.setContent(preedit, cands, sel);
     return grabShown(&w);
   };
 
@@ -714,6 +692,72 @@ void renderStoreShots(const QString &dirPath) {
 }
 } // namespace
 
+/* The 1.5.1 suggestion window, light and dark, vertical and horizontal,
+   as it looks for the "!" snippets and an ordinary word. */
+void renderPopupShot(const QString &file) {
+  if (!gSettings) gSettings = new Settings();
+  const QString savedTheme = gSettings->getThemeMode();
+  const QStringList snippets = {
+      QStringLiteral("আসসালামু আলাইকুম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু (!salam)"),
+      QStringLiteral("ওয়া আলাইকুমুস সালাম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু (!olikum)"),
+      QStringLiteral("বিসমিল্লাহির রাহমানির রাহিম (!bismillah)"),
+      QStringLiteral("আলহামদুলিল্লাহ, আমি ভালো আছি। (!alham)"),
+      QStringLiteral("ইনশাআল্লাহ (!insha)")};
+  const QStringList words = {QStringLiteral("ভালোবাসি"), QStringLiteral("ভালবাসি"), QStringLiteral("ভালোবাশি"),
+                             QStringLiteral("valobashi")};
+  auto grab = [](bool dark, bool vertical, const QString &header, const QStringList &c, int sel, int hover) {
+    ThemeManager::instance().setModeString(dark ? QStringLiteral("dark") : QStringLiteral("light"));
+    CandidatePopup w;
+    w.setVertical(vertical);
+    w.setContent(header, c, sel);
+    w.show();
+    for (int i = 0; i < 5; ++i) {
+      QApplication::processEvents();
+      QThread::msleep(20);
+    }
+    Q_UNUSED(hover);
+    QPixmap pm = w.grab();
+    w.hide();
+    return pm;
+  };
+  const QString hint = QStringLiteral("   ·  নম্বর / ক্লিক / ↑↓ Enter");
+  QList<QPair<QString, QPixmap>> shots;
+  shots << qMakePair(QStringLiteral("Light · vertical (default) · \"!\" snippets, 2nd highlighted with ↓"),
+                     grab(false, true, QStringLiteral("!") + hint, snippets, 1, -1));
+  shots << qMakePair(QStringLiteral("Light · vertical · word \"valobashi\""),
+                     grab(false, true, QStringLiteral("ভালোবাসি"), words, 0, -1));
+  shots << qMakePair(QStringLiteral("Dark · vertical · \"!\" snippets"),
+                     grab(true, true, QStringLiteral("!") + hint, snippets, 0, -1));
+  shots << qMakePair(QStringLiteral("Light · horizontal option"),
+                     grab(false, false, QStringLiteral("ভালোবাসি"), words, 0, -1));
+  const qreal dpr = shots.first().second.devicePixelRatio();
+  int W = 0, H = 16;
+  for (const auto &s : shots) {
+    W = qMax(W, int(s.second.width() / dpr));
+    H += int(s.second.height() / dpr) + 40;
+  }
+  W += 40;
+  QPixmap out(QSize(qRound(W * dpr), qRound(H * dpr)));
+  out.setDevicePixelRatio(dpr);
+  out.fill(QColor("#E9ECEF"));
+  QPainter p(&out);
+  p.setRenderHint(QPainter::Antialiasing);
+  QFont cf = QApplication::font();
+  cf.setPixelSize(12);
+  p.setFont(cf);
+  int y = 16;
+  for (const auto &s : shots) {
+    p.setPen(QColor("#444444"));
+    p.drawText(QPoint(20, y + 12), s.first);
+    y += 20;
+    p.drawPixmap(QPoint(20, y), s.second);
+    y += int(s.second.height() / dpr) + 20;
+  }
+  p.end();
+  out.toImage().save(file);
+  gSettings->setThemeMode(savedTheme);
+}
+
 int main(int argc, char *argv[]) {
   /* High-DPI: must be configured before the QApplication exists. Scale by
      the exact factor (125 %, 150 %, 175 % …) instead of rounding, so the
@@ -807,6 +851,12 @@ int main(int argc, char *argv[]) {
   if (!shotsDir.isEmpty()) {
     ScreenFit::install();  // same window sizing as the real app
     renderUiPreviews(shotsDir);
+    return 0;
+  }
+  /* 1.5.1: the suggestion window alone (MATRAKI_POPUP_SHOT=/tmp/p.png). */
+  const QString popupShot = qEnvironmentVariable("MATRAKI_POPUP_SHOT");
+  if (!popupShot.isEmpty()) {
+    renderPopupShot(popupShot);
     return 0;
   }
   const QString storeDir = qEnvironmentVariable("MATRAKI_STORE_SHOTS");

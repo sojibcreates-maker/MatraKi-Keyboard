@@ -7,6 +7,7 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 add_subdirectory(3rdParty)
 
 set(SRC_GUI TopBar.cpp
+        CandidatePopup.cpp
         ThemeManager.cpp
         MatraKiIcons.cpp
         MatraKiLogo.cpp
@@ -102,4 +103,15 @@ if(MATRAKI_BUILD_TESTS)
     add_executable(voice-commands-test tests/VoiceCommandsTest.cpp VoiceCommands.cpp)
     target_link_libraries(voice-commands-test Qt5::Core)
     add_test(NAME voice-commands COMMAND voice-commands-test)
+    # 1.5.1: candidate selection rules + suggestion text shortening.
+    add_executable(candidate-logic-test tests/CandidateLogicTest.cpp)
+    target_link_libraries(candidate-logic-test Qt5::Core)
+    add_test(NAME candidate-logic COMMAND candidate-logic-test)
+    # 1.5.1: shared input core (riti index guard, snippet state).
+    if(NOT WIN32 AND NOT APPLE)
+        add_executable(core-engine-test tests/CoreEngineTest.cpp)
+        target_include_directories(core-engine-test PRIVATE ../engine/riti/include ../engine/common ../engine/fcitx)
+        target_link_libraries(core-engine-test riti pthread dl m)
+        add_test(NAME core-engine COMMAND core-engine-test ${CMAKE_SOURCE_DIR}/data)
+    endif()
 endif()

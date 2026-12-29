@@ -12,138 +12,26 @@
 
 #include "WinInputEngine.h"
 #include "../common/MatraKiCoreEngine.h"
-#include "ThemeManager.h"
+#include "CandidateLogic.h"
+#include "CandidatePopup.h"
+#include "WinIntegration.h"
 
 #include <QApplication>
 #include <QGuiApplication>
-#include <QLabel>
+#include <QPointer>
 #include <QScreen>
 #include <QTimer>
-#include <QVBoxLayout>
-#include <QWidget>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+#include <bitset>
 #include <vector>
 
 namespace {
 
-class OnyxCandidatePopup : public QWidget {
-public:
-    OnyxCandidatePopup()
-        : QWidget(nullptr, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus) {
-        setAttribute(Qt::WA_ShowWithoutActivating);
-        setAttribute(Qt::WA_TranslucentBackground);
-        auto *root = new QVBoxLayout(this);
-        root->setContentsMargins(0, 0, 0, 0);
-
-        card_ = new QWidget(this);
-        card_->setObjectName(QStringLiteral("onyxPopup"));
-        auto *lay = new QVBoxLayout(card_);
-        lay->setContentsMargins(10, 7, 10, 7);
-        lay->setSpacing(3);
-
-        preeditLbl_ = new QLabel(card_);
-        candsLbl_ = new QLabel(card_);
-        applyPalette();
-        lay->addWidget(preeditLbl_);
-        lay->addWidget(candsLbl_);
-        root->addWidget(card_);
-    }
-
-    /* Light / dark like the rest of the app; Bangla in Tiro Bangla
-       (application font), Regular weight only. */
-    void applyPalette() {
-        const MatraKiPalette p = ThemeManager::instance().palette();
-        if (int(p.dark) == lastDark_) return;
-        lastDark_ = int(p.dark);
-        accent_ = p.accent;
-        muted_ = p.textMuted;
-        card_->setStyleSheet(QStringLiteral(
-            "#onyxPopup { background:%1; border:1px solid %2; border-radius:8px; }"
-            "QLabel { color:%3; font-size:14px; background:transparent; }").arg(p.surface, p.border, p.text));
-        preeditLbl_->setStyleSheet(QStringLiteral("color:%1; font-size:15px;").arg(p.accent));
-    }
-
-    void showCandidates(const QString &preedit, const QStringList &cands, int selIndex) {
-        if (preedit.isEmpty() && cands.isEmpty()) {
-            hide();
-            return;
-        }
-        applyPalette();
-        preeditLbl_->setText(preedit);
-        QStringList formatted;
-        int limit = qMin(cands.size(), 9);
-        for (int i = 0; i < limit; ++i) {
-            if (i == selIndex) {
-                formatted << QStringLiteral("<span style='color:%3;'>%1. %2</span>").arg(i + 1).arg(cands[i].toHtmlEscaped(), accent_);
-            } else {
-                formatted << QStringLiteral("<span style='color:%3;'>%1.</span> %2").arg(i + 1).arg(cands[i].toHtmlEscaped(), muted_);
-            }
-        }
-        candsLbl_->setText(formatted.join(QStringLiteral(" &nbsp; ")));
-        candsLbl_->setVisible(!formatted.isEmpty());
-        adjustSize();
-
-        QPoint pos = detectCaretScreenPos();
-        move(pos);
-        show();
-    }
-
-private:
-    /* Win32 reports the caret in physical pixels; with High-DPI scaling on
-       (v1.3.0+) Qt positions windows in device independent pixels, so the
-       point is converted for the screen it is on. Without this the popup
-       landed 1.25–2x too far right/down (often off screen). */
-    static QPoint nativeToLogical(const QPoint &native, QScreen **screenOut) {
-        const QList<QScreen *> screens = QGuiApplication::screens();
-        for (QScreen *scr : screens) {
-            const qreal dpr = scr->devicePixelRatio();
-            const QRect g = scr->geometry();
-            const QRect nativeGeo(g.topLeft(), QSize(qRound(g.width() * dpr), qRound(g.height() * dpr)));
-            if (nativeGeo.contains(native)) {
-                if (screenOut) *screenOut = scr;
-                return g.topLeft() + QPoint(qRound((native.x() - g.x()) / dpr),
-                                            qRound((native.y() - g.y()) / dpr));
-            }
-        }
-        QScreen *prim = QGuiApplication::primaryScreen();
-        if (screenOut) *screenOut = prim;
-        const qreal dpr = prim ? prim->devicePixelRatio() : 1.0;
-        return QPoint(qRound(native.x() / dpr), qRound(native.y() / dpr));
-    }
-
-    QPoint detectCaretScreenPos() const {
-        GUITHREADINFO gti{};
-        gti.cbSize = sizeof(GUITHREADINFO);
-        HWND fg = GetForegroundWindow();
-        DWORD tid = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
-        if (tid && GetGUIThreadInfo(tid, &gti) && gti.hwndCaret) {
-            POINT pt{gti.rcCaret.left, gti.rcCaret.bottom};
-            if (ClientToScreen(gti.hwndCaret, &pt)) {
-                QScreen *scr = nullptr;
-                QPoint pos = nativeToLogical(QPoint(pt.x, pt.y), &scr) + QPoint(0, 6);
-                if (scr) {
-                    /* Keep the popup fully on that screen. */
-                    const QRect avail = scr->availableGeometry();
-                    pos.setX(qBound(avail.left(), pos.x(), qMax(avail.left(), avail.right() - width())));
-                    if (pos.y() + height() > avail.bottom()) pos.setY(qMax(avail.top(), pos.y() - height() - 30));
-                }
-                return pos;
-            }
-        }
-        if (QScreen *scr = QGuiApplication::primaryScreen()) {
-            QRect geo = scr->availableGeometry();
-            return QPoint(geo.right() - width() - 24, geo.bottom() - height() - 72);
-        }
-        return QPoint(100, 100);
-    }
-    QWidget *card_ = nullptr;
-    int lastDark_ = -1;
-    QString accent_;
-    QString muted_;
-    QLabel *preeditLbl_ = nullptr;
-    QLabel *candsLbl_ = nullptr;
-};
+constexpr ULONG_PTR kMarker = 0x4D4B5654;  // 'MKVT', same as WinIntegration
 
 void sendBackspaces(size_t count) {
     if (count == 0) return;
@@ -153,6 +41,7 @@ void sendBackspaces(size_t count) {
         INPUT down{};
         down.type = INPUT_KEYBOARD;
         down.ki.wVk = VK_BACK;
+        down.ki.dwExtraInfo = kMarker;
         INPUT up = down;
         up.ki.dwFlags = KEYEVENTF_KEYUP;
         inputs.push_back(down);
@@ -173,7 +62,7 @@ void sendUnicodeUtf16(const std::wstring &text) {
             INPUT down{};
             down.type = INPUT_KEYBOARD;
             down.ki.wVk = VK_RETURN;
-            down.ki.dwExtraInfo = 0x4D4B5654;
+            down.ki.dwExtraInfo = kMarker;
             INPUT up = down;
             up.ki.dwFlags = KEYEVENTF_KEYUP;
             inputs.push_back(down);
@@ -184,6 +73,7 @@ void sendUnicodeUtf16(const std::wstring &text) {
         down.type = INPUT_KEYBOARD;
         down.ki.wScan = static_cast<WORD>(ch);
         down.ki.dwFlags = KEYEVENTF_UNICODE;
+        down.ki.dwExtraInfo = kMarker;
         INPUT up = down;
         up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
         inputs.push_back(down);
@@ -192,22 +82,165 @@ void sendUnicodeUtf16(const std::wstring &text) {
     SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
 }
 
-} // namespace
+/* A modifier as seen by the hook's own event stream, with the time of
+   its last change. GetAsyncKeyState can lag inside a low-level hook, but a
+   tracked "down" whose key-up was never seen (lost while the hook was
+   being re-installed, a secure desktop, Remote Desktop) must not stay
+   down for ever: 1.5.0 then ignored every key as "Ctrl+key", so Bangla
+   typing and number-key selection stopped working until the next press. */
+struct TrackedMod {
+    bool down = false;
+    DWORD at = 0;
+    void set(bool d) { down = d; at = GetTickCount(); }
+    bool effective(int vk) const {
+        if (GetAsyncKeyState(vk) & 0x8000) return true;
+        return down && (GetTickCount() - at) < 1500;
+    }
+};
+
+}  // namespace
 
 struct WinInputEngine::Impl {
     HHOOK hook = nullptr;
+    HHOOK mouseHook = nullptr;
     MatraKi::CoreEngine core;
-    OnyxCandidatePopup *popup = nullptr;
+    QPointer<CandidatePopup> popup;
     MatraKi::CoreEngine *converter = nullptr;  // Banglish -> Bangla tool
     std::string dataDir;
     std::string layoutFile;
+    /* What MatraKi has typed into the app for the current word. */
     std::wstring activePreedit;
+    /* Candidates as shown (smart ones carry a "(!salam)" display text). */
     std::vector<std::string> candidates;
-    int selectedIndex = 0;
-    /* 1.5.0 */
-    bool ctrl = false, shift = false, alt = false, win = false;
-    unsigned int swallowUp = 0;
+    int selectedIndex = -1;
+    bool smart = false;      // math / snippet / date / emoji input
+    bool navigated = false;  // the user moved the highlight (arrows)
+    HWND compWnd = nullptr;  // foreground window the word is typed in
+    TrackedMod ctrl, shift, alt, win;
+    bool capsOn = false;
+    bool capsHeld = false;
+    std::bitset<256> swallowUp;  // key-ups to swallow (their downs were)
     bool predicting = false;
+    bool vertical = true;
+    bool refreshQueued = false;
+    WinInputEngine *owner = nullptr;
+
+    bool composing() const { return core.hasActiveSession() || !activePreedit.empty(); }
+
+    /* Forget the word: the text already typed stays in the app as it is,
+       nothing is sent. For anything that may have moved the caret or the
+       focus (a click, another window, Ctrl+key, Home/End …): backspaces
+       sent after that would delete the wrong text. */
+    void forget() {
+        core.reset();
+        activePreedit.clear();
+        candidates.clear();
+        selectedIndex = -1;
+        smart = false;
+        navigated = false;
+        predicting = false;
+        compWnd = nullptr;
+        schedulePopup();
+    }
+
+    /* Show / refresh / hide the window on the next event-loop turn, never
+       inside the keyboard hook: reading the caret can ask the target app
+       through accessibility (Chrome, Word), which may take long enough for
+       Windows to drop a slow low-level hook. */
+    void schedulePopup() {
+        if (refreshQueued || !owner) return;
+        refreshQueued = true;
+        QMetaObject::invokeMethod(owner, [this]() { flushPopup(); }, Qt::QueuedConnection);
+    }
+
+    void flushPopup() {
+        refreshQueued = false;
+        if (!popup) return;
+        const bool show = predicting ? !candidates.empty() : composing() && (!candidates.empty() || smart);
+        if (!show) {
+            popup->hide();
+            return;
+        }
+        QStringList q;
+        for (const auto &c : candidates) q << QString::fromUtf8(c.c_str());
+        QString header;
+        if (predicting) header = QStringLiteral("পরের শব্দ · Tab / ক্লিক");
+        else if (smart && !candidates.empty())
+            header = QString::fromStdWString(activePreedit) + QStringLiteral("   ·  নম্বর / ক্লিক / ↑↓ Enter");
+        else header = QString::fromStdWString(activePreedit);
+        popup->setVertical(vertical);
+        popup->setContent(header, q, selectedIndex);
+        QRect caret;
+        if (WinIntegration::caretRect(&caret)) popup->placeNear(caret);
+        else if (!popup->isVisible()) popup->placeFallback();
+        if (!popup->isVisible()) popup->show();
+    }
+
+    /* Type @newUtf8 in place of what was typed for this word, with the
+       fewest backspaces (common prefix kept). */
+    /* Returns true when keys were sent. */
+    bool replacePreedit(const std::string &newUtf8) {
+        const std::wstring wNew = QString::fromUtf8(newUtf8.c_str()).toStdWString();
+        size_t common = 0;
+        const size_t minLen = qMin(activePreedit.size(), wNew.size());
+        while (common < minLen && activePreedit[common] == wNew[common]) ++common;
+        const bool sent = common < activePreedit.size() || common < wNew.size();
+        sendBackspaces(activePreedit.size() - common);
+        if (common < wNew.size()) sendUnicodeUtf16(wNew.substr(common));
+        activePreedit = wNew;
+        return sent;
+    }
+
+    /* Inline text for the current state: what was typed for smart input
+       ("!sal" — the snippet is only inserted once chosen), the highlighted
+       candidate for words. */
+    std::string inlineText(const MatraKi::CoreResult &res) const {
+        if (smart) return core.rawInput();
+        if (selectedIndex >= 0 && static_cast<size_t>(selectedIndex) < candidates.size())
+            return candidates[static_cast<size_t>(selectedIndex)];
+        return res.preedit;
+    }
+
+    void applyResult(const MatraKi::CoreResult &res) {
+        smart = core.isSmartMode();
+        candidates = res.candidates;
+        selectedIndex = MatraKi::CandidateKeys::initialSelection(core.rawInput(), res.selectedIndex, candidates.size());
+        navigated = false;
+        if (!core.hasActiveSession()) {
+            replacePreedit("");
+            forget();
+            return;
+        }
+        replacePreedit(inlineText(res));
+        schedulePopup();
+    }
+
+    /* Commit candidate @index (-1: what was typed, e.g. a lone "!").
+       Returns true when keys had to be sent (the committed text differs
+       from what is in the app, e.g. "!sal" -> the snippet). */
+    bool commitActive(int index) {
+        const size_t idx = index >= 0 ? static_cast<size_t>(index) : static_cast<size_t>(-1);
+        std::string chosen;
+        if (idx < candidates.size()) chosen = candidates[idx];
+        else chosen = smart ? core.rawInput() : QString::fromStdWString(activePreedit).toUtf8().toStdString();
+        const std::string finalStr = core.commitCandidate(idx, chosen);
+        const bool sent = replacePreedit(finalStr);
+        activePreedit.clear();
+        candidates.clear();
+        selectedIndex = -1;
+        smart = false;
+        navigated = false;
+        compWnd = nullptr;
+        schedulePopup();
+        return sent;
+    }
+
+    void moveSelection(int delta) {
+        selectedIndex = MatraKi::CandidateKeys::moveSelection(selectedIndex, delta, candidates.size());
+        navigated = true;
+        if (!smart && selectedIndex >= 0) replacePreedit(candidates[static_cast<size_t>(selectedIndex)]);
+        schedulePopup();
+    }
 
     void showPredictions() {
         const std::vector<std::string> next = core.getNextWordPredictions();
@@ -219,54 +252,30 @@ struct WinInputEngine::Impl {
             candidates.push_back(w);
             if (candidates.size() >= 5) break;
         }
-        selectedIndex = 0;
+        selectedIndex = candidates.empty() ? -1 : 0;
         predicting = !candidates.empty();
-        if (!popup) return;
-        if (!predicting) { popup->hide(); return; }
-        QStringList q;
-        for (const auto &c : candidates) q << QString::fromUtf8(c.c_str());
-        popup->showCandidates(QStringLiteral("পরের শব্দ · Tab"), q, selectedIndex);
+        compWnd = predicting ? GetForegroundWindow() : nullptr;
+        schedulePopup();
     }
 
-    void replacePreedit(const std::string &newUtf8) {
-        QString qNew = QString::fromUtf8(newUtf8.c_str());
-        std::wstring wNew = qNew.toStdWString();
-
-        size_t common = 0;
-        size_t minLen = qMin(activePreedit.size(), wNew.size());
-        while (common < minLen && activePreedit[common] == wNew[common]) {
-            ++common;
-        }
-        sendBackspaces(activePreedit.size() - common);
-        if (common < wNew.size()) {
-            sendUnicodeUtf16(wNew.substr(common));
-        }
-        activePreedit = wNew;
-    }
-
-    void commitActive(size_t index) {
-        std::string chosen;
-        if (index < candidates.size()) {
-            chosen = candidates[index];
-        } else {
-            chosen = QString::fromStdWString(activePreedit).toUtf8().toStdString();
-        }
-        std::string finalStr = core.commitCandidate(index, chosen);
-        replacePreedit(finalStr);
-        activePreedit.clear();
+    void insertPrediction(int index) {
+        if (index < 0 || static_cast<size_t>(index) >= candidates.size()) return;
+        const std::string w = candidates[static_cast<size_t>(index)];
+        predicting = false;
         candidates.clear();
-        selectedIndex = 0;
-        if (popup) popup->hide();
+        selectedIndex = -1;
+        compWnd = nullptr;
+        sendUnicodeUtf16(QString::fromUtf8(w.c_str()).append(QLatin1Char(' ')).toStdWString());
+        core.notePredictionUsed(w);
+        schedulePopup();
     }
 
-    void updatePopup() {
-        if (!popup) return;
-        QString qPre = predicting ? QStringLiteral("পরের শব্দ · Tab") : QString::fromStdWString(activePreedit);
-        QStringList qCands;
-        for (const auto &c : candidates) {
-            qCands << QString::fromUtf8(c.c_str());
-        }
-        popup->showCandidates(qPre, qCands, selectedIndex);
+    /* Physical screen point over the suggestion window? */
+    bool overPopup(long x, long y) const {
+        if (!popup || !popup->isVisible()) return false;
+        RECT r;
+        if (!GetWindowRect(reinterpret_cast<HWND>(popup->winId()), &r)) return false;
+        return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
     }
 };
 
@@ -297,11 +306,7 @@ QString WinInputEngine::phoneticWord(const QString &ascii) {
 
 void WinInputEngine::endComposition() {
     if (!d) return;
-    d->core.reset();
-    d->activePreedit.clear();
-    d->candidates.clear();
-    d->selectedIndex = 0;
-    if (d->popup) d->popup->hide();
+    d->forget();
 }
 
 static LRESULT CALLBACK lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
@@ -310,7 +315,7 @@ static LRESULT CALLBACK lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lP
         const bool keyDown = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
         /* Injected keys (our own phonetic output, and voice typing's Unicode
            text marked with 'MKVT' in dwExtraInfo) are never re-processed. */
-        const bool injected = (kb->flags & LLKHF_INJECTED) != 0 || kb->dwExtraInfo == 0x4D4B5654;
+        const bool injected = (kb->flags & LLKHF_INJECTED) != 0 || kb->dwExtraInfo == kMarker;
         if (gWinEngine->processHookKey(kb->vkCode, kb->scanCode, keyDown, injected)) {
             return 1;
         }
@@ -318,36 +323,78 @@ static LRESULT CALLBACK lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lP
     return CallNextHookEx(nullptr, nCode, wParam, lParam);
 }
 
+static LRESULT CALLBACK lowLevelMouseProc(int nCode, WPARAM wParam, LPARAM lParam) {
+    if (nCode == HC_ACTION && gWinEngine &&
+        (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN || wParam == WM_MBUTTONDOWN || wParam == WM_XBUTTONDOWN)) {
+        const auto *ms = reinterpret_cast<const MSLLHOOKSTRUCT *>(lParam);
+        if (!(ms->flags & LLMHF_INJECTED)) gWinEngine->processHookMouseDown(ms->pt.x, ms->pt.y);
+    }
+    return CallNextHookEx(nullptr, nCode, wParam, lParam);
+}
+
+void WinInputEngine::processHookMouseDown(long x, long y) {
+    if (!d) return;
+    if (!d->composing() && !d->predicting) return;
+    /* A click on a suggestion is handled by the window itself. */
+    if (d->overPopup(x, y)) return;
+    /* Anywhere else the caret may move: the word stays as typed. Done on
+       the next turn so the hook returns at once. */
+    QMetaObject::invokeMethod(this, [this]() { endComposition(); }, Qt::QueuedConnection);
+}
+
+void WinInputEngine::onCandidateClicked(int index) {
+    if (!d) return;
+    if (d->predicting) {
+        d->insertPrediction(index);
+        return;
+    }
+    if (!d->composing() || index < 0 || static_cast<size_t>(index) >= d->candidates.size()) return;
+    /* The suggestion window never took focus, so the keys go to the app
+       the word is being typed in. */
+    if (d->compWnd && GetForegroundWindow() != d->compWnd) {
+        d->forget();
+        return;
+    }
+    d->commitActive(index);
+}
+
 bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, bool keyDown, bool injected) {
     if (!d) return false;
 
-    /* 1.5.0: modifier state is tracked from the hook's own event stream
-       (GetAsyncKeyState can lag inside a low-level hook, e.g. right after
-       Remote Desktop / lock screen, or with remapping tools); both are
-       combined. Injected modifier events count too. */
+    /* Modifier state from the hook's own event stream (see TrackedMod).
+       Injected modifier events count too. */
     switch (vkCode) {
-        case VK_LCONTROL: case VK_RCONTROL: case VK_CONTROL: d->ctrl = keyDown; break;
-        case VK_LSHIFT: case VK_RSHIFT: case VK_SHIFT: d->shift = keyDown; break;
-        case VK_LMENU: case VK_RMENU: case VK_MENU: d->alt = keyDown; break;
-        case VK_LWIN: case VK_RWIN: d->win = keyDown; break;
+        case VK_LCONTROL: case VK_RCONTROL: case VK_CONTROL: d->ctrl.set(keyDown); break;
+        case VK_LSHIFT: case VK_RSHIFT: case VK_SHIFT: d->shift.set(keyDown); break;
+        case VK_LMENU: case VK_RMENU: case VK_MENU: d->alt.set(keyDown); break;
+        case VK_LWIN: case VK_RWIN: d->win.set(keyDown); break;
         default: break;
     }
+    if (vkCode == VK_CAPITAL && !injected) {
+        if (keyDown && !d->capsHeld) d->capsOn = !d->capsOn;
+        d->capsHeld = keyDown;
+    }
 
-    /* The key-up of a swallowed toggle key is swallowed too, so the app
-       never sees a lone Space/F12 release. */
+    /* The key-up of a swallowed key is swallowed too, so the app never
+       sees a lone release (some web forms act on the Enter key-up). */
     if (!keyDown) {
-        if (d->swallowUp && vkCode == d->swallowUp) {
-            d->swallowUp = 0;
+        if (vkCode < 256 && d->swallowUp.test(vkCode)) {
+            d->swallowUp.reset(vkCode);
             return true;
         }
         return false;
     }
     if (injected) return false;
 
-    const bool ctrlDown = d->ctrl || (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-    const bool altDown = d->alt || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    const bool shiftDown = d->shift || (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-    const bool winDown = d->win;
+    auto swallow = [this, vkCode]() {
+        if (vkCode < 256) d->swallowUp.set(vkCode);
+        return true;
+    };
+
+    const bool ctrlDown = d->ctrl.effective(VK_CONTROL);
+    const bool altDown = d->alt.effective(VK_MENU);
+    const bool shiftDown = d->shift.effective(VK_SHIFT);
+    const bool winDown = d->win.effective(VK_LWIN) || d->win.effective(VK_RWIN);
 
     /* Global Bangla/English switch (Ctrl+Space by default, F12 optional).
        Taken here, before Windows' own IME hotkey and before any app sees
@@ -358,97 +405,161 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
         const bool wantCtrl = (t.mods & 0x0002) != 0, wantAlt = (t.mods & 0x0001) != 0,
                    wantShift = (t.mods & 0x0004) != 0;
         if (ctrlDown == wantCtrl && altDown == wantAlt && shiftDown == wantShift && !winDown) {
-            d->swallowUp = vkCode;
             /* Leave the hook at once; the switch (popup, toolbar, tray,
                settings write) runs on the next event-loop turn. */
             QMetaObject::invokeMethod(this, [this]() { setBanglaMode(!isBanglaMode()); }, Qt::QueuedConnection);
-            return true;
+            return swallow();
         }
+    }
+
+    /* Modifier keys on their own never disturb the word being typed. */
+    switch (vkCode) {
+        case VK_LCONTROL: case VK_RCONTROL: case VK_CONTROL:
+        case VK_LSHIFT: case VK_RSHIFT: case VK_SHIFT:
+        case VK_LMENU: case VK_RMENU: case VK_MENU:
+        case VK_LWIN: case VK_RWIN: case VK_CAPITAL: case VK_NUMLOCK:
+            return false;
+        default: break;
+    }
+
+    /* The word belongs to the window it was started in: after Alt+Tab, a
+       click into another app or a MatraKi panel, never send backspaces. */
+    if ((d->composing() || d->predicting) && d->compWnd && GetForegroundWindow() != d->compWnd) {
+        d->forget();
     }
 
     /* Next-word suggestions shown after Space: Tab inserts the highlighted
        one, Up/Down move through them; any other key just hides them. */
     if (d->predicting) {
         if (vkCode == VK_TAB && !ctrlDown && !altDown && !shiftDown && !d->candidates.empty()) {
-            const std::string w = d->candidates[static_cast<size_t>(d->selectedIndex)];
-            d->predicting = false;
-            d->candidates.clear();
-            if (d->popup) d->popup->hide();
-            sendUnicodeUtf16(QString::fromUtf8(w.c_str()).append(QLatin1Char(' ')).toStdWString());
-            d->core.notePredictionUsed(w);
-            return true;
+            d->insertPrediction(qMax(0, d->selectedIndex));
+            return swallow();
         }
         if ((vkCode == VK_DOWN || vkCode == VK_UP) && !d->candidates.empty() && !ctrlDown && !altDown) {
-            const int n = static_cast<int>(d->candidates.size());
-            d->selectedIndex = (d->selectedIndex + (vkCode == VK_DOWN ? 1 : n - 1)) % n;
-            d->updatePopup();
-            return true;
+            d->selectedIndex = MatraKi::CandidateKeys::moveSelection(d->selectedIndex, vkCode == VK_DOWN ? 1 : -1,
+                                                                     d->candidates.size());
+            d->schedulePopup();
+            return swallow();
         }
         d->predicting = false;
         d->candidates.clear();
-        d->selectedIndex = 0;
-        if (d->popup) d->popup->hide();
+        d->selectedIndex = -1;
+        d->compWnd = nullptr;
+        d->schedulePopup();
     }
 
-    if (!isBanglaMode() || ctrlDown || altDown) {
+    if (!isBanglaMode()) return false;
+
+    if (ctrlDown || altDown || winDown) {
+        /* Ctrl+A / Ctrl+V / Ctrl+Z, Alt+Tab, Win+… and MatraKi's own tool
+           shortcuts change the text or the focus: end the word as typed. */
+        if (d->composing()) d->forget();
         return false;
     }
 
     if (d->core.hasActiveSession()) {
-        if (vkCode == VK_BACK) {
-            auto res = d->core.handleBackspace();
-            if (res.handled) {
-                d->replacePreedit(res.preedit);
-                d->candidates = res.candidates;
-                d->selectedIndex = res.selectedIndex;
-                d->updatePopup();
-                return true;
+        const size_t count = d->candidates.size();
+        switch (vkCode) {
+            case VK_BACK: {
+                auto res = d->core.handleBackspace();
+                if (res.handled) {
+                    d->applyResult(res);
+                    return swallow();
+                }
+                break;
             }
-        } else if (vkCode == VK_SPACE || vkCode == VK_RETURN || vkCode == VK_TAB) {
-            d->commitActive(static_cast<size_t>(d->selectedIndex));
-            if (vkCode == VK_SPACE && predictionsEnabled_) d->showPredictions();
-            return (vkCode == VK_TAB);
-        } else if (vkCode == VK_ESCAPE) {
-            d->replacePreedit("");
-            d->core.reset();
-            d->candidates.clear();
-            d->updatePopup();
-            return true;
-        } else if (vkCode == VK_DOWN && !d->candidates.empty()) {
-            d->selectedIndex = (d->selectedIndex + 1) % static_cast<int>(d->candidates.size());
-            d->replacePreedit(d->candidates[d->selectedIndex]);
-            d->updatePopup();
-            return true;
-        } else if (vkCode == VK_UP && !d->candidates.empty()) {
-            d->selectedIndex = (d->selectedIndex - 1 + static_cast<int>(d->candidates.size())) %
-                               static_cast<int>(d->candidates.size());
-            d->replacePreedit(d->candidates[d->selectedIndex]);
-            d->updatePopup();
-            return true;
-        } else if (vkCode >= '1' && vkCode <= '9' && !shiftDown && !d->candidates.empty()) {
-            size_t idx = static_cast<size_t>(vkCode - '1');
-            if (idx < d->candidates.size()) {
-                d->commitActive(idx);
-                return true;
+            case VK_SPACE: {
+                /* Keys we inject are queued behind the key being handled:
+                   when the commit had to send keys, the space is sent after
+                   them instead of letting the app see it first (1.5.0 put
+                   the space before a snippet and then deleted it). */
+                const bool sent = d->commitActive(d->selectedIndex);
+                if (sent) sendUnicodeUtf16(L" ");
+                if (predictionsEnabled_) d->showPredictions();
+                return sent ? swallow() : false;
             }
+            case VK_RETURN: {
+                /* Enter picks the highlighted suggestion. It is kept from
+                   the app (no new line / no "send") when the user chose with
+                   the arrows or picked a snippet; a plain word + Enter still
+                   gives the app its Enter (after the committed text). */
+                const bool keep = d->navigated || (d->smart && d->selectedIndex >= 0);
+                const bool sent = d->commitActive(d->selectedIndex);
+                if (keep) return swallow();
+                if (sent) {
+                    sendUnicodeUtf16(L"\n");
+                    return swallow();
+                }
+                return false;
+            }
+            case VK_TAB:
+                d->commitActive(d->selectedIndex);
+                return swallow();
+            case VK_ESCAPE:
+                d->replacePreedit("");
+                d->forget();
+                return swallow();
+            case VK_DOWN:
+            case VK_UP:
+                if (count > 0) {
+                    d->moveSelection(vkCode == VK_DOWN ? 1 : -1);
+                    return swallow();
+                }
+                d->forget();
+                return false;
+            case VK_RIGHT:
+            case VK_LEFT:
+                if (count >= 2 || (d->smart && count > 0)) {
+                    d->moveSelection(vkCode == VK_RIGHT ? 1 : -1);
+                    return swallow();
+                }
+                d->forget();
+                return false;
+            case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT:
+            case VK_DELETE: case VK_INSERT:
+                d->forget();
+                return false;
+            default:
+                break;
+        }
+        /* Number keys 1-9 (top row or number pad) pick a suggestion. */
+        int digit = 0;
+        if (vkCode >= '1' && vkCode <= '9' && !shiftDown) digit = static_cast<int>(vkCode - '0');
+        else if (vkCode >= VK_NUMPAD1 && vkCode <= VK_NUMPAD9) digit = static_cast<int>(vkCode - VK_NUMPAD0);
+        if (digit > 0 && MatraKi::CandidateKeys::digitSelects(d->core.rawInput(), count) &&
+            static_cast<size_t>(digit) <= count) {
+            d->commitActive(digit - 1);
+            return swallow();
         }
     }
 
+    /* The character this key gives, from a clean keyboard state: our own
+       thread's GetKeyboardState() is stale (it can still show Ctrl or Alt
+       held from a MatraKi hotkey, which turned letters into control
+       characters and stopped Bangla typing), and the layout is the target
+       app's. Flag 0x4 keeps dead-key state untouched. */
     BYTE keyState[256]{};
-    GetKeyboardState(keyState);
-    if (shiftDown) keyState[VK_SHIFT] = 0x80;
+    if (shiftDown) keyState[VK_SHIFT] = keyState[VK_LSHIFT] = 0x80;
+    if (d->capsOn) keyState[VK_CAPITAL] = 0x01;
+    HWND fg = GetForegroundWindow();
+    HKL hkl = GetKeyboardLayout(fg ? GetWindowThreadProcessId(fg, nullptr) : 0);
     wchar_t uBuf[4]{};
-    int rc = ToUnicode(vkCode, scanCode, keyState, uBuf, 4, 0);
+    const int rc = ToUnicodeEx(vkCode, scanCode, keyState, uBuf, 4, 0x4, hkl);
     if (rc == 1 && uBuf[0] >= 0x21 && uBuf[0] <= 0x7E) {
-        char ascii = static_cast<char>(uBuf[0]);
+        const char ascii = static_cast<char>(uBuf[0]);
+        const bool starting = !d->composing();
         auto res = d->core.handleAsciiKey(ascii, shiftDown);
         if (res.handled) {
-            d->replacePreedit(res.preedit);
-            d->candidates = res.candidates;
-            d->selectedIndex = res.selectedIndex;
-            d->updatePopup();
-            return true;
+            if (starting) d->compWnd = fg;
+            d->applyResult(res);
+            return swallow();
         }
+        /* A key the engine does not take (e.g. punctuation riti ignores)
+           ends the word where it is. */
+        if (d->composing()) d->forget();
+    } else if (d->composing() && vkCode != VK_PACKET) {
+        /* Function keys, Enter on the number pad … : the word stays. */
+        d->forget();
     }
 
     return false;
@@ -460,6 +571,7 @@ WinInputEngine &WinInputEngine::instance() {
 }
 
 WinInputEngine::WinInputEngine(QObject *parent) : QObject(parent), d(new Impl) {
+    d->owner = this;
     gWinEngine = this;
 }
 
@@ -467,7 +579,7 @@ WinInputEngine::~WinInputEngine() {
     stop();
     /* By now QApplication is normally gone; shutdown() already freed the
        popup. Never delete a widget without an application object. */
-    if (d && d->popup && QApplication::instance()) delete d->popup;
+    if (d && d->popup && QApplication::instance()) delete d->popup.data();
     if (d) delete d->converter;
     delete d;
     d = nullptr;
@@ -479,11 +591,17 @@ bool WinInputEngine::start(const QString &dataDir, const QString &layoutFile) {
     d->dataDir = dataDir.toUtf8().toStdString();
     d->layoutFile = layoutFile.toUtf8().toStdString();
     d->core.init(d->dataDir, d->layoutFile);
+    d->capsOn = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
     if (!d->popup) {
-        d->popup = new OnyxCandidatePopup();
+        d->popup = new CandidatePopup();
+        d->popup->setVertical(d->vertical);
+        connect(d->popup.data(), &CandidatePopup::candidateClicked, this, &WinInputEngine::onCandidateClicked);
     }
     if (!d->hook) {
         d->hook = SetWindowsHookExW(WH_KEYBOARD_LL, lowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
+    }
+    if (!d->mouseHook) {
+        d->mouseHook = SetWindowsHookExW(WH_MOUSE_LL, lowLevelMouseProc, GetModuleHandleW(nullptr), 0);
     }
     /* Windows silently removes a low-level hook that once answered too
        slowly (LowLevelHooksTimeout), after which neither typing nor the
@@ -493,17 +611,23 @@ bool WinInputEngine::start(const QString &dataDir, const QString &layoutFile) {
         watchdog_ = new QTimer(this);
         watchdog_->setInterval(20000);
         connect(watchdog_, &QTimer::timeout, this, &WinInputEngine::reinstallHook);
-        watchdog_->start();
     }
+    watchdog_->start();
     return d->hook != nullptr;
 }
 
 void WinInputEngine::reinstallHook() {
     if (!d || !d->hook) return;
     HHOOK fresh = SetWindowsHookExW(WH_KEYBOARD_LL, lowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
-    if (!fresh) return;
-    UnhookWindowsHookEx(d->hook);
-    d->hook = fresh;
+    if (fresh) {
+        UnhookWindowsHookEx(d->hook);
+        d->hook = fresh;
+    }
+    HHOOK freshMouse = SetWindowsHookExW(WH_MOUSE_LL, lowLevelMouseProc, GetModuleHandleW(nullptr), 0);
+    if (freshMouse) {
+        if (d->mouseHook) UnhookWindowsHookEx(d->mouseHook);
+        d->mouseHook = freshMouse;
+    }
 }
 
 void WinInputEngine::setToggleHotkeys(const QList<QPair<unsigned int, unsigned int>> &keys) {
@@ -513,18 +637,28 @@ void WinInputEngine::setToggleHotkeys(const QList<QPair<unsigned int, unsigned i
     }
 }
 
+void WinInputEngine::setCandidatesVertical(bool vertical) {
+    if (!d) return;
+    d->vertical = vertical;
+    if (d->popup) d->popup->setVertical(vertical);
+}
+
 void WinInputEngine::stop() {
     if (watchdog_) watchdog_->stop();
     if (d && d->hook) {
         UnhookWindowsHookEx(d->hook);
         d->hook = nullptr;
     }
+    if (d && d->mouseHook) {
+        UnhookWindowsHookEx(d->mouseHook);
+        d->mouseHook = nullptr;
+    }
 }
 
 void WinInputEngine::shutdown() {
     stop();
     if (d && d->popup) {
-        delete d->popup;
+        delete d->popup.data();
         d->popup = nullptr;
     }
 }
@@ -534,13 +668,17 @@ void WinInputEngine::setBanglaMode(bool enabled) {
     banglaMode_ = enabled;
     if (d) {
         d->predicting = false;
-        d->candidates.clear();
-    }
-    if (!banglaMode_ && d) {
-        if (d->core.hasActiveSession()) {
-            d->commitActive(static_cast<size_t>(d->selectedIndex));
+        if (d->composing()) {
+            /* Per-app memory switches when another app comes to the front:
+               the word belongs to the old one, so it is only forgotten
+               there (1.5.0 sent the commit keys into the new app). */
+            if (d->compWnd && GetForegroundWindow() == d->compWnd) d->commitActive(d->selectedIndex);
+            else d->forget();
+        } else {
+            d->candidates.clear();
+            d->selectedIndex = -1;
         }
-        if (d->popup) d->popup->hide();
+        d->schedulePopup();
     }
     emit modeChanged(banglaMode_);
 }
@@ -548,8 +686,9 @@ void WinInputEngine::setBanglaMode(bool enabled) {
 void WinInputEngine::setLayoutFile(const QString &layoutFile) {
     if (d) {
         /* Finish the word being typed with the old layout first. */
-        if (d->core.hasActiveSession()) {
-            d->commitActive(static_cast<size_t>(d->selectedIndex));
+        if (d->composing()) {
+            if (d->compWnd && GetForegroundWindow() == d->compWnd) d->commitActive(d->selectedIndex);
+            else d->forget();
         }
         d->layoutFile = layoutFile.toUtf8().toStdString();
         d->core.updateLayout(d->layoutFile);

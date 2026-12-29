@@ -481,6 +481,9 @@ void SettingsDialog::buildToolsCard() {
   addRow(QStringLiteral("পরের শব্দ সাজেশন (Space-এর পর, Tab)"),
          QStringLiteral("শব্দ শেষে Space চাপলে পরের সম্ভাব্য শব্দ দেখায়; Tab চাপলে বসে যায়, ↑/↓ দিয়ে বাছুন"), nullptr,
          &m_nextWord, FeatureSettings::nextWordSuggestions());
+  addRow(QStringLiteral("সাজেশন তালিকা উপর-নিচে"),
+         QStringLiteral("চালু: সাজেশন একটির নিচে আরেকটি (সর্বোচ্চ ৮টি) · বন্ধ: এক সারিতে পাশাপাশি"), nullptr,
+         &m_candVertical, FeatureSettings::candidatesVertical());
 #endif
   addRow(QStringLiteral("ক্লিপবোর্ড ইতিহাস রাখুক"),
          QStringLiteral("শুধু মেমরিতে, শেষ ৩০টি; পাসওয়ার্ড ম্যানেজারের লেখা রাখা হয় না"), nullptr, &m_clipboard,
@@ -752,6 +755,7 @@ void SettingsDialog::updateSettings() {
   if (m_learnWords) syncToggle(m_learnWords, FeatureSettings::learnWords());
   if (m_clipboard) syncToggle(m_clipboard, FeatureSettings::clipboardHistory());
   if (m_nextWord) syncToggle(m_nextWord, FeatureSettings::nextWordSuggestions());
+  if (m_candVertical) syncToggle(m_candVertical, FeatureSettings::candidatesVertical());
   if (m_autoInstall) syncToggle(m_autoInstall, FeatureSettings::autoInstallUpdates());
   if (m_toggleKey) m_toggleKey->setCurrentIndex(qMax(0, m_toggleKey->findData(FeatureSettings::languageToggleMode())));
   if (m_uiSize) m_uiSize->setCurrentIndex(qMax(0, m_uiSize->findData(FeatureSettings::uiSize())));
@@ -814,6 +818,7 @@ void SettingsDialog::saveSettings() {
   if (m_voiceConsent) FeatureSettings::setVoiceConsent(m_voiceConsent->isChecked());
   if (m_toggleKey) FeatureSettings::setLanguageToggleMode(m_toggleKey->currentData().toString());
   if (m_nextWord) FeatureSettings::setNextWordSuggestions(m_nextWord->isChecked());
+  if (m_candVertical) FeatureSettings::setCandidatesVertical(m_candVertical->isChecked());
   if (m_autoInstall) FeatureSettings::setAutoInstallUpdates(m_autoInstall->isChecked());
   if (m_uiSize) FeatureSettings::setUiSize(m_uiSize->currentData().toString());
   FeatureSettings::store().sync();

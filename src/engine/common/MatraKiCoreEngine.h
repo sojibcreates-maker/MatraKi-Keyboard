@@ -38,6 +38,11 @@ struct CoreResult {
     int selectedIndex = 0;
 };
 
+/* 1.5.1: '=' math, '!' / '@' snippets and ':' emoji start a "smart" input
+   whose candidates carry a display text ("… (!salam)") and a separate
+   commit text. */
+inline bool isSmartTrigger(char c) { return c == '=' || c == '!' || c == '@' || c == ':'; }
+
 class CoreEngine {
 public:
     CoreEngine() = default;
@@ -85,9 +90,19 @@ public:
     void reset() {
         rawBuffer_.clear();
         smartCands_.clear();
+        ritiCands_.clear();
         if (ctx_) {
             riti_context_finish_input_session(ctx_);
         }
+    }
+
+    /* What the user actually typed for the current word (ASCII). */
+    const std::string &rawInput() const { return rawBuffer_; }
+    /* The current input is a smart one (math / snippet / date / emoji). */
+    bool isSmartMode() const { return !rawBuffer_.empty() && isSmartTrigger(rawBuffer_[0]); }
+    /* Commit text of smart candidate @index (empty when out of range). */
+    std::string smartCommitText(size_t index) const {
+        return index < smartCands_.size() ? smartCands_[index].commitText : std::string();
     }
 
     bool hasActiveSession() const {
@@ -100,15 +115,14 @@ public:
         if (!ctx_) return res;
 
         // Smart buffer tracking (=math, !snippet, @date, :emoji)
-        if (rawBuffer_.empty() && (ch == '=' || ch == '!' || ch == '@' || ch == ':')) {
+        if (rawBuffer_.empty() && isSmartTrigger(ch)) {
             rawBuffer_.push_back(ch);
             updateSmartMode(res);
             res.handled = true;
             return res;
         }
 
-        if (!rawBuffer_.empty() &&
-            (rawBuffer_[0] == '=' || rawBuffer_[0] == '!' || rawBuffer_[0] == '@' || rawBuffer_[0] == ':')) {
+        if (isSmartMode()) {
             rawBuffer_.push_back(ch);
             updateSmartMode(res);
             res.handled = true;
@@ -132,6 +146,7 @@ public:
         res.handled = true;
         populateFromSuggestion(sugg, res);
         if (sugg) riti_suggestion_free(sugg);
+        ritiCands_ = res.candidates;
         applyPersonalRanking(res);
         applyContextRanking(res);
 
@@ -164,18 +179,23 @@ public:
         if (!hasActiveSession()) return res;
 
         if (!rawBuffer_.empty()) {
+            const bool wasSmart = !smartCands_.empty() || isSmartTrigger(rawBuffer_[0]);
             rawBuffer_.pop_back();
-            if (!rawBuffer_.empty() &&
-                (rawBuffer_[0] == '=' || rawBuffer_[0] == '!' || rawBuffer_[0] == '@' || rawBuffer_[0] == ':')) {
+            if (isSmartMode()) {
                 updateSmartMode(res);
                 res.handled = true;
                 return res;
             }
             if (rawBuffer_.empty()) {
+                /* 1.5.1: "!" + Backspace left the snippet list behind, and
+                   the next ordinary word was then committed as a snippet. */
+                smartCands_.clear();
+                ritiCands_.clear();
                 if (ctx_) riti_context_finish_input_session(ctx_);
                 res.handled = true;
                 return res;
             }
+            if (wasSmart) smartCands_.clear();
         }
 
         if (ctx_) {
@@ -183,6 +203,7 @@ public:
             res.handled = true;
             populateFromSuggestion(sugg, res);
             if (sugg) riti_suggestion_free(sugg);
+            ritiCands_ = res.candidates;
             applyPersonalRanking(res);
         }
         return res;
@@ -190,11 +211,20 @@ public:
 
     std::string commitCandidate(size_t index, const std::string &currentText) {
         std::string committed = currentText;
+        /* A smart input with nothing to offer ("=", "@x"): plain text,
+           never learned as a word. */
+        if (smartCands_.empty() && isSmartMode()) {
+            reset();
+            return committed;
+        }
         if (!smartCands_.empty()) {
-            if (index < smartCands_.size()) {
+            const bool picked = index < smartCands_.size();
+            if (picked) {
                 committed = smartCands_[index].commitText;
             }
             reset();
+            /* The raw trigger itself ("!", ":") is plain punctuation. */
+            if (!picked) return committed;
             if (!lastCommittedWord_.empty() && MatraKi::UserDictionary::instance().learningEnabled()) {
                 MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, committed);
             }
@@ -204,9 +234,17 @@ public:
         }
 
         if (ctx_ && riti_context_ongoing_input_session(ctx_)) {
-            riti_context_candidate_committed(ctx_, static_cast<uintptr_t>(index));
+            /* 1.5.1: the front-end list can hold extra candidates in front
+               of riti's own (500tk -> ৳৫০০, English words, ordinals), so its
+               index is not riti's. Tell riti the index of the chosen text in
+               its own list; a candidate riti never offered just ends the
+               session. (Index past riti's list used to abort the app.) */
+            const int ritiIdx = ritiIndexOf(committed, index);
+            if (ritiIdx >= 0) riti_context_candidate_committed(ctx_, static_cast<uintptr_t>(ritiIdx));
+            else riti_context_finish_input_session(ctx_);
         }
         rawBuffer_.clear();
+        ritiCands_.clear();
         /* Personal word list (local only, can be switched off). */
         MatraKi::UserDictionary::instance().learn(committed);
         if (!lastCommittedWord_.empty() && MatraKi::UserDictionary::instance().learningEnabled()) {
@@ -236,6 +274,17 @@ public:
         if (!preds.empty()) return preds;
         return fcitx::LanguageEngine::getNextWordPredictions(lastCommittedWord_);
     }
+
+    /* Index of @text in riti's own candidate list; @hint is tried first.
+       -1 when riti did not offer it. Public for the unit tests. */
+    int ritiIndexOf(const std::string &text, size_t hint) const {
+        if (hint < ritiCands_.size() && ritiCands_[hint] == text) return static_cast<int>(hint);
+        for (size_t i = 0; i < ritiCands_.size(); ++i) {
+            if (ritiCands_[i] == text) return static_cast<int>(i);
+        }
+        return -1;
+    }
+    void setRitiCandidatesForTest(const std::vector<std::string> &c) { ritiCands_ = c; }
 
 private:
     /* 1.4.0 smarter suggestions: when riti has no remembered choice for
@@ -311,6 +360,7 @@ private:
     std::string prev2Word_;
     std::string lastCommittedWord_;
     std::vector<fcitx::SmartCandidate> smartCands_;
+    std::vector<std::string> ritiCands_;  // riti's own list, its indices
 };
 
 } // namespace MatraKi
