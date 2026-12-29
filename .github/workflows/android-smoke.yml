@@ -31,8 +31,13 @@ jobs:
           W=${SZ%x*}; H=${SZ#*x}; H=${H//[^0-9]/}
           t(){ adb shell input tap $(( W * $1 / 1000 )) $(( H * $2 / 1000 )); sleep 4; }
           adb exec-out screencap -p > screen0.png
-          t 500 657
-          t 880 81
+          # v4.1.1 intro: «পরের» (bottom button) → slide 2 while the voice clip plays, 🔊 off and on again
+          # (top-right), then «এড়িয়ে যান» (left of the 🔊 button)
+          t 500 908
+          adb exec-out screencap -p > screen0b.png
+          t 886 54
+          t 886 54
+          t 680 54
           sleep 4
           adb exec-out screencap -p > screen1.png
           t 830 960
