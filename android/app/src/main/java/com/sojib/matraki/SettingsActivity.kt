@@ -1145,7 +1145,7 @@ class SettingsActivity : Activity() {
         head.addView(title(L("থিম বেছে নিন", "Choose a theme"), 19f))
         head.addView(small(L("ট্যাপ করে চালু করুন · চেপে ধরে ★ প্রিয়তে রাখুন", "Tap to use · long-press to star a favourite")).apply { setPadding(0, dp(2), 0, dp(10)) })
         val search = EditText(this).apply {
-            hint = L("থিম খুঁজুন (যেমন: নীল, ঈদ, dark)", "Search themes (e.g. blue, eid, dark)"); setHintTextColor(mut); setTextColor(ink); typeface = tiro; isSingleLine = true
+            hint = L("থিম খুঁজুন: নীল, ঈদ, dark", "Search: blue, eid, dark"); setHintTextColor(mut); setTextColor(ink); typeface = tiro; isSingleLine = true
             setText(themeQuery); setSelection(themeQuery.length)
             background = Ui.bgStroke(surface2, dp(22).toFloat(), line, dp(1)); setPadding(dp(16), dp(11), dp(16), dp(11))
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0); compoundDrawablePadding = dp(10)

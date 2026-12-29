@@ -419,11 +419,13 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
             tv.typeface = if (Ui.bangla != null && t.any { it in '\u0980'..'\u09FF' }) Ui.bangla else if (i == default) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             val kind = kinds?.getOrNull(i) ?: 0
             if (kind > 0) {
-                tv.setTextColor(th.text); tv.background = xBg
-                if (tv.typeface == Typeface.DEFAULT_BOLD) tv.typeface = Typeface.DEFAULT
-                tv.setCompoundDrawablesRelative(xIcon(kind), null, null, null); tv.compoundDrawablePadding = Ui.dp(ctx, 6f)
+                // the type's icon as an image span in front of the (already shortened) text; Tiro for Bangla and Latin alike
+                tv.setTextColor(th.text); tv.background = xBg; tv.ellipsize = null
+                tv.typeface = Ui.bangla ?: ClipPanel.tiroFace(ctx)
+                val ic = xIcon(kind)
+                tv.text = if (ic != null) android.text.SpannableString("\u2002 $t").apply { setSpan(android.text.style.ImageSpan(ic, android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) } else t
             } else {
-                if (tv.compoundDrawablesRelative[0] != null) tv.setCompoundDrawablesRelative(null, null, null, null)
+                tv.ellipsize = android.text.TextUtils.TruncateAt.END
                 if (i == default) { tv.setTextColor(th.accentText); tv.background = defBg } else { tv.setTextColor(th.text); tv.background = null }
             }
             tv.minWidth = if (words.size <= 3) avail / words.size - pad else third
