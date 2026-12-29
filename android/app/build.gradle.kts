@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.security.SecureRandom
 plugins {
     id("com.android.application")
@@ -37,7 +38,7 @@ android {
     // MATRAKI_STORE_FILE, MATRAKI_STORE_PASSWORD, MATRAKI_KEY_ALIAS, MATRAKI_KEY_PASSWORD.
     // Without them, the release build is left unsigned. v4.0: CI (.github/workflows/android-release.yml) decodes the
     // PKCS12 keystore from the repo secret MATRAKI_KEYSTORE_B64; the key itself is never committed.
-    val keyProps = java.util.Properties().apply {
+    val keyProps = Properties().apply {
         val f = rootProject.file("keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }
     }
