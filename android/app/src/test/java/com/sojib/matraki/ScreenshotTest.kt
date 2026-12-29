@@ -45,15 +45,22 @@ class ScreenshotTest {
         shot(v, 1080, name)
     }
 
+    /** v4.1: a failing shot leaves its stack trace next to the pictures (the CI step keeps only build/screens/). */
+    private inline fun logged(name: String, body: () -> Unit) {
+        try { body() } catch (t: Throwable) { File(out, "error-$name.txt").writeText(t.stackTraceToString()); throw t }
+    }
+
     @Test fun keyboards() {
         assumeTrue(System.getenv("MATRAKI_SHOTS") == "1")
-        keyboard("m4_light", "v40-keyboard-light")
-        keyboard("m4_dark", "v40-keyboard-dark")
+        logged("keyboards") {
+            keyboard("m4_light", "v40-keyboard-light")
+            keyboard("m4_dark", "v40-keyboard-dark")
+        }
     }
 
     /** v4.1: key shapes, toolbar rim, RGB letters, the all-tools panel and the new Themes / Toolbar pages. */
-    @Test fun v41() {
-        assumeTrue(System.getenv("MATRAKI_SHOTS") == "1")
+    @Test fun v41() { assumeTrue(System.getenv("MATRAKI_SHOTS") == "1"); logged("v41") { v41Shots() } }
+    private fun v41Shots() {
         val ctx = RuntimeEnvironment.getApplication()
         val p = Prefs(ctx)
         fun kb(theme: String, shape: Int, name: String, rim: Int = RimFx.OFF, rgb: Boolean = false, popup: Int = PopupShape.AUTO) {

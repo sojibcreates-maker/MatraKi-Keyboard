@@ -328,6 +328,14 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     /** v3.12: width the bar lays its chips out for (the floating keyboard is narrower than the screen); 0 = screen width */
     var availW = 0
     private val screenW get() = if (availW > 0) availW else resources.displayMetrics.widthPixels
+    // (declared before init: init calls showTools(), which reads them)
+    /** v4.1: the user's toolbar shortcuts ([ToolbarTools], at most 6); a last «সব টুল» button opens the rest. */
+    var toolIds: List<String> = ToolbarTools.DEFAULT
+    /** v4.1 «টুলবার আউটলাইন কানেক্টর» ([RimFx], OFF = none) and the phone's animator scale. */
+    var rim = RimFx.OFF; set(v) { field = v; invalidate() }
+    var animScale = 1f
+    private val rimPainter = RimPainter(resources.displayMetrics.density)
+    private val rimT0 = android.os.SystemClock.uptimeMillis()
 
     init {
         orientation = HORIZONTAL; setBackgroundColor(th.strip); gravity = Gravity.CENTER_VERTICAL
@@ -404,13 +412,6 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     }
 
     var fancyOn = false
-    /** v4.1: the user's toolbar shortcuts ([ToolbarTools], at most 6); a last «সব টুল» button opens the rest. */
-    var toolIds: List<String> = ToolbarTools.DEFAULT
-    /** v4.1 «টুলবার আউটলাইন কানেক্টর» ([RimFx], OFF = none) and the phone's animator scale. */
-    var rim = RimFx.OFF; set(v) { field = v; invalidate() }
-    var animScale = 1f
-    private val rimPainter = RimPainter(resources.displayMetrics.density)
-    private val rimT0 = android.os.SystemClock.uptimeMillis()
     override fun dispatchDraw(c: android.graphics.Canvas) {
         super.dispatchDraw(c)
         if (rim != RimFx.OFF && rimPainter.draw(c, width.toFloat(), height.toFloat(), rim, android.os.SystemClock.uptimeMillis() - rimT0, animScale))
