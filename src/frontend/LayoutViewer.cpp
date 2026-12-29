@@ -21,6 +21,7 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QShowEvent>
+#include <QResizeEvent>
 #include <zstd.h>
 #include <vector>
 #include "LayoutViewer.h"
@@ -46,6 +47,7 @@ LayoutViewer::LayoutViewer(QWidget *parent) :
   QPoint savedPos = gSettings->getLayoutViewerWindowPosition();
   if (savedPos != QPoint(0, 0)) {
     this->move(savedPos);
+    setProperty("_mkKeepPos", true);  // ScreenFit keeps it (inside the screen)
   }
 
   connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &LayoutViewer::applyTheme);
@@ -89,7 +91,17 @@ void LayoutViewer::showEvent(QShowEvent *event) {
 }
 
 void LayoutViewer::refreshLayoutViewer() {
-  if (!gLayout) return;
+  if (!gLayout || gLayout->getDesc().name.isEmpty()) {
+    /* Developer previews run without a layout: show the Avro charts. */
+    desc.name = QStringLiteral("Avro Phonetic");
+    ui->lblHeaderTitle->setText(QStringLiteral("Layout Viewer  •  Avro Phonetic"));
+    ui->viewNormal->setText("Key map");
+    ui->viewAltGr->setText("Smart shortcuts");
+    ui->viewNormal->setEnabled(true);
+    ui->viewAltGr->setEnabled(true);
+    on_viewNormal_clicked();
+    return;
+  }
 
   image0.clear();
   image1.clear();
@@ -99,11 +111,11 @@ void LayoutViewer::refreshLayoutViewer() {
 
   desc = gLayout->getDesc();
   this->setWindowTitle("MatraKi - " + desc.name + " Layout Viewer");
-  ui->lblHeaderTitle->setText("MatraKi Layout Viewer  •  " + desc.name);
+  ui->lblHeaderTitle->setText("Layout Viewer  •  " + desc.name);
 
   if (desc.name == "Avro Phonetic") {
-    ui->viewNormal->setText("Phonetic KeyMap");
-    ui->viewAltGr->setText("AI Smart Shortcuts");
+    ui->viewNormal->setText("Key map");
+    ui->viewAltGr->setText("Smart shortcuts");
     ui->viewNormal->setEnabled(true);
     ui->viewAltGr->setEnabled(true);
     on_viewNormal_clicked();
@@ -144,26 +156,56 @@ void LayoutViewer::on_buttonAboutLayout_clicked() {
 
 void LayoutViewer::setChart(const QPixmap &source) {
   if (source.isNull()) {
+    chart_ = QPixmap();
+    ui->labelImage->setPixmap(QPixmap());
     ui->labelImage->setText("No layout preview image available.");
     return;
   }
+  chart_ = source;
+  /* The built-in Avro charts are drawn at 2x (sharp at 125-200 %). */
+  if (chart_.devicePixelRatio() <= 1.0 && chart_.width() >= 1600) chart_.setDevicePixelRatio(2.0);
+  ui->labelImage->setMinimumSize(1, 1);
+  ui->labelImage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
 
-  /* Keep the whole chart reachable on short screens (laptops, 720p) by
-     scaling it down instead of clipping the bottom rows. */
-  const QScreen *target = screen() ? screen() : QGuiApplication::primaryScreen();
-  QPixmap pix = source;
-  if (target) {
-    const QRect avail = target->availableGeometry();
-    const int maxW = qMax(640, avail.width() - 80);
-    const int maxH = qMax(360, avail.height() - 190);
-    if (pix.width() > maxW || pix.height() > maxH) {
-      pix = pix.scaled(maxW, maxH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  if (!sized_) {
+    /* 1.5.0: a compact window, sized to the chart's design size but never
+       more than ~78 % x 80 % of the screen (v1.4 filled the whole screen
+       and upscaled a 1x bitmap, so the text looked huge and blurry). */
+    sized_ = true;
+    const QSizeF logical = chart_.size() / chart_.devicePixelRatio();
+    QSize want(qRound(logical.width()) + 40, qRound(logical.height()) + 112);
+    if (const QScreen *s = screen() ? screen() : QGuiApplication::primaryScreen()) {
+      const QRect avail = s->availableGeometry();
+      const QSize cap(avail.width() * 78 / 100, avail.height() * 80 / 100);
+      if (want.width() > cap.width() || want.height() > cap.height()) {
+        const qreal f = qMin(qreal(cap.width() - 40) / logical.width(), qreal(cap.height() - 112) / logical.height());
+        want = QSize(qRound(logical.width() * f) + 40, qRound(logical.height() * f) + 112);
+      }
     }
+    setMinimumSize(520, 340);
+    resize(want);
   }
+  fitChart();
+}
 
-  ui->labelImage->setPixmap(pix);
-  ui->labelImage->adjustSize();
-  this->resize(qMax(680, pix.width() + 44), pix.height() + 112);
+void LayoutViewer::fitChart() {
+  if (chart_.isNull()) return;
+  const qreal srcDpr = chart_.devicePixelRatio();
+  const QSizeF logical = chart_.size() / srcDpr;
+  QSize area = ui->labelImage->size();
+  if (area.width() < 50 || area.height() < 50) area = (size() - QSize(40, 112)).expandedTo(QSize(50, 50));
+  qreal f = qMin(qreal(area.width()) / logical.width(), qreal(area.height()) / logical.height());
+  f = qMin<qreal>(f, 1.25);  // a little larger on big windows, never blown up
+  const qreal dpr = devicePixelRatioF() > 0 ? devicePixelRatioF() : 1.0;
+  const QSize target(qMax(1, qRound(logical.width() * f * dpr)), qMax(1, qRound(logical.height() * f * dpr)));
+  QPixmap pm = chart_.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  pm.setDevicePixelRatio(dpr);
+  ui->labelImage->setPixmap(pm);
+}
+
+void LayoutViewer::resizeEvent(QResizeEvent *event) {
+  QDialog::resizeEvent(event);
+  fitChart();
 }
 
 void LayoutViewer::on_viewNormal_clicked() {

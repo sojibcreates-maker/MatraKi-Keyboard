@@ -68,6 +68,8 @@ signals:
   void toolSettingsChanged();
   /* "সব শর্টকাট" pressed. */
   void showShortcutsRequested();
+  /* "এখন চেক করুন" (1.5.0 update card). */
+  void checkUpdatesRequested();
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -113,6 +115,11 @@ private:
   MatraKiToggle *m_perApp = nullptr;
   MatraKiToggle *m_learnWords = nullptr;
   MatraKiToggle *m_clipboard = nullptr;
+  /* 1.5.0 */
+  QComboBox *m_toggleKey = nullptr;
+  MatraKiToggle *m_nextWord = nullptr;
+  MatraKiToggle *m_autoInstall = nullptr;
+  QComboBox *m_uiSize = nullptr;
   MyWordsDialog *m_myWords = nullptr;
   SnippetsDialog *m_snippets = nullptr;
   bool m_packaged = false;

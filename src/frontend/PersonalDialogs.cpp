@@ -223,8 +223,22 @@ SnippetsDialog::SnippetsDialog(QWidget *parent)
                     QStringLiteral("বাংলা মোডে ! দিয়ে শর্টকাট লিখে Space চাপুন, পুরো লেখা বসে যাবে। "
                                    "যেমন !addr → আপনার ঠিকানা।"),
                     parent) {
-  resize(640, 600);
+  resize(600, 540);
+  /* 1.5.0: quick search over shortcut and text. */
+  auto *search = new QLineEdit(this);
+  search->setObjectName(QStringLiteral("fuSearch"));
+  search->setPlaceholderText(QStringLiteral("খুঁজুন… (শর্টকাট বা লেখা)"));
+  search->setClearButtonEnabled(true);
+  body()->addWidget(search);
   table_ = makeTable(this, {QStringLiteral("শর্টকাট"), QStringLiteral("লেখা")});
+  connect(search, &QLineEdit::textChanged, this, [this](const QString &q) {
+    const QString needle = q.trimmed();
+    for (int r = 0; r < table_->rowCount(); ++r) {
+      const bool hit = needle.isEmpty() || table_->item(r, 0)->text().contains(needle, Qt::CaseInsensitive) ||
+                       table_->item(r, 1)->data(Qt::UserRole).toString().contains(needle, Qt::CaseInsensitive);
+      table_->setRowHidden(r, !hit);
+    }
+  });
   table_->setSelectionMode(QAbstractItemView::SingleSelection);
   table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -258,9 +272,57 @@ SnippetsDialog::SnippetsDialog(QWidget *parent)
   QPushButton *del = new QPushButton(QStringLiteral("মুছুন"), this);
   del->setObjectName(QStringLiteral("fuDanger"));
   QPushButton *done = new QPushButton(QStringLiteral("বন্ধ"), this);
+  /* 1.5.0: share snippets between PCs (same JSON as snippets.json). */
+  QPushButton *exp = new QPushButton(QStringLiteral("এক্সপোর্ট"), this);
+  QPushButton *imp = new QPushButton(QStringLiteral("ইমপোর্ট"), this);
   footer()->addWidget(nw);
   footer()->addWidget(del);
+  footer()->addWidget(exp);
+  footer()->addWidget(imp);
   footer()->addStretch(1);
+  connect(exp, &QPushButton::clicked, this, [this]() {
+    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("স্নিপেট এক্সপোর্ট"),
+                                                      QDir::homePath() + QStringLiteral("/matraki-snippets.json"),
+                                                      QStringLiteral("JSON (*.json)"));
+    if (path.isEmpty()) return;
+    QFile::remove(path);
+    const bool ok = QFile::copy(filePath(), path);
+    error_->setText(ok ? QStringLiteral("✓ এক্সপোর্ট হয়েছে: %1").arg(QFileInfo(path).fileName())
+                       : QStringLiteral("এক্সপোর্ট করা যায়নি (এখনও কোনো স্নিপেট নেই?)"));
+  });
+  connect(imp, &QPushButton::clicked, this, [this]() {
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("স্নিপেট ইমপোর্ট"), QDir::homePath(),
+                                                      QStringLiteral("JSON (*.json)"));
+    if (path.isEmpty()) return;
+    QFile f(path);
+    const QJsonObject in = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+    static const QRegularExpression okKey(QStringLiteral("^![a-z0-9_.-]{1,23}$"));
+    int added = 0;
+    for (auto it = in.begin(); it != in.end(); ++it) {
+      QString k = it.key().trimmed().toLower();
+      if (!k.startsWith(QLatin1Char('!'))) k.prepend(QLatin1Char('!'));
+      const QString v = it.value().toString();
+      if (!okKey.match(k).hasMatch() || v.trimmed().isEmpty()) continue;
+      int row = -1;
+      for (int r = 0; r < table_->rowCount(); ++r) {
+        if (table_->item(r, 0)->text() == k) row = r;
+      }
+      if (row < 0) {
+        row = table_->rowCount();
+        table_->insertRow(row);
+      }
+      table_->setItem(row, 0, new QTableWidgetItem(k));
+      auto *vi = new QTableWidgetItem(QString(v).replace(QLatin1Char('\n'), QStringLiteral(" ⏎ ")));
+      vi->setData(Qt::UserRole, v);
+      table_->setItem(row, 1, vi);
+      ++added;
+    }
+    if (added > 0 && save()) {
+      error_->setText(QStringLiteral("✓ %1টি স্নিপেট ইমপোর্ট হয়েছে").arg(FeatureUi::banglaDigits(QString::number(added))));
+    } else if (added == 0) {
+      error_->setText(QStringLiteral("ফাইলে কোনো বৈধ স্নিপেট পাওয়া যায়নি"));
+    }
+  });
   footer()->addWidget(done);
   footer()->addWidget(saveBtn);
 

@@ -6,20 +6,20 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>580</width>
-    <height>810</height>
+    <width>520</width>
+    <height>600</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>540</width>
-    <height>560</height>
+    <width>440</width>
+    <height>380</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
-    <width>640</width>
-    <height>950</height>
+    <width>760</width>
+    <height>1200</height>
    </size>
   </property>
   <property name="windowTitle">
@@ -316,14 +316,14 @@
                     <item>
                      <widget class="QLabel" name="statVal1">
                       <property name="text">
-                       <string>15,580+</string>
+                       <string>179,281</string>
                       </property>
                      </widget>
                     </item>
                     <item>
                      <widget class="QLabel" name="statCap1">
                       <property name="text">
-                       <string>Trained words</string>
+                       <string>Dictionary words</string>
                       </property>
                      </widget>
                     </item>
@@ -386,7 +386,7 @@
                     <item>
                      <widget class="QLabel" name="statVal3">
                       <property name="text">
-                       <string>130+</string>
+                       <string>45,753</string>
                       </property>
                      </widget>
                     </item>

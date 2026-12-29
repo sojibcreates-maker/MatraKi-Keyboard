@@ -12,8 +12,12 @@
 #define WIN_INPUT_ENGINE_H
 
 #include <QObject>
+class QTimer;
 #include <QString>
 #include <QStringList>
+#include <QList>
+#include <QPair>
+#include <vector>
 
 class WinInputEngine : public QObject {
     Q_OBJECT
@@ -36,6 +40,12 @@ public:
        Empty when unavailable. */
     QString phoneticWord(const QString &ascii);
 
+    /* 1.5.0: the Bangla/English switch keys, as (MOD_* flags, VK) pairs;
+       default Ctrl+Space. */
+    void setToggleHotkeys(const QList<QPair<unsigned int, unsigned int>> &keys);
+    /* Next-word suggestions after Space (Tab inserts). */
+    void setPredictionsEnabled(bool on) { predictionsEnabled_ = on; }
+
     bool processHookKey(unsigned int vkCode, unsigned int scanCode, bool keyDown, bool injected);
 
 signals:
@@ -46,6 +56,12 @@ private:
     explicit WinInputEngine(QObject *parent = nullptr);
     ~WinInputEngine() override;
 
+    void reinstallHook();
+
+    struct ToggleKey { unsigned int mods; unsigned int vk; };
+    std::vector<ToggleKey> toggleKeys_{ToggleKey{0x0002, 0x20}};
+    bool predictionsEnabled_ = true;
+    QTimer *watchdog_ = nullptr;
     bool banglaMode_ = false;
     struct Impl;
     Impl *d = nullptr;

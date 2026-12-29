@@ -21,7 +21,7 @@ impl Database {
         // Load the user's auto-correct entries.
         let user_autocorrect =
             if let Ok(file) = read_to_string(get_settings_user_phonetic_autocorrect()) {
-                serde_json::from_str(&file).unwrap()
+                serde_json::from_str(&file).unwrap_or_default()
             } else {
                 HashMap::new()
             };
@@ -108,7 +108,7 @@ impl Database {
     pub(crate) fn update(&mut self) {
         self.user_autocorrect =
             if let Ok(file) = read_to_string(get_settings_user_phonetic_autocorrect()) {
-                serde_json::from_str(&file).unwrap()
+                serde_json::from_str(&file).unwrap_or_default()
             } else {
                 HashMap::new()
             };

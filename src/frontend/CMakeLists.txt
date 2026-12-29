@@ -13,6 +13,8 @@ set(SRC_GUI TopBar.cpp
         MatraKiMenu.cpp
         MatraKiToggle.cpp
         MatraKiUpdater.cpp
+        AutoUpdater.cpp
+        BanglaSpellHighlighter.cpp
         UpdateDialog.cpp
         AboutDialog.cpp
         AboutLayoutDialog.cpp

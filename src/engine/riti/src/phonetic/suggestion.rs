@@ -152,7 +152,17 @@ impl PhoneticSuggestion {
             let mut suggestions: Vec<String> = Vec::new();
 
             if let Some(correct) = self.database.search_corrected(splitted_string.1) {
-                let corrected = self.phonetic.convert(correct);
+                // MatraKi's auto-correct list mostly holds the finished
+                // Bangla word ("ami" -> "আমি"); only ASCII (Avro phonetic
+                // notation) entries go through the phonetic converter.
+                // Converting Bangla text made rupantor slice inside a UTF-8
+                // character and panic, which aborts the whole app
+                // (panic = "abort") the moment such a word was typed.
+                let corrected = if correct.is_ascii() {
+                    self.phonetic.convert(correct)
+                } else {
+                    correct.to_string()
+                };
                 // Add it in the corrected cache.
                 self.corrects
                     .insert(splitted_string.1.to_string(), corrected.clone());

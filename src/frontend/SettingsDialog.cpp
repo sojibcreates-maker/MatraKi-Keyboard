@@ -119,7 +119,9 @@ SettingsDialog::SettingsDialog(QWidget *parent) :
       if (l->text() == QLatin1String("Detected Computer Mode")) l->setVisible(false);
     }
   }
-  resize(1240, 660);
+  /* 1.5.0: compact; ScreenFit keeps it within ~78 % x 82 % of the screen
+     and the cards scroll. */
+  resize(880, 600);
 
   connect(ui->btnSave, &QPushButton::clicked, this, &SettingsDialog::saveSettings);
   connect(ui->btnCancel, &QPushButton::clicked, this, [this]() {
@@ -241,10 +243,9 @@ void SettingsDialog::buildToggles() {
 void SettingsDialog::buildVoiceCard() {
   /* Third column: the voice card keeps every setting visible without
      scrolling on 1080p at 150 %. */
-  auto *column = new QVBoxLayout();
-  column->setSpacing(ui->leftColumn->spacing());
-  column->addStretch(1);
-  ui->columnsLayout->addLayout(column, 1);
+  /* 1.5.0: two columns (a third one made the window ~1240 px wide, too
+     big at 125-150 %); the voice card goes under the general card. */
+  QVBoxLayout *column = ui->leftColumn;
   ui->columnsLayout->setStretch(0, 1);
   ui->columnsLayout->setStretch(1, 1);
   QFrame *card = new QFrame(this);
@@ -388,6 +389,21 @@ void SettingsDialog::buildToolsCard() {
   hkHeader->addWidget(all);
   QGridLayout *grid = makeGrid();
   int row = 0;
+#ifdef _WIN32
+  {
+    QLabel *l = new QLabel(QStringLiteral("বাংলা ⇄ English"), hkCard);
+    l->setToolTip(QStringLiteral("যেকোনো অ্যাপে বাংলা/English বদলানোর শর্টকাট (টুলবারের বাং/EN বোতাম বা ট্রে আইকনে ক্লিক করেও বদলায়)"));
+    m_toggleKey = new QComboBox(hkCard);
+    m_toggleKey->addItem(QStringLiteral("Ctrl+Space"), QStringLiteral("ctrl+space"));
+    m_toggleKey->addItem(QStringLiteral("F12"), QStringLiteral("f12"));
+    m_toggleKey->addItem(QStringLiteral("Ctrl+Space বা F12"), QStringLiteral("both"));
+    m_toggleKey->setCurrentIndex(qMax(0, m_toggleKey->findData(FeatureSettings::languageToggleMode())));
+    connect(m_toggleKey, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { validateHotkeys(); });
+    grid->addWidget(l, row, 0);
+    grid->addWidget(m_toggleKey, row, 1, Qt::AlignRight | Qt::AlignVCenter);
+    ++row;
+  }
+#endif
   const QStringList shortLabels = {QStringLiteral("ক্লিপবোর্ড ইতিহাস"), QStringLiteral("ইমোজি ও বাংলা চিহ্ন"),
                                    QStringLiteral("সিলেক্ট: বিজয় ↔ ইউনিকোড"), QStringLiteral("সিলেক্ট: বাংলিশ → বাংলা"),
                                    QStringLiteral("শর্টকাট তালিকা")};
@@ -461,12 +477,62 @@ void SettingsDialog::buildToolsCard() {
          QStringLiteral("কোন অ্যাপে বাংলা আর কোনটিতে English লিখেছেন মনে রেখে অ্যাপ বদলালে নিজে বদলে নেয়"), nullptr,
          &m_perApp, FeatureSettings::perAppLanguage());
 #endif
+#ifdef _WIN32
+  addRow(QStringLiteral("পরের শব্দ সাজেশন (Space-এর পর, Tab)"),
+         QStringLiteral("শব্দ শেষে Space চাপলে পরের সম্ভাব্য শব্দ দেখায়; Tab চাপলে বসে যায়, ↑/↓ দিয়ে বাছুন"), nullptr,
+         &m_nextWord, FeatureSettings::nextWordSuggestions());
+#endif
   addRow(QStringLiteral("ক্লিপবোর্ড ইতিহাস রাখুক"),
          QStringLiteral("শুধু মেমরিতে, শেষ ৩০টি; পাসওয়ার্ড ম্যানেজারের লেখা রাখা হয় না"), nullptr, &m_clipboard,
          FeatureSettings::clipboardHistory());
   static_cast<QVBoxLayout *>(smart->layout())->addLayout(sg);
 
   ui->rightColumn->insertWidget(ui->rightColumn->indexOf(ui->cardFixed) + 1, smart);
+
+  /* ---- 1.5.0: updates & window size ---- */
+  QFrame *upd = makeCard(QStringLiteral("cardSmart"), QStringLiteral("iconUpdates"),
+                         QStringLiteral("আপডেট ও আকার"), nullptr);
+  QGridLayout *ug = makeGrid();
+  {
+    int r = 0;
+    if (!m_packaged) {
+      QLabel *l = new QLabel(QStringLiteral("আপডেট নিজে ডাউনলোড ও ইনস্টল হবে"), upd);
+      l->setWordWrap(true);
+      l->setToolTip(QStringLiteral("নতুন সংস্করণ এলে পেছনে ডাউনলোড, SHA-256 মিলিয়ে নিঃশব্দে ইনস্টল ও আবার চালু হয় (প্রতি ৬ ঘণ্টায় চেক)"));
+      QWidget *slot = new QWidget(upd);
+      slot->setMinimumSize(38, 22);
+      auto *h = new QHBoxLayout(slot);
+      h->setContentsMargins(0, 0, 0, 0);
+      m_autoInstall = new MatraKiToggle(slot);
+      m_autoInstall->setChecked(FeatureSettings::autoInstallUpdates());
+      h->addWidget(m_autoInstall);
+      ug->addWidget(l, r, 0);
+      ug->addWidget(slot, r, 1, Qt::AlignRight | Qt::AlignVCenter);
+      ++r;
+      QLabel *l2 = new QLabel(QStringLiteral("নতুন সংস্করণ"), upd);
+      QPushButton *now = new QPushButton(QStringLiteral("এখন চেক করুন"), upd);
+      now->setObjectName(QStringLiteral("btnSnippets"));
+      connect(now, &QPushButton::clicked, this, &SettingsDialog::checkUpdatesRequested);
+      ug->addWidget(l2, r, 0);
+      ug->addWidget(now, r, 1, Qt::AlignRight | Qt::AlignVCenter);
+      ++r;
+    } else {
+      QLabel *l = new QLabel(QStringLiteral("Microsoft Store নিজেই আপডেট করে"), upd);
+      l->setWordWrap(true);
+      ug->addWidget(l, r++, 0, 1, 2);
+    }
+    QLabel *l3 = new QLabel(QStringLiteral("উইন্ডো ও লেখার আকার"), upd);
+    l3->setToolTip(QStringLiteral("Windows-এর স্কেলিংয়ের সাথে মিলিয়ে; বদলালে মাত্রা-কী আবার চালু করলে কার্যকর হয়"));
+    m_uiSize = new QComboBox(upd);
+    m_uiSize->addItem(QStringLiteral("ছোট (Compact)"), QStringLiteral("compact"));
+    m_uiSize->addItem(QStringLiteral("স্বাভাবিক"), QStringLiteral("normal"));
+    m_uiSize->addItem(QStringLiteral("বড়"), QStringLiteral("large"));
+    m_uiSize->setCurrentIndex(qMax(0, m_uiSize->findData(FeatureSettings::uiSize())));
+    ug->addWidget(l3, r, 0);
+    ug->addWidget(m_uiSize, r, 1, Qt::AlignRight | Qt::AlignVCenter);
+  }
+  static_cast<QVBoxLayout *>(upd->layout())->addLayout(ug);
+  ui->rightColumn->insertWidget(ui->rightColumn->indexOf(smart) + 1, upd);
 
   QFrame *voice = findChild<QFrame *>(QStringLiteral("cardVoice"));
   QVBoxLayout *column = nullptr;
@@ -487,7 +553,10 @@ bool SettingsDialog::validateHotkeys() {
   QString problem;
   int bad = -1;
   QStringList used;
-  used << FeatureSettings::languageToggleHotkey() << FeatureSettings::normalizeHotkey(
+  const QString toggleMode = m_toggleKey ? m_toggleKey->currentData().toString() : FeatureSettings::languageToggleMode();
+  if (toggleMode != QLatin1String("f12")) used << FeatureSettings::languageToggleHotkey();
+  if (toggleMode != QLatin1String("ctrl+space")) used << QStringLiteral("F12");
+  used << FeatureSettings::normalizeHotkey(
               m_voiceHotkey ? m_voiceHotkey->currentText() : VoiceSettings::hotkey());
   for (int i = 0; i < m_hotkeys.size() && problem.isEmpty(); ++i) {
     const QString hk = m_hotkeys[i]->hotkey();
@@ -524,6 +593,9 @@ void SettingsDialog::applyTheme() {
   }
   if (QLabel *it = findChild<QLabel *>(QStringLiteral("iconTools"))) {
     it->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18));
+  }
+  if (QLabel *iu = findChild<QLabel *>(QStringLiteral("iconUpdates"))) {
+    iu->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.accent, 18));
   }
   if (QLabel *is = findChild<QLabel *>(QStringLiteral("iconSmart"))) {
     is->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Wand, p.accent, 18));
@@ -679,6 +751,10 @@ void SettingsDialog::updateSettings() {
   if (m_perApp) syncToggle(m_perApp, FeatureSettings::perAppLanguage());
   if (m_learnWords) syncToggle(m_learnWords, FeatureSettings::learnWords());
   if (m_clipboard) syncToggle(m_clipboard, FeatureSettings::clipboardHistory());
+  if (m_nextWord) syncToggle(m_nextWord, FeatureSettings::nextWordSuggestions());
+  if (m_autoInstall) syncToggle(m_autoInstall, FeatureSettings::autoInstallUpdates());
+  if (m_toggleKey) m_toggleKey->setCurrentIndex(qMax(0, m_toggleKey->findData(FeatureSettings::languageToggleMode())));
+  if (m_uiSize) m_uiSize->setCurrentIndex(qMax(0, m_uiSize->findData(FeatureSettings::uiSize())));
   validateHotkeys();
 
   m_includeEnglish->setEnabled(m_suggestionPhonetic->isChecked());
@@ -736,6 +812,10 @@ void SettingsDialog::saveSettings() {
     ClipboardHistory::instance().setEnabled(m_clipboard->isChecked());
   }
   if (m_voiceConsent) FeatureSettings::setVoiceConsent(m_voiceConsent->isChecked());
+  if (m_toggleKey) FeatureSettings::setLanguageToggleMode(m_toggleKey->currentData().toString());
+  if (m_nextWord) FeatureSettings::setNextWordSuggestions(m_nextWord->isChecked());
+  if (m_autoInstall) FeatureSettings::setAutoInstallUpdates(m_autoInstall->isChecked());
+  if (m_uiSize) FeatureSettings::setUiSize(m_uiSize->currentData().toString());
   FeatureSettings::store().sync();
   emit toolSettingsChanged();
 

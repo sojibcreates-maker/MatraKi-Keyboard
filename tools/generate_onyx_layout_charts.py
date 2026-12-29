@@ -7,9 +7,32 @@ from PyQt5.QtCore import Qt, QRectF
 
 app = QApplication(sys.argv)
 
+# 1.5.0: Bangla in the bundled Tiro Bangla Regular only (never a bold or
+# synthetic bold face), charts rendered at 2x so they stay sharp at
+# 125-200 % Windows scaling (the app shows them with devicePixelRatio 2).
+from PyQt5.QtGui import QFontDatabase
+HERE = os.path.dirname(os.path.abspath(__file__))
+FONT_DIR = os.path.join(HERE, "..", "src", "frontend", "fonts")
+_tid = QFontDatabase.addApplicationFont(os.path.join(FONT_DIR, "TiroBangla-Regular.ttf"))
+TIRO = (QFontDatabase.applicationFontFamilies(_tid) or ["Tiro Bangla"])[0]
+LATIN = "Noto Sans"
+SCALE = 2
+
+def _font(family, size, weight=None):
+    f = QFont(LATIN, size)
+    f.setFamilies([LATIN, TIRO])
+    if family.startswith("Noto Sans Bengali"):
+        f.setFamilies([TIRO, LATIN])
+    if weight is not None:
+        f.setWeight(weight)
+    return f
+
+def _has_bangla(text):
+    return any(0x0980 <= ord(c) <= 0x09FF for c in str(text))
+
 def create_chart(is_dark=True, is_guide=False):
     w, h = 920, 530
-    img = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+    img = QImage(w * SCALE, h * SCALE, QImage.Format_ARGB32_Premultiplied)
     
     if is_dark:
         bg_col = QColor("#0A0B0C")
@@ -46,6 +69,14 @@ def create_chart(is_dark=True, is_guide=False):
 
     img.fill(bg_col)
     p = QPainter(img)
+    p.scale(SCALE, SCALE)
+    _draw = p.drawText
+    def _draw_text(*args):
+        # Text that contains Bangla is always drawn Regular.
+        if args and _has_bangla(args[-1]) and p.font().weight() != QFont.Normal:
+            f = QFont(p.font()); f.setWeight(QFont.Normal); p.setFont(f)
+        return _draw(*args)
+    p.drawText = _draw_text
     p.setRenderHint(QPainter.Antialiasing, True)
     p.setRenderHint(QPainter.TextAntialiasing, True)
 
@@ -59,7 +90,7 @@ def create_chart(is_dark=True, is_guide=False):
         p.setBrush(head_text)
         p.drawRoundedRect(QRectF(x + 14, y + 13, 4, 4), 1, 1)
 
-        f_title = QFont("Noto Sans", 8, QFont.Bold)
+        f_title = _font("Noto Sans", 8, QFont.DemiBold)
         f_title.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
         p.setFont(f_title)
         p.setPen(head_text)
@@ -67,7 +98,7 @@ def create_chart(is_dark=True, is_guide=False):
                    Qt.AlignVCenter | Qt.AlignLeft, title.upper())
 
         if sub_title:
-            f_sub = QFont("Noto Sans", 8)
+            f_sub = _font("Noto Sans", 8)
             p.setFont(f_sub)
             p.setPen(muted_text)
             p.drawText(QRectF(x + 25, y + 7, w - 38, 18),
@@ -96,12 +127,12 @@ def create_chart(is_dark=True, is_guide=False):
         p.drawLine(QRectF(x + 5, y + 1.4, w - 10, 0).topLeft(),
                    QRectF(x + 5, y + 1.4, w - 10, 0).topRight())
 
-        f_bn = QFont("Noto Sans Bengali", 11, QFont.Bold)
+        f_bn = _font("Noto Sans Bengali", 11)
         p.setFont(f_bn)
         p.setPen(text_bn)
         p.drawText(QRectF(x + 9, y, w - 18, h), Qt.AlignVCenter | Qt.AlignLeft, bn_text)
 
-        f_en = QFont("Noto Sans", 8, QFont.Bold)
+        f_en = _font("Noto Sans", 8, QFont.DemiBold)
         p.setFont(f_en)
         p.setPen(en_color)
         p.drawText(QRectF(x + 9, y, w - 18, h), Qt.AlignVCenter | Qt.AlignRight, en_text)
@@ -196,11 +227,11 @@ def create_chart(is_dark=True, is_guide=False):
             p.setBrush(QBrush(grad))
             p.drawRoundedRect(QRectF(22, y, 422, 28), 5, 5)
             
-            p.setFont(QFont("Noto Sans", 9, QFont.Bold))
+            p.setFont(_font("Noto Sans", 9, QFont.DemiBold))
             p.setPen(text_en)
             p.drawText(QRectF(30, y, 110, 28), Qt.AlignVCenter | Qt.AlignLeft, cmd)
             
-            p.setFont(QFont("Noto Sans Bengali", 9, QFont.Bold))
+            p.setFont(_font("Noto Sans Bengali", 9))
             p.setPen(val_text)
             p.drawText(QRectF(142, y, 294, 28), Qt.AlignVCenter | Qt.AlignLeft, desc)
 
@@ -226,11 +257,11 @@ def create_chart(is_dark=True, is_guide=False):
             p.setBrush(QBrush(grad))
             p.drawRoundedRect(QRectF(476, y, 422, 28), 5, 5)
             
-            p.setFont(QFont("Noto Sans", 9, QFont.Bold))
+            p.setFont(_font("Noto Sans", 9, QFont.DemiBold))
             p.setPen(text_en)
             p.drawText(QRectF(484, y, 125, 28), Qt.AlignVCenter | Qt.AlignLeft, cmd)
             
-            p.setFont(QFont("Noto Sans Bengali", 9, QFont.Bold))
+            p.setFont(_font("Noto Sans Bengali", 9))
             p.setPen(val_text)
             p.drawText(QRectF(612, y, 280, 28), Qt.AlignVCenter | Qt.AlignLeft, desc)
 
@@ -256,18 +287,18 @@ def create_chart(is_dark=True, is_guide=False):
             p.setBrush(QBrush(grad))
             p.drawRoundedRect(QRectF(22, y, 876, 28), 5, 5)
             
-            p.setFont(QFont("Noto Sans", 9, QFont.Bold))
+            p.setFont(_font("Noto Sans", 9, QFont.DemiBold))
             p.setPen(text_en_case)
             p.drawText(QRectF(32, y, 195, 28), Qt.AlignVCenter | Qt.AlignLeft, cmd)
             
-            p.setFont(QFont("Noto Sans Bengali", 9))
+            p.setFont(_font("Noto Sans Bengali", 9))
             p.setPen(val_text)
             p.drawText(QRectF(235, y, 655, 28), Qt.AlignVCenter | Qt.AlignLeft, desc)
 
     p.end()
     return img
 
-out_dir = "/home/sojiblabs/MatraKi-Keyboard/src/frontend/images"
+out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "src", "frontend", "images")
 os.makedirs(out_dir, exist_ok=True)
 
 # Generate Dark & Light versions

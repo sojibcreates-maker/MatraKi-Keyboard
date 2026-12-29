@@ -18,6 +18,7 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QScreen>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -203,6 +204,29 @@ struct WinInputEngine::Impl {
     std::wstring activePreedit;
     std::vector<std::string> candidates;
     int selectedIndex = 0;
+    /* 1.5.0 */
+    bool ctrl = false, shift = false, alt = false, win = false;
+    unsigned int swallowUp = 0;
+    bool predicting = false;
+
+    void showPredictions() {
+        const std::vector<std::string> next = core.getNextWordPredictions();
+        candidates.clear();
+        for (const auto &w : next) {
+            if (w.empty()) continue;
+            /* Only Bangla words (the shared model also holds English). */
+            if (static_cast<unsigned char>(w[0]) < 0x80) continue;
+            candidates.push_back(w);
+            if (candidates.size() >= 5) break;
+        }
+        selectedIndex = 0;
+        predicting = !candidates.empty();
+        if (!popup) return;
+        if (!predicting) { popup->hide(); return; }
+        QStringList q;
+        for (const auto &c : candidates) q << QString::fromUtf8(c.c_str());
+        popup->showCandidates(QStringLiteral("পরের শব্দ · Tab"), q, selectedIndex);
+    }
 
     void replacePreedit(const std::string &newUtf8) {
         QString qNew = QString::fromUtf8(newUtf8.c_str());
@@ -237,7 +261,7 @@ struct WinInputEngine::Impl {
 
     void updatePopup() {
         if (!popup) return;
-        QString qPre = QString::fromStdWString(activePreedit);
+        QString qPre = predicting ? QStringLiteral("পরের শব্দ · Tab") : QString::fromStdWString(activePreedit);
         QStringList qCands;
         for (const auto &c : candidates) {
             qCands << QString::fromUtf8(c.c_str());
@@ -295,19 +319,75 @@ static LRESULT CALLBACK lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lP
 }
 
 bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, bool keyDown, bool injected) {
-    if (injected || !keyDown || !d) {
-        return false;
+    if (!d) return false;
+
+    /* 1.5.0: modifier state is tracked from the hook's own event stream
+       (GetAsyncKeyState can lag inside a low-level hook, e.g. right after
+       Remote Desktop / lock screen, or with remapping tools); both are
+       combined. Injected modifier events count too. */
+    switch (vkCode) {
+        case VK_LCONTROL: case VK_RCONTROL: case VK_CONTROL: d->ctrl = keyDown; break;
+        case VK_LSHIFT: case VK_RSHIFT: case VK_SHIFT: d->shift = keyDown; break;
+        case VK_LMENU: case VK_RMENU: case VK_MENU: d->alt = keyDown; break;
+        case VK_LWIN: case VK_RWIN: d->win = keyDown; break;
+        default: break;
     }
 
-    const bool ctrlDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-    const bool altDown = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    /* The key-up of a swallowed toggle key is swallowed too, so the app
+       never sees a lone Space/F12 release. */
+    if (!keyDown) {
+        if (d->swallowUp && vkCode == d->swallowUp) {
+            d->swallowUp = 0;
+            return true;
+        }
+        return false;
+    }
+    if (injected) return false;
 
-    // Global shortcut: Ctrl + Space toggles Bangla/English
-    // (Ctrl+Shift+Space is left alone: it is the voice typing hotkey.)
-    if (ctrlDown && !altDown && !shiftDown && vkCode == VK_SPACE) {
-        setBanglaMode(!isBanglaMode());
-        return true;
+    const bool ctrlDown = d->ctrl || (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+    const bool altDown = d->alt || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    const bool shiftDown = d->shift || (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool winDown = d->win;
+
+    /* Global Bangla/English switch (Ctrl+Space by default, F12 optional).
+       Taken here, before Windows' own IME hotkey and before any app sees
+       it, and swallowed (key-down and key-up). Ctrl+Shift+Space stays the
+       voice typing hotkey. */
+    for (const ToggleKey &t : toggleKeys_) {
+        if (vkCode != t.vk) continue;
+        const bool wantCtrl = (t.mods & 0x0002) != 0, wantAlt = (t.mods & 0x0001) != 0,
+                   wantShift = (t.mods & 0x0004) != 0;
+        if (ctrlDown == wantCtrl && altDown == wantAlt && shiftDown == wantShift && !winDown) {
+            d->swallowUp = vkCode;
+            /* Leave the hook at once; the switch (popup, toolbar, tray,
+               settings write) runs on the next event-loop turn. */
+            QMetaObject::invokeMethod(this, [this]() { setBanglaMode(!isBanglaMode()); }, Qt::QueuedConnection);
+            return true;
+        }
+    }
+
+    /* Next-word suggestions shown after Space: Tab inserts the highlighted
+       one, Up/Down move through them; any other key just hides them. */
+    if (d->predicting) {
+        if (vkCode == VK_TAB && !ctrlDown && !altDown && !shiftDown && !d->candidates.empty()) {
+            const std::string w = d->candidates[static_cast<size_t>(d->selectedIndex)];
+            d->predicting = false;
+            d->candidates.clear();
+            if (d->popup) d->popup->hide();
+            sendUnicodeUtf16(QString::fromUtf8(w.c_str()).append(QLatin1Char(' ')).toStdWString());
+            d->core.notePredictionUsed(w);
+            return true;
+        }
+        if ((vkCode == VK_DOWN || vkCode == VK_UP) && !d->candidates.empty() && !ctrlDown && !altDown) {
+            const int n = static_cast<int>(d->candidates.size());
+            d->selectedIndex = (d->selectedIndex + (vkCode == VK_DOWN ? 1 : n - 1)) % n;
+            d->updatePopup();
+            return true;
+        }
+        d->predicting = false;
+        d->candidates.clear();
+        d->selectedIndex = 0;
+        if (d->popup) d->popup->hide();
     }
 
     if (!isBanglaMode() || ctrlDown || altDown) {
@@ -326,6 +406,7 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
             }
         } else if (vkCode == VK_SPACE || vkCode == VK_RETURN || vkCode == VK_TAB) {
             d->commitActive(static_cast<size_t>(d->selectedIndex));
+            if (vkCode == VK_SPACE && predictionsEnabled_) d->showPredictions();
             return (vkCode == VK_TAB);
         } else if (vkCode == VK_ESCAPE) {
             d->replacePreedit("");
@@ -404,10 +485,36 @@ bool WinInputEngine::start(const QString &dataDir, const QString &layoutFile) {
     if (!d->hook) {
         d->hook = SetWindowsHookExW(WH_KEYBOARD_LL, lowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
     }
+    /* Windows silently removes a low-level hook that once answered too
+       slowly (LowLevelHooksTimeout), after which neither typing nor the
+       Ctrl+Space switch works any more. Re-install it regularly; doing so
+       is cheap and invisible. */
+    if (!watchdog_) {
+        watchdog_ = new QTimer(this);
+        watchdog_->setInterval(20000);
+        connect(watchdog_, &QTimer::timeout, this, &WinInputEngine::reinstallHook);
+        watchdog_->start();
+    }
     return d->hook != nullptr;
 }
 
+void WinInputEngine::reinstallHook() {
+    if (!d || !d->hook) return;
+    HHOOK fresh = SetWindowsHookExW(WH_KEYBOARD_LL, lowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
+    if (!fresh) return;
+    UnhookWindowsHookEx(d->hook);
+    d->hook = fresh;
+}
+
+void WinInputEngine::setToggleHotkeys(const QList<QPair<unsigned int, unsigned int>> &keys) {
+    toggleKeys_.clear();
+    for (const auto &k : keys) {
+        if (k.second) toggleKeys_.push_back(ToggleKey{k.first, k.second});
+    }
+}
+
 void WinInputEngine::stop() {
+    if (watchdog_) watchdog_->stop();
     if (d && d->hook) {
         UnhookWindowsHookEx(d->hook);
         d->hook = nullptr;
@@ -425,6 +532,10 @@ void WinInputEngine::shutdown() {
 void WinInputEngine::setBanglaMode(bool enabled) {
     if (banglaMode_ == enabled) return;
     banglaMode_ = enabled;
+    if (d) {
+        d->predicting = false;
+        d->candidates.clear();
+    }
     if (!banglaMode_ && d) {
         if (d->core.hasActiveSession()) {
             d->commitActive(static_cast<size_t>(d->selectedIndex));

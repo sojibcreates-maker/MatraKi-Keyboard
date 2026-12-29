@@ -20,6 +20,7 @@
 #define LAYOUTVIEWER_H
 
 #include <QDialog>
+#include <QPixmap>
 #include "Layout.h"
 
 namespace Ui {
@@ -48,6 +49,7 @@ public slots:
 protected:
   void closeEvent(QCloseEvent *event) override;
   void showEvent(QShowEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
 
 private slots:
 
@@ -69,8 +71,12 @@ private:
 
   QByteArray decodeAndDecompress(QByteArray &data);
 
-  /* Show a chart, shrinking it only when it would not fit the screen. */
+  /* Show a chart; it is fitted to the window (never upscaled past its
+     design size) and re-fitted when the window is resized. */
   void setChart(const QPixmap &source);
+  void fitChart();
+  QPixmap chart_;
+  bool sized_ = false;
 };
 
 #endif // LAYOUTVIEWER_H

@@ -17,6 +17,9 @@
 #include "MatraKiUpdater.h"
 #include "UpdateDialog.h"
 
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -127,6 +130,7 @@ bool parseFeed(const QByteArray &body, MatraKiRelease *out) {
     r.assets.append(a);
   };
   add("download-url", "download-size");
+  if (!r.assets.isEmpty()) r.assets.first().sha256 = plat.value(QStringLiteral("download-sha256")).toString().trimmed().toLower();
   add("zip-url", "zip-size");
   add("appimage-url", "appimage-size");
   add("rpm-url", "rpm-size");
@@ -166,6 +170,61 @@ QNetworkRequest makeRequest(const QString &url) {
   return req;
 }
 } // namespace
+
+MatraKiReleaseAsset MatraKiUpdater::windowsSetupAsset(const MatraKiRelease &release) {
+  for (const MatraKiReleaseAsset &a : release.assets) {
+    if (a.name.toLower().endsWith(QStringLiteral("-windows-setup.exe"))) return a;
+  }
+  return MatraKiReleaseAsset();
+}
+
+QString MatraKiUpdater::sha256OfFile(const QString &path) {
+  QFile f(path);
+  if (!f.open(QIODevice::ReadOnly)) return QString();
+  QCryptographicHash h(QCryptographicHash::Sha256);
+  if (!h.addData(&f)) return QString();
+  return QString::fromLatin1(h.result().toHex()).toLower();
+}
+
+void MatraKiUpdater::fetchExpectedSha256(QObject *context, const MatraKiRelease &release, const QString &assetName,
+                                         const HashCallback &done) {
+  for (const MatraKiReleaseAsset &a : release.assets) {
+    if (a.name == assetName && a.sha256.size() == 64) {
+      done(a.sha256);
+      return;
+    }
+  }
+  QString sumsUrl;
+  for (const MatraKiReleaseAsset &a : release.assets) {
+    const QString n = a.name.toLower();
+    if (n.contains(QStringLiteral("sha256sums")) && n.endsWith(QStringLiteral(".txt"))) sumsUrl = a.url;
+  }
+  if (sumsUrl.isEmpty()) {
+    done(QString());
+    return;
+  }
+  auto *nam = new QNetworkAccessManager(context);
+  QPointer<QObject> ctx(context);
+  QNetworkReply *reply = nam->get(makeRequest(sumsUrl));
+  QObject::connect(reply, &QNetworkReply::finished, nam, [nam, reply, ctx, assetName, done]() {
+    reply->deleteLater();
+    nam->deleteLater();
+    QString found;
+    if (reply->error() == QNetworkReply::NoError) {
+      /* "<64 hex>  <file name>" (sha256sum format; '*' marks binary mode). */
+      const QStringList lines = QString::fromUtf8(reply->readAll()).split(QLatin1Char('\n'));
+      static const QRegularExpression re(QStringLiteral("^([0-9a-fA-F]{64})\\s+\\*?(.+)$"));
+      for (const QString &line : lines) {
+        const QRegularExpressionMatch m = re.match(line.trimmed());
+        if (m.hasMatch() && QFileInfo(m.captured(2).trimmed()).fileName() == assetName) {
+          found = m.captured(1).toLower();
+          break;
+        }
+      }
+    }
+    if (ctx) done(found);
+  });
+}
 
 QString MatraKiUpdater::githubReleasesApiUrl() { return QString::fromLatin1(kApi); }
 QString MatraKiUpdater::feedUrl() { return QString::fromLatin1(kFeed); }

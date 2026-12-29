@@ -133,6 +133,7 @@ public:
         populateFromSuggestion(sugg, res);
         if (sugg) riti_suggestion_free(sugg);
         applyPersonalRanking(res);
+        applyContextRanking(res);
 
         // Merge non-exclusive SmartFeatures (e.g. 500tk -> ৳৫০০, 1la -> ১লা, typo fixes)
         auto smart = fcitx::SmartFeatures::processInput(rawBuffer_);
@@ -218,6 +219,18 @@ public:
 
     const std::string &lastCommittedWord() const { return lastCommittedWord_; }
 
+    /* A next-word suggestion was inserted (Windows: Tab): it is now the
+       previous word for the next prediction and is learned like a commit. */
+    void notePredictionUsed(const std::string &word) {
+        if (word.empty()) return;
+        MatraKi::UserDictionary::instance().learn(word);
+        if (!lastCommittedWord_.empty() && MatraKi::UserDictionary::instance().learningEnabled()) {
+            MatraKi::BuiltinAI::instance().learnTransition(lastCommittedWord_, word);
+        }
+        prev2Word_ = lastCommittedWord_;
+        lastCommittedWord_ = word;
+    }
+
     std::vector<std::string> getNextWordPredictions() const {
         auto preds = MatraKi::BuiltinAI::instance().predictNext(prev2Word_, lastCommittedWord_);
         if (!preds.empty()) return preds;
@@ -232,6 +245,18 @@ private:
     void applyPersonalRanking(CoreResult &res) {
         if (res.candidates.size() < 2 || res.selectedIndex != 0) return;
         const int idx = MatraKi::UserDictionary::instance().preferredIndex(res.candidates);
+        if (idx > 0 && idx < static_cast<int>(res.candidates.size())) {
+            res.selectedIndex = idx;
+            res.preedit = res.candidates[static_cast<size_t>(idx)];
+        }
+    }
+
+    /* 1.5.0: when neither riti nor the personal list moved the selection,
+       let real Bangla usage after the previous word pick between the
+       candidates (e.g. "ami valo" -> ভালো, not the rarer spelling). */
+    void applyContextRanking(CoreResult &res) {
+        if (res.candidates.size() < 2 || res.selectedIndex != 0) return;
+        const int idx = MatraKi::BuiltinAI::instance().contextPreferredIndex(res.candidates, lastCommittedWord_);
         if (idx > 0 && idx < static_cast<int>(res.candidates.size())) {
             res.selectedIndex = idx;
             res.preedit = res.candidates[static_cast<size_t>(idx)];

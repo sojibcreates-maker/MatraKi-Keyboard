@@ -89,7 +89,7 @@
           <item>
            <widget class="QLabel" name="lblHeaderSub">
             <property name="text">
-             <string>Interactive Keyboard Map &amp; AI Smart Shortcuts Reference</string>
+             <string>Keyboard map &amp; smart shortcuts</string>
             </property>
            </widget>
           </item>

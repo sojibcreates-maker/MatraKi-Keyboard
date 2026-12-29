@@ -22,6 +22,7 @@
 #include <QScreen>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPainter>
 #include <QMouseEvent>
 #include <QFileDialog>
 #include <QMenu>
@@ -71,6 +72,8 @@
 #include "MatraKiUpdater.h"
 #include "QSimpleUpdater.h"
 #include "UpdateDialog.h"
+#include "AutoUpdater.h"
+#include <QDateTime>
 #include <QDate>
 #include "ThemeManager.h"
 #include "ui_TopBar.h"
@@ -113,6 +116,22 @@ TopBar::TopBar(QWidget *parent) :
     ui(new Ui::TopBar) {
   ui->setupUi(this);
 
+  /* 1.5.0: one-click Bangla/English switch, right after the logo. */
+  buttonMode = new QPushButton(ui->centralwidget);
+  buttonMode->setObjectName(QStringLiteral("buttonMode"));
+  buttonMode->setCursor(Qt::PointingHandCursor);
+  buttonMode->setFocusPolicy(Qt::NoFocus);
+  if (auto *box = qobject_cast<QBoxLayout *>(ui->centralwidget->layout())) {
+    const int at = box->indexOf(ui->buttonSetLayout);
+    box->insertWidget(at >= 0 ? at : 1, buttonMode);
+  }
+  connect(buttonMode, &QPushButton::clicked, this, &TopBar::toggleLanguage);
+#ifndef _WIN32
+  /* Linux/macOS switch with the system input method; the button only
+     appears in the developer previews there. */
+  buttonMode->setVisible(!qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS"));
+#endif
+
   gLayout = new Layout();
   gSettings = new Settings();
   updater = QSimpleUpdater::getInstance();
@@ -149,9 +168,11 @@ TopBar::TopBar(QWidget *parent) :
   WinInputEngine::instance().start(DatabasePath(), gSettings->getLayoutPath());
   WinInputEngine::instance().setBanglaMode(true);
   connect(&WinInputEngine::instance(), &WinInputEngine::modeChanged, this, [this](bool on) {
+    updateModeUi(on);
     updateTrayState();
     onLanguageModeChanged(on);
   });
+  updateModeUi(WinInputEngine::instance().isBanglaMode());
   /* Per-app language memory follows the foreground window. */
   connect(&ForegroundWatcher::instance(), &ForegroundWatcher::foregroundChanged, this, &TopBar::onForegroundApp);
 
@@ -179,7 +200,7 @@ TopBar::TopBar(QWidget *parent) :
   updateTrayState();
 
   /* First run of 1.4: a short Bangla guide (not when started by Windows). */
-  if (FeatureSettings::welcomeSeenVersion() != QLatin1String("1.4") &&
+  if (FeatureSettings::welcomeSeenVersion() != QLatin1String("1.5") &&
       !QCoreApplication::arguments().contains(QStringLiteral("--autostart"))) {
     QTimer::singleShot(1200, this, &TopBar::openWelcome);
   }
@@ -188,9 +209,10 @@ TopBar::TopBar(QWidget *parent) :
      on, re-evaluated every 4 hours), only when enabled in Settings. A newer
      version is announced with a tray notification. */
   QTimer::singleShot(8000, this, [this]() { backgroundUpdateCheck(); });
-  QTimer *periodicUpdateTimer = new QTimer(this);
-  connect(periodicUpdateTimer, &QTimer::timeout, this, [this]() { backgroundUpdateCheck(); });
-  periodicUpdateTimer->start(4 * 60 * 60 * 1000);
+  /* 1.5.0: every 6 hours while running (not only once a day). */
+  updateTimer_ = new QTimer(this);
+  connect(updateTimer_, &QTimer::timeout, this, [this]() { backgroundUpdateCheck(); });
+  updateTimer_->start(6 * 60 * 60 * 1000);
 }
 
 TopBar::~TopBar() {
@@ -256,20 +278,52 @@ void TopBar::backgroundUpdateCheck() {
   /* Microsoft Store build: the Store installs updates (policy 10.2.2). */
   if (WinIntegration::isPackaged()) return;
   if (!gSettings || !gSettings->getUpdateCheck()) return;
-  const QString today = QDate::currentDate().toString(Qt::ISODate);
-  if (gSettings->getLastUpdateCheck() == today) return;
-  MatraKiUpdater::fetchLatest(this, [this, today](bool ok, const MatraKiRelease &rel, const QString &) {
-    if (!ok) return;  // try again at the next 4-hour tick
-    gSettings->setLastUpdateCheck(today);
+  if (autoUpdater_ && autoUpdater_->isBusy()) return;
+  /* 1.5.0: at start-up and every 6 hours (1.4 checked once a day). */
+  const QDateTime last = FeatureSettings::store().value(QStringLiteral("update/lastCheckAt")).toDateTime();
+  if (last.isValid() && last.secsTo(QDateTime::currentDateTime()) < 5 * 3600 + 1800) return;
+  MatraKiUpdater::fetchLatest(this, [this](bool ok, const MatraKiRelease &rel, const QString &) {
+    if (!ok) return;  // try again at the next tick
+    FeatureSettings::store().setValue(QStringLiteral("update/lastCheckAt"), QDateTime::currentDateTime());
+    gSettings->setLastUpdateCheck(QDate::currentDate().toString(Qt::ISODate));
     if (!MatraKiUpdater::isRemoteVersionNewer(rel.version, QStringLiteral(PROJECT_VERSION))) return;
     pendingRelease_ = rel;
-    if (tray && QSystemTrayIcon::supportsMessages()) {
-      tray->showMessage(QStringLiteral("MatraKi v%1 এসেছে").arg(rel.version),
-                        QStringLiteral("নতুন আপডেট পাওয়া গেছে — এখানে ক্লিক করে এক ক্লিকে আপডেট করুন।"),
-                        QSystemTrayIcon::Information, 15000);
-    } else {
-      openPendingUpdate();
+    auto notify = [this, rel]() {
+      if (tray && QSystemTrayIcon::supportsMessages()) {
+        tray->showMessage(QStringLiteral("MatraKi v%1 এসেছে").arg(rel.version),
+                          QStringLiteral("নতুন আপডেট পাওয়া গেছে — এখানে ক্লিক করে এক ক্লিকে আপডেট করুন।"),
+                          QSystemTrayIcon::Information, 15000);
+      } else {
+        openPendingUpdate();
+      }
+    };
+    if (!FeatureSettings::autoInstallUpdates()) {
+      notify();
+      return;
     }
+    if (!autoUpdater_) {
+      autoUpdater_ = new AutoUpdater(this);
+      connect(autoUpdater_, &AutoUpdater::progress, this, [this](int pct) {
+        if (tray && pct >= 0)
+          tray->setToolTip(QStringLiteral("MatraKi — আপডেট ডাউনলোড হচ্ছে… %1%").arg(pct));
+      });
+      connect(autoUpdater_, &AutoUpdater::status, this, [this](const QString &t) {
+        if (tray) tray->setToolTip(QStringLiteral("MatraKi — ") + t);
+      });
+      connect(autoUpdater_, &AutoUpdater::installing, this, [this]() {
+        Toast::show(QStringLiteral("আপডেট হচ্ছে… মাত্রা-কী কয়েক সেকেন্ডে আবার চালু হবে"), false, 4000);
+      });
+      connect(autoUpdater_, &AutoUpdater::failed, this, [this](const QString &) {
+        updateTrayState();
+        /* Fall back to the one-click notification. */
+        if (tray && QSystemTrayIcon::supportsMessages() && pendingRelease_.isValid()) {
+          tray->showMessage(QStringLiteral("MatraKi v%1 এসেছে").arg(pendingRelease_.version),
+                            QStringLiteral("নতুন আপডেট পাওয়া গেছে — এখানে ক্লিক করে এক ক্লিকে আপডেট করুন।"),
+                            QSystemTrayIcon::Information, 15000);
+        }
+      });
+    }
+    if (!autoUpdater_->start(rel)) notify();
   });
 }
 
@@ -405,8 +459,16 @@ void TopBar::applyMetrics() {
   const int chipW = fm.horizontalAdvance(shown) + S(10) + S(30);
   ui->buttonSetLayout->setFixedSize(chipW, S(26));
 
+  /* Mode switch: same height as the chip. */
+  int modeW = 0;
+  if (buttonMode && !buttonMode->isHidden()) {
+    buttonMode->setFixedSize(S(38), S(26));
+    modeW = S(38) + S(4);
+    updateModeUi(modeBangla_);
+  }
+
   /* Fixed bar size from the visible parts. */
-  int w = S(6) + S(30) + S(2) + chipW + S(4) + 3 * (S(34) + S(2)) + S(6);
+  int w = S(6) + S(30) + S(2) + modeW + chipW + S(4) + 3 * (S(34) + S(2)) + S(6);
   if (brand) w += fm.horizontalAdvance(QStringLiteral("MatraKi")) + S(14) + S(2);
   const QSize want(w, S(40));
   if (size() != want || minimumSize() != want || maximumSize() != want) setFixedSize(want);
@@ -441,7 +503,7 @@ void TopBar::SetupPopupMenus() {
 
   /* ---- Layout picker ---- */
   layoutMenu = new MatraKiMenu(QStringLiteral("কীবোর্ড লেআউট নির্বাচন করুন"), this);
-  layoutMenu->setRowWidth(268);
+  layoutMenu->setRowWidth(236);
   layoutMenu->setStyleSheet(ThemeManager::instance().popupMenuStyle());
 
   /* ---- Logo menu ---- */
@@ -451,24 +513,24 @@ void TopBar::SetupPopupMenus() {
 
   iconMenuLayout = iconMenu->addRow(
       QStringLiteral("বর্তমান কীবোর্ড লেআউট সম্পর্কে"),
-      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 16));
   connect(iconMenuLayout, &QAction::triggered, this, &TopBar::iconMenuLayout_clicked);
 
   QAction *iconMenuChart = iconMenu->addRow(
       QStringLiteral("লেআউট চার্ট দেখুন"),
-      MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, p.icon, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, p.icon, 16));
   connect(iconMenuChart, &QAction::triggered, this, &TopBar::on_buttonViewLayout_clicked);
 
   iconMenuAbout = iconMenu->addRow(
       QStringLiteral("মাত্রা-কী সম্পর্কে"),
-      MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 16));
   connect(iconMenuAbout, &QAction::triggered, this, &TopBar::iconMenuAbout_clicked);
 
   iconMenu->addSeparatorRow();
 
   iconMenuWebsite = iconMenu->addRow(
       QStringLiteral("অফিসিয়াল ওয়েবসাইট"),
-      MatraKiIcons::pixmap(MatraKiIcons::World, p.icon, 18),
+      MatraKiIcons::pixmap(MatraKiIcons::World, p.icon, 16),
       QStringLiteral("লাইভ কীবোর্ড"));
   connect(iconMenuWebsite, &QAction::triggered, this, [=]() {
     QDesktopServices::openUrl(QUrl(WEBSITE_URL));
@@ -476,14 +538,14 @@ void TopBar::SetupPopupMenus() {
 
   iconMenuHarper = iconMenu->addToggleRow(
       QStringLiteral("হার্পার ব্যাকরণ ও বানান যাচাই"),
-      MatraKiIcons::pixmap(MatraKiIcons::SpellCheck, p.icon, 18), harperToggle);
+      MatraKiIcons::pixmap(MatraKiIcons::SpellCheck, p.icon, 16), harperToggle);
   connect(harperToggle, &MatraKiToggle::toggled, this, [this](bool on) {
     harperDialog->setHarperEnabled(on);
   });
 
   QAction *iconMenuBijoy = iconMenu->addRow(
       QStringLiteral("বিজয় ↔ ইউনিকোড কনভার্টার"),
-      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 16));
   connect(iconMenuBijoy, &QAction::triggered, this, [this]() {
     if (!bijoyDialog) {
       bijoyDialog = new BijoyConverterDialog(this);
@@ -495,39 +557,39 @@ void TopBar::SetupPopupMenus() {
 
   QAction *iconMenuVoice = iconMenu->addRow(
       QStringLiteral("ভয়েস টাইপিং"),
-      MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18),
+      MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 16),
       QStringLiteral("কার্সরে লিখুন"));
   connect(iconMenuVoice, &QAction::triggered, this, [this]() {
     QTimer::singleShot(120, this, &TopBar::toggleVoice);
   });
   QAction *iconMenuNotepad = iconMenu->addRow(
       QStringLiteral("ভয়েস নোটপ্যাড"),
-      MatraKiIcons::pixmap(MatraKiIcons::Template, p.icon, 18),
+      MatraKiIcons::pixmap(MatraKiIcons::Template, p.icon, 16),
       QStringLiteral("লম্বা লেখা"));
   connect(iconMenuNotepad, &QAction::triggered, this, &TopBar::openVoiceTyping);
 
   iconMenuClipboard = iconMenu->addRow(
       QStringLiteral("ক্লিপবোর্ড ইতিহাস"),
-      MatraKiIcons::pixmap(MatraKiIcons::Clock, p.accent, 18),
+      MatraKiIcons::pixmap(MatraKiIcons::Clock, p.accent, 16),
       FeatureSettings::hotkey(FeatureSettings::Tool::Clipboard));
   connect(iconMenuClipboard, &QAction::triggered, this, [this]() {
     QTimer::singleShot(120, this, &TopBar::openClipboardHistory);
   });
   iconMenuSymbols = iconMenu->addRow(
       QStringLiteral("ইমোজি ও বাংলা চিহ্ন"),
-      MatraKiIcons::pixmap(MatraKiIcons::Sparkles, p.accent, 18),
+      MatraKiIcons::pixmap(MatraKiIcons::Sparkles, p.accent, 16),
       FeatureSettings::hotkey(FeatureSettings::Tool::Symbols));
   connect(iconMenuSymbols, &QAction::triggered, this, [this]() {
     QTimer::singleShot(120, this, &TopBar::openSymbolPicker);
   });
   QAction *iconMenuShortcuts = iconMenu->addRow(
       QStringLiteral("কীবোর্ড শর্টকাট ও গাইড"),
-      MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 16));
   connect(iconMenuShortcuts, &QAction::triggered, this, &TopBar::openShortcuts);
 
   iconMenuOnTray = iconMenu->addRow(
       QStringLiteral("সিস্টেম ট্রেতে লুকান"),
-      MatraKiIcons::pixmap(MatraKiIcons::ChevronDown, p.icon, 18),
+      MatraKiIcons::pixmap(MatraKiIcons::ChevronDown, p.icon, 16),
       QStringLiteral("Hide to tray"));
   connect(iconMenuOnTray, &QAction::triggered, this, &TopBar::iconMenuOnTray_clicked);
 
@@ -535,12 +597,12 @@ void TopBar::SetupPopupMenus() {
 
   iconMenuDonate = iconMenu->addRow(
       QStringLiteral("সহায়তা ও ডোনেশন"),
-      MatraKiIcons::pixmap(MatraKiIcons::Heart, p.danger, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Heart, p.danger, 16));
   connect(iconMenuDonate, &QAction::triggered, this, &TopBar::iconMenuDonate_clicked);
 
   iconMenuUpdate = iconMenu->addRow(
       QStringLiteral("আপডেট চেক করুন"),
-      MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.icon, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.icon, 16));
   connect(iconMenuUpdate, &QAction::triggered, this, [=]() {
     checkForUpdate(false);
   });
@@ -575,6 +637,9 @@ void TopBar::SetupTrayIcon() {
   connect(trayMenuBangla, &QAction::triggered, this, [](bool on) {
     WinInputEngine::instance().setBanglaMode(on);
   });
+  /* Bangla/English first in the menu. */
+  trayMenu->removeAction(trayMenuBangla);
+  trayMenu->insertAction(trayMenuRestore, trayMenuBangla);
 #endif
 
   trayMenuVoice = trayMenu->addAction(QStringLiteral("ভয়েস টাইপিং"));
@@ -630,11 +695,18 @@ void TopBar::SetupTrayIcon() {
   tray->setContextMenu(trayMenu);
   connect(tray, &QSystemTrayIcon::messageClicked, this, &TopBar::openPendingUpdate);
   connect(tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+    /* 1.5.0: a left click switches Bangla/English (like Avro's tray
+       icon); the toolbar is shown/hidden from the menu. */
     if (reason == QSystemTrayIcon::Trigger) {
+#ifdef _WIN32
+      toggleLanguage();
+#else
       if (isVisible()) iconMenuOnTray_clicked();
       else restoreFromTray();
-    } else if (reason == QSystemTrayIcon::DoubleClick) {
-      openVoiceTyping();
+#endif
+    } else if (reason == QSystemTrayIcon::MiddleClick) {
+      if (isVisible()) iconMenuOnTray_clicked();
+      else restoreFromTray();
     }
   });
   tray->show();
@@ -645,7 +717,10 @@ void TopBar::updateTrayState() {
 #ifdef _WIN32
   const bool bangla = WinInputEngine::instance().isBanglaMode();
   mode = bangla ? QStringLiteral("বাংলা") : QStringLiteral("English");
-  if (trayMenuBangla) trayMenuBangla->setChecked(bangla);
+  if (trayMenuBangla) {
+    trayMenuBangla->setChecked(bangla);
+    trayMenuBangla->setText(QStringLiteral("বাংলা টাইপিং  (%1)").arg(FeatureSettings::languageToggleLabel()));
+  }
   if (trayMenuAutoStart) {
     if (WinIntegration::isPackaged()) {
       WinIntegration::startupTaskState([this](int st) {
@@ -676,7 +751,7 @@ void TopBar::updateTrayState() {
   }
   if (tray) {
     QString tip = QStringLiteral("MatraKi Keyboard v%1").arg(QStringLiteral(PROJECT_VERSION));
-    if (!mode.isEmpty()) tip += QStringLiteral("\n") + mode;
+    if (!mode.isEmpty()) tip += QStringLiteral("\n") + mode + QStringLiteral(" — ক্লিক বা %1: বদলান").arg(FeatureSettings::languageToggleLabel());
     if (listening) tip += QStringLiteral("\n● ভয়েস টাইপিং চলছে");
     tray->setToolTip(tip);
   }
@@ -796,6 +871,14 @@ void TopBar::reloadToolSettings() {
   MatraKi::UserDictionary::instance().setLearningEnabled(FeatureSettings::learnWords());
   ClipboardHistory::instance().setEnabled(FeatureSettings::clipboardHistory());
 #ifdef _WIN32
+  {
+    QList<QPair<unsigned int, unsigned int>> keys;
+    if (FeatureSettings::languageToggleCtrlSpace()) keys.append(qMakePair(0x0002u, 0x20u));  // Ctrl+Space
+    if (FeatureSettings::languageToggleF12()) keys.append(qMakePair(0x0000u, 0x7Bu));        // F12
+    WinInputEngine::instance().setToggleHotkeys(keys);
+    WinInputEngine::instance().setPredictionsEnabled(FeatureSettings::nextWordSuggestions());
+  }
+  if (buttonMode) updateModeUi(WinInputEngine::instance().isBanglaMode());
   if (toolHotkeys.isEmpty()) {
     for (int i = 0; i < int(FeatureSettings::Tool::Count); ++i) {
       auto *hk = new GlobalHotkey(this);
@@ -869,7 +952,7 @@ void TopBar::openShortcuts() {
 }
 
 void TopBar::openWelcome() {
-  FeatureSettings::setWelcomeSeenVersion(QStringLiteral("1.4"));
+  FeatureSettings::setWelcomeSeenVersion(QStringLiteral("1.5"));
   auto *dlg = new WelcomeDialog(nullptr);
   dlg->setAttribute(Qt::WA_DeleteOnClose);
   connect(dlg, &WelcomeDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
@@ -883,8 +966,13 @@ void TopBar::convertSelection(int mode) {
 
 void TopBar::onForegroundApp(quintptr hwnd) {
 #ifdef _WIN32
+  /* MatraKi's own windows (tray menu, toolbar menus, dialogs) are never
+     "the app the user types in": 1.4.0 remembered a switch made from the
+     tray menu for matraki.exe, then put the old mode back on returning to
+     the real app, so the switch seemed not to work. */
+  if (WinIntegration::isOwnWindow(hwnd)) return;
   const QString exe = WinIntegration::processName(hwnd);
-  if (exe.isEmpty()) return;
+  if (exe.isEmpty() || exe == QLatin1String("matraki.exe")) return;
   /* The taskbar, Start, search and the tray are shell windows that become
      foreground in passing (e.g. on the way to MatraKi's tray menu): never
      remember or switch for them. */
@@ -915,6 +1003,63 @@ void TopBar::onLanguageModeChanged(bool bangla) {
                                     bangla ? QStringLiteral("bn") : QStringLiteral("en"));
 }
 
+void TopBar::toggleLanguage() {
+#ifdef _WIN32
+  WinInputEngine::instance().setBanglaMode(!WinInputEngine::instance().isBanglaMode());
+#else
+  updateModeUi(!modeBangla_);
+#endif
+}
+
+QIcon TopBar::trayIconFor(bool bangla) const {
+  /* App icon with a small mode badge (বা / EN) in the corner. */
+  QIcon base = QApplication::windowIcon();
+  QIcon out;
+  const MatraKiPalette p = ThemeManager::instance().palette();
+  for (int sz : {16, 20, 24, 32, 40, 48, 64}) {
+    QPixmap pm = base.pixmap(sz, sz);
+    if (pm.isNull()) continue;
+    pm.setDevicePixelRatio(1.0);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const int bh = qMax(8, sz * 11 / 20);
+    const QRect badge(sz - bh * 13 / 10, sz - bh, bh * 13 / 10, bh);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(bangla ? QColor(p.accent) : QColor(QStringLiteral("#5F6368")));
+    painter.drawRoundedRect(badge, bh / 3.0, bh / 3.0);
+    QFont f = QApplication::font();
+    f.setPixelSize(qMax(6, bh * 3 / 4));
+    f.setWeight(QFont::Normal);
+    painter.setFont(f);
+    painter.setPen(Qt::white);
+    painter.drawText(badge, Qt::AlignCenter, bangla ? QStringLiteral("বা") : QStringLiteral("EN"));
+    painter.end();
+    out.addPixmap(pm);
+  }
+  return out.isNull() ? base : out;
+}
+
+void TopBar::updateModeUi(bool bangla) {
+  modeBangla_ = bangla;
+  if (buttonMode) {
+    const MatraKiPalette p = ThemeManager::instance().palette();
+    const qreal k = barScale_;
+    auto S = [k](int v) { return qMax(1, qRound(v * k)); };
+    buttonMode->setText(bangla ? QStringLiteral("বাং") : QStringLiteral("EN"));
+    buttonMode->setToolTip(bangla ? QStringLiteral("এখন বাংলা — ক্লিক বা %1 চাপলে English").arg(FeatureSettings::languageToggleLabel())
+                                  : QStringLiteral("এখন English — ক্লিক বা %1 চাপলে বাংলা").arg(FeatureSettings::languageToggleLabel()));
+    const QString bg = bangla ? p.accent : (p.dark ? QStringLiteral("#2C3033") : QStringLiteral("#E8EAED"));
+    const QString fg = bangla ? (QColor(p.accent).lightness() > 150 ? QStringLiteral("#0B1B2B") : QStringLiteral("#FFFFFF"))
+                              : p.text;
+    buttonMode->setStyleSheet(QStringLiteral(
+        "QPushButton#buttonMode { background-color:%1; color:%2; border:none; border-radius:%3px;"
+        " font-size:%4px; font-weight:400; padding:0px; }"
+        "QPushButton#buttonMode:hover { background-color:%5; }")
+        .arg(bg, fg).arg(S(7)).arg(S(13)).arg(bangla ? QColor(p.accent).darker(112).name() : (p.dark ? QStringLiteral("#3A3F43") : QStringLiteral("#DADCE0"))));
+  }
+  if (tray) tray->setIcon(trayIconFor(bangla));
+}
+
 void TopBar::restoreFromTray() {
   setVisible(true);
   raise();
@@ -932,7 +1077,7 @@ void TopBar::RefreshLayouts() {
 
   QAction *install = layoutMenu->addRow(
       QStringLiteral("নতুন লেআউট ইনস্টল করুন"),
-      MatraKiIcons::pixmap(MatraKiIcons::Download, p.icon, 18));
+      MatraKiIcons::pixmap(MatraKiIcons::Download, p.icon, 16));
   connect(install, &QAction::triggered, this, &TopBar::layoutMenuInstall_clicked);
 
   layoutMenu->addSeparatorRow();
@@ -954,7 +1099,7 @@ void TopBar::RefreshLayouts() {
   for (int k = 0; k < list.count(); ++k) {
     const QString name = list[k];
     QAction *action = layoutMenu->addCheckableRow(
-        name, MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 18));
+        name, MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 16));
     group->addAction(action);
     action->setChecked(name == selectedLayout);
     if (name == selectedLayout) {
@@ -965,6 +1110,10 @@ void TopBar::RefreshLayouts() {
     connect(action, &QAction::triggered, this, [this, action, name]() {
       selectLayout(name);
       action->setChecked(true);
+#ifdef _WIN32
+      /* Picking a Bangla layout means "type Bangla now". */
+      WinInputEngine::instance().setBanglaMode(true);
+#endif
       if (layoutViewer) layoutViewer->refreshLayoutViewer();
     });
   }
@@ -1171,6 +1320,7 @@ void TopBar::on_buttonSettings_clicked() {
     });
     connect(settingsDialog, &SettingsDialog::toolSettingsChanged, this, &TopBar::reloadToolSettings);
     connect(settingsDialog, &SettingsDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
+    connect(settingsDialog, &SettingsDialog::checkUpdatesRequested, this, [this]() { checkForUpdate(false); });
   }
   settingsDialog->updateSettings();
   showDialog(settingsDialog);

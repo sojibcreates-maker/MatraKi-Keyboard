@@ -692,14 +692,27 @@ void UpdateDialog::onDownloadFinished() {
     return;
   }
   m_progress->setValue(100);
-  setStatus(QStringLiteral("✓ ডাউনলোড সম্পন্ন, আকার মিলেছে (%1)").arg(humanSize(size)));
+  setStatus(QStringLiteral("✓ ডাউনলোড সম্পন্ন, আকার মিলেছে (%1) — SHA-256 যাচাই হচ্ছে…").arg(humanSize(size)));
 
-  QString errorMessage;
-  if (!installDownloaded(&errorMessage)) {
-    if (m_packageKind != PackageKind::WindowsSetup) QFile::remove(m_downloadPath);
-    setState(State::Available);
-    setStatus(QStringLiteral("ইনস্টল শুরু করা যায়নি: %1").arg(errorMessage), true);
-  }
+  /* 1.5.0: compare with the SHA-256 the release publishes (releases
+     before 1.5.0 have none; then the size check above is all we have). */
+  const QString assetName = QFileInfo(m_downloadPath).fileName();
+  MatraKiUpdater::fetchExpectedSha256(this, m_release, assetName, [this, fail, size](const QString &expected) {
+    if (!expected.isEmpty()) {
+      const QString got = MatraKiUpdater::sha256OfFile(m_downloadPath);
+      if (got != expected) {
+        fail(QStringLiteral("SHA-256 মেলেনি — ফাইলটি বাতিল করা হয়েছে, আবার চেষ্টা করুন।"));
+        return;
+      }
+      setStatus(QStringLiteral("✓ ডাউনলোড সম্পন্ন, আকার ও SHA-256 মিলেছে (%1)").arg(humanSize(size)));
+    }
+    QString errorMessage;
+    if (!installDownloaded(&errorMessage)) {
+      if (m_packageKind != PackageKind::WindowsSetup) QFile::remove(m_downloadPath);
+      setState(State::Available);
+      setStatus(QStringLiteral("ইনস্টল শুরু করা যায়নি: %1").arg(errorMessage), true);
+    }
+  });
 }
 
 /* ------------------------------------------------------------------ */

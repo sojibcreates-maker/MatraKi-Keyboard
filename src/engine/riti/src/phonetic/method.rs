@@ -25,7 +25,7 @@ impl PhoneticMethod {
     pub(crate) fn new(layout: &serde_json::Value) -> Self {
         let selections =
             if let Ok(file) = read_to_string(get_settings_user_phonetic_selection_data()) {
-                serde_json::from_str(&file).unwrap()
+                serde_json::from_str(&file).unwrap_or_default()
             } else {
                 HashMap::new()
             };
@@ -192,11 +192,15 @@ impl Method for PhoneticMethod {
                 .to_string();
             self.selections
                 .insert(split_string(&self.buffer, false).1.to_string(), suggestion);
-            write(
-                get_settings_user_phonetic_selection_data(),
-                serde_json::to_string(&self.selections).unwrap(),
-            )
-            .unwrap();
+            // Never abort the app (panic = "abort") over a missing or
+            // read-only user folder: the choice is simply not saved.
+            let path = get_settings_user_phonetic_selection_data();
+            if let Some(dir) = std::path::Path::new(&path).parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Ok(json) = serde_json::to_string(&self.selections) {
+                let _ = write(path, json);
+            }
         }
 
         // Reset to defaults

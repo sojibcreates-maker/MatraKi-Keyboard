@@ -18,6 +18,7 @@
  */
 
 #include <QApplication>
+#include <QSettings>
 #include <QMessageBox>
 #include <QDir>
 #include <QFile>
@@ -121,6 +122,11 @@ void renderUiPreviews(const QString &dirPath) {
     bar->show();
     QApplication::processEvents();
     bar->grab().save(dir.filePath(QString("toolbar-%1.png").arg(mode)));
+    /* 1.5.0: the same bar in English mode (one click on বাং). */
+    bar->previewToggleLanguage();
+    QApplication::processEvents();
+    bar->grab().save(dir.filePath(QString("toolbar-en-%1.png").arg(mode)));
+    bar->previewToggleLanguage();
     bar->hide();
 
     /* ---- Layout picker (the real menu of the toolbar) ---- */
@@ -138,24 +144,24 @@ void renderUiPreviews(const QString &dirPath) {
       menu.setRowWidth(288);
       menu.setStyleSheet(ThemeManager::instance().iconMenuStyle());
       menu.addRow(QStringLiteral("বর্তমান কীবোর্ড লেআউট সম্পর্কে"),
-                  MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 18));
+                  MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.icon, 16));
       menu.addRow(QStringLiteral("মাত্রা-কী সম্পর্কে"),
-                  MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 18));
+                  MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 16));
       menu.addSeparatorRow();
       menu.addRow(QStringLiteral("অফিসিয়াল ওয়েবসাইট"),
-                  MatraKiIcons::pixmap(MatraKiIcons::World, p.icon, 18),
+                  MatraKiIcons::pixmap(MatraKiIcons::World, p.icon, 16),
                   QStringLiteral("লাইভ কীবোর্ড"));
       MatraKiToggle *toggle = new MatraKiToggle(&menu);
       toggle->setChecked(true);
       toggle->setOnColor(p.accent);
       toggle->setOffColor(p.dark ? QColor("#2C3033") : QColor("#D6CFC0"));
       menu.addToggleRow(QStringLiteral("হার্পার ব্যাকরণ ও বানান যাচাই"),
-                        MatraKiIcons::pixmap(MatraKiIcons::SpellCheck, p.icon, 18), toggle);
+                        MatraKiIcons::pixmap(MatraKiIcons::SpellCheck, p.icon, 16), toggle);
       menu.addSeparatorRow();
       menu.addRow(QStringLiteral("সহায়তা ও ডোনেশন"),
-                  MatraKiIcons::pixmap(MatraKiIcons::Heart, p.danger, 18));
+                  MatraKiIcons::pixmap(MatraKiIcons::Heart, p.danger, 16));
       menu.addRow(QStringLiteral("আপডেট চেক করুন"),
-                  MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.icon, 18));
+                  MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.icon, 16));
       menu.show();
       QApplication::processEvents();
       menu.grab().save(dir.filePath(QString("menu-%1.png").arg(mode)));
@@ -213,10 +219,10 @@ void renderUiPreviews(const QString &dirPath) {
     /* ---- Tray menu ---- */
     {
       QMenu tray;
-      tray.addAction(QStringLiteral("টুলবার দেখান / লুকান"));
-      QAction *bn = tray.addAction(QStringLiteral("বাংলা টাইপিং (Ctrl+Space)"));
+      QAction *bn = tray.addAction(QStringLiteral("বাংলা টাইপিং  (Ctrl+Space)"));
       bn->setCheckable(true);
       bn->setChecked(true);
+      tray.addAction(QStringLiteral("টুলবার দেখান / লুকান"));
       tray.addAction(QStringLiteral("ভয়েস টাইপিং  (Ctrl+Shift+Space)"));
       tray.addAction(QStringLiteral("ভয়েস নোটপ্যাড"));
       tray.addAction(QStringLiteral("সেটিংস"));
@@ -714,6 +720,14 @@ int main(int argc, char *argv[]) {
      interface is neither tiny nor blurry on modern laptops. */
   QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
   QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+  /* 1.5.0 "window & text size" (Settings): on top of the Windows scale,
+     never instead of it. Ignored when QT_SCALE_FACTOR is set already. */
+  if (qEnvironmentVariableIsEmpty("QT_SCALE_FACTOR")) {
+    const QString uiSize = QSettings(QStringLiteral("MatraKi"), QStringLiteral("Keyboard"))
+                               .value(QStringLiteral("ui/size")).toString();
+    if (uiSize == QLatin1String("compact")) qputenv("QT_SCALE_FACTOR", "0.9");
+    else if (uiSize == QLatin1String("large")) qputenv("QT_SCALE_FACTOR", "1.15");
+  }
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
   QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 #endif
@@ -791,6 +805,7 @@ int main(int argc, char *argv[]) {
      instance, so it is handled before the single instance guard. */
   const QString shotsDir = qEnvironmentVariable("MATRAKI_UI_SHOTS");
   if (!shotsDir.isEmpty()) {
+    ScreenFit::install();  // same window sizing as the real app
     renderUiPreviews(shotsDir);
     return 0;
   }

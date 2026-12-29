@@ -29,6 +29,7 @@ struct MatraKiReleaseAsset {
   QString name;
   QString url;
   qint64 size = 0;
+  QString sha256;  // lower-case hex when the feed carries it (1.5.0)
 
   bool isValid() const { return !url.isEmpty(); }
 };
@@ -64,6 +65,17 @@ public:
      reason when neither answered. */
   using Callback = std::function<void(bool ok, const MatraKiRelease &release, const QString &error)>;
   static void fetchLatest(QObject *context, const Callback &done);
+
+  /* 1.5.0 integrity: the SHA-256 the release publishes for @assetName,
+     from the asset itself (feed) or the release's "*SHA256SUMS*.txt"
+     asset (GitHub). @done gets "" when none is published or readable. */
+  using HashCallback = std::function<void(const QString &sha256)>;
+  static void fetchExpectedSha256(QObject *context, const MatraKiRelease &release, const QString &assetName,
+                                  const HashCallback &done);
+  /* Lower-case hex SHA-256 of a file ("" when it cannot be read). */
+  static QString sha256OfFile(const QString &path);
+  /* The Windows installer of a release (name ends -windows-setup.exe). */
+  static MatraKiReleaseAsset windowsSetupAsset(const MatraKiRelease &release);
 
   /* True when @remoteVer is newer than @localVer. */
   static bool isRemoteVersionNewer(const QString &remoteVer, const QString &localVer);

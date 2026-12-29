@@ -45,7 +45,7 @@ QList<ShortcutRow> allShortcuts() {
   const QString g1 = QStringLiteral("সারা Windows-এ");
   const QString g2 = QStringLiteral("টাইপ করার সময়");
   const QString g3 = QStringLiteral("বিশেষ লেখা");
-  rows << ShortcutRow{QStringLiteral("Ctrl+Space"), QStringLiteral("বাংলা ↔ English বদলান"), QStringLiteral("toggle Bangla English language"), g1};
+  rows << ShortcutRow{FeatureSettings::languageToggleLabel(), QStringLiteral("বাংলা ↔ English বদলান (বা টুলবারের বাং/EN, ট্রে আইকনে ক্লিক)"), QStringLiteral("toggle Bangla English language mode tray"), g1};
   rows << ShortcutRow{VoiceSettings::hotkey(), QStringLiteral("ভয়েস টাইপিং চালু / বন্ধ (কার্সরে লেখা)"), QStringLiteral("voice typing microphone"), g1};
   rows << ShortcutRow{hk(T::Clipboard), QStringLiteral("ক্লিপবোর্ড ইতিহাস (শেষ ৩০টি কপি, পিন)"), QStringLiteral("clipboard history paste pin"), g1};
   rows << ShortcutRow{hk(T::Symbols), QStringLiteral("ইমোজি ও বাংলা চিহ্ন (৳ । ॥ ১২৩)"), QStringLiteral("emoji symbols taka dari digits"), g1};
@@ -58,6 +58,7 @@ QList<ShortcutRow> allShortcuts() {
   rows << ShortcutRow{QStringLiteral("↑ / ↓"), QStringLiteral("সাজেশন বদলান"), QStringLiteral("next previous candidate"), g2};
   rows << ShortcutRow{QStringLiteral("Esc"), QStringLiteral("অর্ধেক লেখা শব্দ বাতিল"), QStringLiteral("cancel word"), g2};
   rows << ShortcutRow{QStringLiteral("Tab"), QStringLiteral("শব্দ বসান, Tab যাবে না"), QStringLiteral("commit without tab"), g2};
+  rows << ShortcutRow{QStringLiteral("Space → Tab"), QStringLiteral("পরের শব্দের সাজেশন বসান (↑/↓ দিয়ে বাছুন)"), QStringLiteral("next word prediction"), g2};
   rows << ShortcutRow{QStringLiteral("Esc (ভয়েস)"), QStringLiteral("ভয়েস টাইপিং থামান"), QStringLiteral("stop voice"), g2};
   rows << ShortcutRow{QStringLiteral("!salam"), QStringLiteral("স্নিপেট: শর্টকাট লিখে Space"), QStringLiteral("snippet text expander"), g3};
   rows << ShortcutRow{QStringLiteral("!date  !time"), QStringLiteral("আজকের তারিখ / সময় বাংলায়"), QStringLiteral("date time"), g3};
@@ -83,8 +84,8 @@ WelcomeDialog::WelcomeDialog(QWidget *parent)
     QString detail;
   };
   const QList<Step> steps = {
-      {QStringLiteral("Ctrl+Space"), QStringLiteral("বাংলা ↔ English"),
-       QStringLiteral("ami likhe Space দিন → আমি। ১–৯ চেপে অন্য সাজেশন বেছে নিন।")},
+      {FeatureSettings::languageToggleLabel(), QStringLiteral("বাংলা ↔ English"),
+       QStringLiteral("টুলবারের বাং/EN বোতাম বা ট্রে আইকনে এক ক্লিকেও বদলায়। ami লিখে Space → আমি; Tab চাপলে পরের শব্দ।")},
       {VoiceSettings::hotkey(), QStringLiteral("ভয়েস টাইপিং"),
        QStringLiteral("বলুন, কার্সরের জায়গায় লেখা বসবে। “দাঁড়ি”, “নতুন লাইন” বললে তা-ই হবে।")},
       {hk(T::Clipboard), QStringLiteral("ক্লিপবোর্ড ইতিহাস"),

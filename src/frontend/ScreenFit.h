@@ -28,6 +28,8 @@ public:
 
   static void install();
   static void fit(QWidget *window);
+  /* Saves a resizable window's size for its next opening (1.5.0). */
+  static void rememberSize(QWidget *window);
 
 protected:
   bool eventFilter(QObject *watched, QEvent *event) override;

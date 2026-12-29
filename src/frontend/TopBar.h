@@ -30,6 +30,9 @@ class TopBar;
 class QActionGroup;
 
 class QAction;
+class AutoUpdater;
+class QPushButton;
+class QTimer;
 
 class MatraKiMenu;
 
@@ -79,6 +82,9 @@ public:
 
   /* Developer UI previews (MATRAKI_UI_SHOTS) grab the real layout picker. */
   MatraKiMenu *previewLayoutMenu() const { return layoutMenu; }
+
+  /* Developer previews only. */
+  void previewToggleLanguage() { toggleLanguage(); }
 
 public slots:
   /* Show the toolbar again (tray click, second launch). */
@@ -167,6 +173,13 @@ private:
   QAction *trayMenuClipboard = nullptr;
   QAction *trayMenuSymbols = nullptr;
   /* Per-app language memory (Windows). */
+  /* 1.5.0: Bangla/English switch on the bar and in the tray. */
+  QPushButton *buttonMode = nullptr;
+  bool modeBangla_ = true;
+  void toggleLanguage();
+  void updateModeUi(bool bangla);
+  QIcon trayIconFor(bool bangla) const;
+  QTimer *updateTimer_ = nullptr;
   QString currentApp_;
   bool autoSwitching_ = false;
   void onForegroundApp(quintptr hwnd);
@@ -231,6 +244,7 @@ private:
   void backgroundUpdateCheck();
   void openPendingUpdate();
   MatraKiRelease pendingRelease_;
+  AutoUpdater *autoUpdater_ = nullptr;
 
   void RefreshLayouts();
 

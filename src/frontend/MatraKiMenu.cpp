@@ -90,7 +90,8 @@ MatraKiMenuRow::MatraKiMenuRow(QWidget *parent) : QWidget(parent) {
   m_metaHolder->setFixedWidth(0);
   layout->addWidget(m_metaHolder, 0, Qt::AlignVCenter);
 
-  setFixedHeight(38);
+  /* 1.5.0: Windows 11 menu rhythm (32 px rows, 13 px text). */
+  setFixedHeight(32);
 }
 
 void MatraKiMenuRow::setIcon(const QPixmap &pixmap) {
@@ -103,7 +104,7 @@ void MatraKiMenuRow::setIcon(const QPixmap &pixmap) {
 }
 
 void MatraKiMenuRow::setLabel(const QString &text) {
-  QLabel *label = ensureLabel(m_labelHolder, 14, Qt::AlignLeft | Qt::AlignVCenter);
+  QLabel *label = ensureLabel(m_labelHolder, 13, Qt::AlignLeft | Qt::AlignVCenter);
   label->setText(text);
   label->setTextFormat(Qt::PlainText);
   m_labelColor = paletteColor("text");
@@ -116,7 +117,7 @@ void MatraKiMenuRow::setMeta(const QString &meta) {
     m_metaHolder->setFixedWidth(0);
     return;
   }
-  QLabel *label = ensureLabel(m_metaHolder, 12, Qt::AlignRight | Qt::AlignVCenter);
+  QLabel *label = ensureLabel(m_metaHolder, 11, Qt::AlignRight | Qt::AlignVCenter);
   label->setText(meta);
   label->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
                            .arg(paletteColor("muted").name()));

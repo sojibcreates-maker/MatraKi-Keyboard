@@ -9,6 +9,7 @@
  */
 
 #include "VoiceTypingDialog.h"
+#include "BanglaSpellHighlighter.h"
 #include "MatraKiIcons.h"
 #include "MatraKiLogo.h"
 #include "MatraKiWindowChrome.h"
@@ -126,6 +127,8 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
   editResult_ = new QPlainTextEdit(card_);
   editResult_->setPlaceholderText(QStringLiteral("আপনার বলা কথা এখানে লেখা হবে…"));
   editResult_->setMinimumHeight(90);
+  /* 1.5.0: unknown Bangla words get a thin wavy underline. */
+  new BanglaSpellHighlighter(editResult_->document());
   root->addWidget(editResult_, 1);
 
   lblHotkey_ = new QLabel(card_);

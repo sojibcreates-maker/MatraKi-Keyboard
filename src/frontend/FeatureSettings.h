@@ -76,8 +76,41 @@ inline void setHotkey(Tool t, const QString &value) {
   store().setValue(QString::fromLatin1(info(t).key), normalizeHotkey(value));
 }
 
+/* 1.5.0: the Bangla/English switch. "ctrl+space" (default, like Avro),
+   "f12", or "both". */
+inline QString languageToggleMode() {
+  const QString v = store().value(QStringLiteral("hotkeys/languageToggle"), QStringLiteral("ctrl+space")).toString();
+  return (v == QLatin1String("f12") || v == QLatin1String("both")) ? v : QStringLiteral("ctrl+space");
+}
+inline void setLanguageToggleMode(const QString &v) { store().setValue(QStringLiteral("hotkeys/languageToggle"), v); }
+inline bool languageToggleCtrlSpace() { return languageToggleMode() != QLatin1String("f12"); }
+inline bool languageToggleF12() { return languageToggleMode() != QLatin1String("ctrl+space"); }
+/* Shown in menus and tooltips: "Ctrl+Space", "F12" or "Ctrl+Space / F12". */
+inline QString languageToggleLabel() {
+  const QString m = languageToggleMode();
+  if (m == QLatin1String("f12")) return QStringLiteral("F12");
+  if (m == QLatin1String("both")) return QStringLiteral("Ctrl+Space / F12");
+  return QStringLiteral("Ctrl+Space");
+}
+
 /* Shortcuts MatraKi already owns outside this list. */
 inline QString languageToggleHotkey() { return QStringLiteral("Ctrl+Space"); }
+
+/* 1.5.0: next-word suggestions after Space (Windows; Tab inserts). */
+inline bool nextWordSuggestions() { return store().value(QStringLiteral("smart/nextWord"), true).toBool(); }
+inline void setNextWordSuggestions(bool on) { store().setValue(QStringLiteral("smart/nextWord"), on); }
+
+/* 1.5.0: interface size: "compact" (90 %), "normal" (Windows scaling) or
+   "large" (115 %). Read before the QApplication exists (main.cpp). */
+inline QString uiSize() {
+  const QString v = store().value(QStringLiteral("ui/size"), QStringLiteral("normal")).toString();
+  return (v == QLatin1String("compact") || v == QLatin1String("large")) ? v : QStringLiteral("normal");
+}
+inline void setUiSize(const QString &v) { store().setValue(QStringLiteral("ui/size"), v); }
+
+/* 1.5.0 updates: download + install new versions by themselves. */
+inline bool autoInstallUpdates() { return store().value(QStringLiteral("update/autoInstall"), true).toBool(); }
+inline void setAutoInstallUpdates(bool on) { store().setValue(QStringLiteral("update/autoInstall"), on); }
 
 /* A global shortcut must have a modifier (a bare letter would block
    typing) unless it is a function key. Returns a Bangla reason or "". */
@@ -87,7 +120,8 @@ inline QString hotkeyProblem(const QString &value) {
   if (!VoiceSettings::parseHotkey(value, &mods, &vk)) return QStringLiteral("এই শর্টকাট বোঝা যায়নি");
   const bool fkey = vk >= 0x70 && vk <= 0x87;
   if (!fkey && !(mods & (0x0001 | 0x0002 | 0x0008))) return QStringLiteral("Ctrl, Alt বা Win সহ দিন");
-  if (normalizeHotkey(value) == languageToggleHotkey()) return QStringLiteral("Ctrl+Space বাংলা/English বদলাতে ব্যবহার হয়");
+  if (languageToggleCtrlSpace() && normalizeHotkey(value) == languageToggleHotkey()) return QStringLiteral("Ctrl+Space বাংলা/English বদলাতে ব্যবহার হয়");
+  if (languageToggleF12() && normalizeHotkey(value) == QLatin1String("F12")) return QStringLiteral("F12 বাংলা/English বদলাতে ব্যবহার হয়");
   return QString();
 }
 

@@ -66,7 +66,7 @@ private:
   QColor m_metaColor;
   bool m_checkable = false;
   bool m_checked = false;
-  int m_rowWidth = 284;
+  int m_rowWidth = 260;
 };
 
 /**
@@ -99,7 +99,7 @@ protected:
   void keyPressEvent(QKeyEvent *event) override;
 
 private:
-  int m_rowWidth = 284;
+  int m_rowWidth = 260;
   QList<MatraKiMenuRow *> m_rows;
 };
 

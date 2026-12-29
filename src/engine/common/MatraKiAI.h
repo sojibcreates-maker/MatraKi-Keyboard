@@ -50,6 +50,11 @@ public:
                 loadAiModel(d + "/ai-language-model.json");
                 loadAiModel(d + "/ai-language-model-shard2.json");
             }
+            /* 1.5.0: real Bangla usage statistics (Bangla Wikipedia, CC BY-SA
+               4.0): ~80k word frequencies and ~46k next-word contexts. */
+            if (corpusBigrams_.empty()) {
+                loadCorpusModel(d + "/bn-corpus-model.json");
+            }
         }
 
         // Load user's personal learned transitions on top
@@ -74,6 +79,25 @@ public:
                 static_cast<unsigned char>(s[i + 2]) == 0xBF) {
                 i += 3;
                 continue;
+            }
+            out.push_back(s[i++]);
+        }
+        return out;
+    }
+
+    /* য় ড় ঢ় as one code point (U+09DF/DC/DD), the form of the dictionary
+       and the corpus model; the auto-correct list and many apps use the
+       two-code-point (NFC) spelling. Lookups compare in one form. */
+    static std::string unifyNukta(const std::string &s) {
+        if (s.find("\xe0\xa6\xbc") == std::string::npos) return s;
+        std::string out;
+        out.reserve(s.size());
+        for (size_t i = 0; i < s.size();) {
+            if (i + 6 <= s.size() && s.compare(i + 3, 3, "\xe0\xa6\xbc") == 0) {
+                const std::string base = s.substr(i, 3);
+                if (base == "\xe0\xa6\xaf") { out += "\xe0\xa7\x9f"; i += 6; continue; }
+                if (base == "\xe0\xa6\xa1") { out += "\xe0\xa7\x9c"; i += 6; continue; }
+                if (base == "\xe0\xa6\xa2") { out += "\xe0\xa7\x9d"; i += 6; continue; }
             }
             out.push_back(s[i++]);
         }
@@ -114,6 +138,18 @@ public:
             }
         }
 
+        // 4. Corpus bigrams (real Bangla text). Ranked by count, with a
+        //    floor so a corpus follower outranks the synthetic fillers of
+        //    the generated model unless the user taught something else.
+        auto cit = corpusBigrams_.find(unifyNukta(p1));
+        if (cit != corpusBigrams_.end()) {
+            int rank = 0;
+            for (const auto &kv : cit->second) {
+                scores[kv.first] += 40 + kv.second * 4 - rank * 3;
+                ++rank;
+            }
+        }
+
         std::vector<std::pair<int, std::string>> ranked;
         ranked.reserve(scores.size());
         for (const auto &kv : scores) {
@@ -124,7 +160,11 @@ public:
         });
 
         std::vector<std::string> result;
-        for (size_t i = 0; i < ranked.size() && i < 6; ++i) {
+        std::vector<std::string> seen;
+        for (size_t i = 0; i < ranked.size() && result.size() < 6; ++i) {
+            const std::string key = unifyNukta(ranked[i].second);
+            if (std::find(seen.begin(), seen.end(), key) != seen.end()) continue;
+            seen.push_back(key);
             result.push_back(ranked[i].second);
         }
         return result;
@@ -166,6 +206,50 @@ public:
         return score;
     }
 
+    /* 1.5.0 context ranking: how well @cand fits after @prev1 in real Bangla
+       text (corpus bigram count) and how common it is (log2 frequency). */
+    int corpusBigram(const std::string &prev1, const std::string &cand) const {
+        auto it = corpusBigrams_.find(unifyNukta(cleanInvisible(prev1)));
+        if (it == corpusBigrams_.end()) return 0;
+        const std::string c = unifyNukta(cand);
+        for (const auto &kv : it->second) {
+            if (kv.first == c) return kv.second;
+        }
+        return 0;
+    }
+    int corpusFrequency(const std::string &word) const {
+        auto it = corpusUnigrams_.find(unifyNukta(word));
+        return it == corpusUnigrams_.end() ? 0 : it->second;
+    }
+
+    /* Index of the candidate the context clearly prefers over the first
+       one, or -1. Conservative: it only moves when the evidence is strong,
+       so the phonetic engine's own order wins in every unclear case. */
+    int contextPreferredIndex(const std::vector<std::string> &cands, const std::string &prev1) {
+        ensureLoaded();
+        if (cands.size() < 2) return -1;
+        const std::string first = cleanInvisible(cands[0]);
+        const int firstBi = prev1.empty() ? 0 : corpusBigram(prev1, first);
+        const int firstFreq = corpusFrequency(first);
+        int best = -1;
+        long bestScore = 0;
+        const size_t limit = std::min<size_t>(cands.size(), 6);
+        for (size_t i = 1; i < limit; ++i) {
+            const std::string c = cleanInvisible(cands[i]);
+            if (unifyNukta(c) == unifyNukta(first)) continue;  // same word, other encoding
+            const int bi = prev1.empty() ? 0 : corpusBigram(prev1, c);
+            const int freq = corpusFrequency(c);
+            long score = 0;
+            if (bi >= 4 && bi >= 3 * std::max(1, firstBi) && freq + 1 >= firstFreq) {
+                score = 1000L + bi;  // strong context evidence
+            } else if (firstFreq == 0 && firstBi == 0 && freq >= 9) {
+                score = freq;        // first candidate is not a known word
+            }
+            if (score > bestScore) { bestScore = score; best = static_cast<int>(i); }
+        }
+        return best;
+    }
+
     void learnTransition(const std::string &prev1, const std::string &committed) {
         ensureLoaded();
         const std::string p1 = cleanInvisible(prev1);
@@ -200,6 +284,8 @@ public:
     size_t trigramCount() const { return trigrams_.size(); }
     size_t unigramCount() const { return unigrams_.size(); }
     size_t userLearnedCount() const { return userBigrams_.size(); }
+    size_t corpusContextCount() const { return corpusBigrams_.size(); }
+    size_t corpusWordCount() const { return corpusUnigrams_.size(); }
 
     void flushUserMemory() {
         if (learnCounter_ > 0) saveUserMemory();
@@ -342,6 +428,38 @@ private:
         }
     }
 
+    /* {"unigrams":{"word":log2freq,...},"bigrams":{"w1":{"w2":count,...},...}} */
+    void loadCorpusModel(const std::string &path) {
+        std::ifstream in(path, std::ios::binary);
+        if (!in.is_open()) return;
+        std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        size_t bPos = content.find("\"bigrams\":");
+        if (bPos != std::string::npos) {
+            size_t open = content.find('{', bPos);
+            size_t close = (open != std::string::npos) ? findMatchingBrace(content, open) : std::string::npos;
+            if (close != std::string::npos) parseNestedObject(content, open + 1, close, corpusBigrams_, 8);
+        }
+        size_t uPos = content.find("\"unigrams\":");
+        if (uPos != std::string::npos) {
+            size_t open = content.find('{', uPos);
+            size_t close = (open != std::string::npos) ? content.find('}', open) : std::string::npos;
+            size_t pos = open + 1;
+            while (close != std::string::npos && pos < close) {
+                size_t k1 = content.find('"', pos);
+                if (k1 == std::string::npos || k1 >= close) break;
+                size_t k2 = content.find('"', k1 + 1);
+                if (k2 == std::string::npos || k2 >= close) break;
+                size_t colon = content.find(':', k2);
+                size_t comma = content.find(',', colon);
+                if (comma == std::string::npos || comma > close) comma = close;
+                int v = 0;
+                try { v = std::stoi(content.substr(colon + 1, comma - colon - 1)); } catch (...) {}
+                corpusUnigrams_[content.substr(k1 + 1, k2 - k1 - 1)] = v;
+                pos = comma + 1;
+            }
+        }
+    }
+
     void saveUserMemory() const {
         std::ofstream out(userMemoryPath(), std::ios::trunc);
         if (!out.is_open()) return;
@@ -366,6 +484,8 @@ private:
     NestedMap trigrams_;
     NestedMap userBigrams_;
     std::unordered_map<std::string, int> unigrams_;
+    NestedMap corpusBigrams_;
+    std::unordered_map<std::string, int> corpusUnigrams_;
 };
 
 } // namespace MatraKi

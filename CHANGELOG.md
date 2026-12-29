@@ -1,5 +1,26 @@
 # Change Log
 
+## [1.5.0] - 2026-12-29 — Crash fixes, বাং/EN toggle, compact windows, automatic updates / ক্র্যাশ ঠিক, বাং/EN বাটন, ছোট উইন্ডো ও স্বয়ংক্রিয় আপডেট
+
+### বাংলা
+* **ক্র্যাশ ঠিক করা হয়েছে**: কিছু বাংলা শব্দ (যেমন অটো-কারেক্ট তালিকার শব্দ) লেখার সাথে সাথে মাত্রা-কী বন্ধ হয়ে যেত — এখন আর হয় না। ইউজার ফোল্ডার না থাকলে বা সেটিংস ফাইল নষ্ট হলেও অ্যাপ আর বন্ধ হয় না।
+* **বাংলা ↔ English বদল এখন সবসময় কাজ করে**: টুলবারে নতুন **বাং/EN** বাটন, ট্রে আইকনে বাম-ক্লিক করলেই বদল, আর Ctrl+Space (চাইলে F12 বা দুটোই — সেটিংসে)। কিছুক্ষণ পর শর্টকাট কাজ না করার সমস্যা ঠিক করা হয়েছে, আর মাত্রা-কী-র নিজের উইন্ডো খুললে ভাষা আর নিজে থেকে উল্টে যায় না।
+* **ছোট ও গোছানো উইন্ডো**: সেটিংস, About, লেআউট দেখার উইন্ডো আর পুরো স্ক্রিন ঢেকে দেয় না (১০৮০p ও ১৫০% স্কেলেও ঠিকমতো আঁটে)। লেআউট চার্ট এখন পরিষ্কার (Tiro Bangla, ২× রেজোলিউশন)। সেটিংসে ইন্টারফেসের আকার: ছোট / সাধারণ / বড়।
+* **স্বয়ংক্রিয় আপডেট**: নতুন সংস্করণ এলে মাত্রা-কী নিজেই ব্যাকগ্রাউন্ডে ডাউনলোড করে, SHA-256 মিলিয়ে যাচাই করে, চুপচাপ ইনস্টল করে আবার চালু হয় — ব্রাউজার বা বারবার ক্লিক লাগে না (Windows প্রথমবার একবার অনুমতি চাইতে পারে)। Microsoft Store সংস্করণ Store থেকেই আপডেট হয়।
+* **আরও ভালো সাজেশন**: বাংলা উইকিপিডিয়ার আসল লেখা থেকে শব্দের ব্যবহার ও পরের শব্দের পরিসংখ্যান যোগ হয়েছে, অভিধানে প্রায় ২০,০০০ নতুন শব্দ। Space চাপার পর পরের শব্দের সাজেশন (Tab দিয়ে বসান)।
+* **ভয়েস নোটপ্যাডে বানান-চিহ্ন**: অচেনা বাংলা শব্দের নিচে লাল ঢেউ দাগ।
+* **স্নিপেট**: খোঁজা যায়, আর ফাইল থেকে ইমপোর্ট / ফাইলে এক্সপোর্ট করা যায়।
+
+### English
+* **Crash fixes in the phonetic engine (riti)**: typing a word whose auto-correct entry is already Bangla made the converter slice inside a UTF-8 character and panic, which aborted the whole app; such entries are now used as-is. A missing/read-only user folder or a corrupt selection/auto-correct file no longer aborts either.
+* **Reliable Bangla/English switching**: new **বাং/EN** toolbar button, left-click on the tray icon toggles, and the hotkey can be Ctrl+Space, F12 or both (Settings). The keyboard hook is re-installed every 20 s so Windows can no longer silently drop it, and per-app language memory ignores MatraKi's own windows (opening Settings no longer flips the language).
+* **Compact windows**: dialogs are capped at 78 % × 82 % of the screen (About 520×600, Settings 880×600), menus use 32 px rows, layout charts re-rendered at 2× in Tiro Bangla, and a Compact / Normal / Large interface-size option.
+* **Automatic updates (setup.exe installs)**: the new release is downloaded in the background, its size and SHA-256 checked against `…-windows-SHA256SUMS.txt`, installed silently (Inno Setup) and MatraKi restarts. Windows may ask for UAC approval once. Off in the Microsoft Store (MSIX) build. Users on 1.4.0 still see the normal update prompt for this one release; automatic updates start from 1.5.0.
+* **Better suggestions**: word frequencies and next-word pairs from the Bangla Wikipedia (CC BY-SA 4.0, see `data/LICENSE-bn-corpus.md`), ~19,800 new dictionary words, optional next-word suggestions after Space (Tab inserts).
+* **Spell underline** in the voice notepad for unknown Bangla words.
+* **Snippets**: search, import and export.
+* CI: every Windows release now carries `MatraKi-Keyboard-<ver>-windows-SHA256SUMS.txt`, and the Windows update feed is written only after the packages are uploaded.
+
 ## [1.4.0] - 2026-12-28 — Clipboard history, emoji & symbols, convert selected text, smarter suggestions, Microsoft Store build / ক্লিপবোর্ড ইতিহাস, ইমোজি ও চিহ্ন, সিলেক্ট করা লেখা রূপান্তর, স্মার্ট সাজেশন, Microsoft Store
 
 ### বাংলা

@@ -89,19 +89,21 @@ void AboutDialog::applyTheme() {
   /* Section 1: AI Phonetic & Language Intelligence */
   ui->sec1Body->setText(
       QStringLiteral(
-          "<div style=\"font-size:13px; line-height:1.65; color:%1;\">"
-          "<p style=\"margin-bottom:8px;\">• Massive trained vocabulary — high-frequency Bangla words with smart agglutinative suffix stemming ("
+          "<div style=\"font-size:13px; line-height:1.4; color:%1;\">"
+          "<p style=\"margin-bottom:6px;\">• 179,281-word phonetic dictionary (19,854 new words in 1.5 from real Bangla text) with suffix stemming ("
           "<span style=\"%2\">করেছি</span> <span style=\"%2\">যাবে</span> <span style=\"%2\">করবে</span>).</p>"
-          "<p style=\"margin-bottom:8px;\">• Context-aware next-word prediction — natural follow-ups right after pressing Space, ranked by subject pronoun concordance ("
-          "<span style=\"%2\">আমি করছি</span>, <span style=\"%2\">তুমি করছ</span>).</p>"
-          "<p>• Bangla Academy spelling &amp; grammar engine — auto-corrects common Nattabidhi, Shattabidhi and vowel-length errors.</p>"
+          "<p style=\"margin-bottom:6px;\">• Next-word suggestions from 45,753 real Bangla contexts (155k word pairs) — after Space, <b>Tab</b> inserts ("
+          "<span style=\"%2\">শুভ → জন্মদিন</span>, <span style=\"%2\">ঢাকা → বিশ্ববিদ্যালয়</span>).</p>"
+          "<p style=\"margin-bottom:6px;\">• Context pick — the spelling that fits the previous word is pre-selected; words you type often come first.</p>"
+          "<p style=\"margin-bottom:6px;\">• Bangla Academy spelling &amp; grammar engine — auto-corrects common Nattabidhi, Shattabidhi and vowel-length errors.</p>"
+          "<p style=\"font-size:11px;\">Word &amp; word-pair statistics: Bangla Wikipedia, CC BY-SA 4.0 (Wikipedia contributors).</p>"
           "</div>")
           .arg(p.text, kbdStyle));
 
   /* Section 2: Smart Productivity Tools */
   ui->sec2Body->setText(
       QStringLiteral(
-          "<div style=\"font-size:13px; line-height:1.65; color:%1;\">"
+          "<div style=\"font-size:13px; line-height:1.4; color:%1;\">"
           "<p style=\"margin-bottom:8px;\">• Live calculator &amp; unit converter — evaluate math inline and convert units instantly ("
           "<span style=\"%2\">=10km_→_km</span>).</p>"
           "<p style=\"margin-bottom:8px;\">• Instant chat &amp; Islamic snippets — type <span style=\"%2\">islam</span>, "
@@ -116,7 +118,7 @@ void AboutDialog::applyTheme() {
       QStringLiteral(
           "<div style=\"font-size:12px; color:%1;\">"
           "<b style=\"color:%2;\">Shortcuts:</b> &nbsp; "
-          "<span style=\"%3\">Ctrl+Space</span> Toggle Bangla/English &nbsp;·&nbsp; "
+          "<span style=\"%3\">Ctrl+Space</span> / tray click: Bangla ⇄ English &nbsp;·&nbsp; "
           "<b style=\"color:%2;\">Double Space</b> দাঁড়ি (।) &nbsp;·&nbsp; "
           "<span style=\"%3\">Tab</span>/<span style=\"%3\">Arrows</span> Select &nbsp;·&nbsp; "
           "<span style=\"%3\">1–9</span> Pick snippet"
