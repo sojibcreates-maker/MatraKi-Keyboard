@@ -120,7 +120,6 @@ var
   ChkDesktop, ChkAutostart, ChkUpdates, ChkOsk: TNewCheckBox;
   InstallTitle: TNewStaticText;
   FinishTick: TBitmapImage;
-  FinishTips: TPanel;
   FinishHeadY, FinishLabelY, FinishRunY, FinishRunX, FinishRunW: Integer;
 
 { ------------------------------------------------------------------ }

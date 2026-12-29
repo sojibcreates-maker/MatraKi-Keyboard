@@ -49,17 +49,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem out
       - name: Screen info
-        shell: pwsh
+        shell: powershell
         run: |
           Add-Type -AssemblyName System.Windows.Forms
           [System.Windows.Forms.Screen]::PrimaryScreen | Format-List
       - name: Capture at 100 %
-        shell: pwsh
+        shell: powershell
         run: |
           $setup = (Get-ChildItem out/*-setup.exe)[0].FullName
           ./packaging/windows/installer-shots.ps1 -Setup $setup -Out "$PWD/shots" -Tag 100
       - name: Silent install still works (auto-updater flags)
-        shell: pwsh
+        shell: powershell
         run: |
           $setup = (Get-ChildItem out/*-setup.exe)[0].FullName
           $p = Start-Process -FilePath $setup -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -PassThru -Wait
@@ -71,7 +71,7 @@ jobs:
           Write-Host "uninstall key OK: $($k.DisplayName) $($k.DisplayVersion) at $($k.InstallLocation)"
           Get-Process -Name MatraKi -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Capture at 150 %
-        shell: pwsh
+        shell: powershell
         continue-on-error: true
         run: |
           ./packaging/windows/set-dpi.ps1 -Percent 150

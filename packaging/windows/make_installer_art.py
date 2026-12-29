@@ -7,13 +7,28 @@ step and each Windows scale factor, plus the green tick of the last page and
 the feature bullet. Bangla in Tiro Bangla Regular (bundled), Latin in Segoe
 UI when present (Windows runner), else a bundled-free fallback.
 
+Bangla needs a shaping engine (Pillow with Raqm). Windows wheels of Pillow
+have no Raqm, so the Bangla artwork is rendered once on Linux and kept as
+PNG in packaging/windows/art/ (make_installer_art.py <repo> --png); the
+build only converts those to BMP and prints the version line (Latin):
+
 Usage: make_installer_art.py <repo root> <out dir> <version>
+       make_installer_art.py <repo root> --png
 """
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-root, out, ver = sys.argv[1], sys.argv[2], sys.argv[3]
+root = sys.argv[1]
+PNG_MODE = sys.argv[2] == "--png"
+ART = os.path.join(root, "packaging/windows/art")
+if PNG_MODE:
+    out, ver = ART, None
+    from PIL import features
+    if not features.check("raqm"):
+        sys.exit("Pillow without Raqm cannot shape Bangla; run on Linux with libraqm")
+else:
+    out, ver = sys.argv[2], sys.argv[3]
 os.makedirs(out, exist_ok=True)
 TIRO = os.path.join(root, "src/frontend/fonts/TiroBangla-Regular.ttf")
 LATIN = None
@@ -79,8 +94,13 @@ def sidebar(step, s):
         d.text((56 * S, y - 4 * S), bn, font=font(TIRO, 15 * S), fill=TXT if act else SUB)
         d.text((56 * S, y + 17 * S), en, font=font(LATIN, 9 * S), fill=SUB)
         y += 52 * S
-    d.text((22 * S, (SH - 34) * S), f"v{ver} · GPL-3.0 · free", font=font(LATIN, 9 * S), fill=SUB)
     return im.resize((W, H), Image.LANCZOS)
+
+def footer(im, s):
+    """Version line (Latin only: no shaping needed)."""
+    d = ImageDraw.Draw(im)
+    d.text((22 * s, (SH - 34) * s), f"v{ver} · GPL-3.0 · free", font=font(LATIN, 9 * s), fill=SUB)
+    return im
 
 def tick(s):
     k = 3
@@ -102,15 +122,29 @@ def dot(s):
     d.ellipse([m, m, n * k - m, n * k - m], fill=BLUE)
     return im.resize((n, n), Image.LANCZOS)
 
-for pct in (100, 125, 150, 175, 200):
+SCALES = (100, 125, 150, 175, 200)
+if PNG_MODE:
+    for pct in SCALES:
+        s = pct / 100.0
+        for st in range(4):
+            sidebar(st, s).save(os.path.join(out, f"sidebar{st + 1}-{pct}.png"), optimize=True)
+        tick(s).save(os.path.join(out, f"tick-{pct}.png"), optimize=True)
+        dot(s).save(os.path.join(out, f"dot-{pct}.png"), optimize=True)
+    print("png ->", out)
+    sys.exit(0)
+
+for pct in SCALES:
     s = pct / 100.0
     for st in range(4):
-        sidebar(st, s).save(os.path.join(out, f"sidebar{st + 1}-{pct}.bmp"))
-    tick(s).save(os.path.join(out, f"tick-{pct}.bmp"))
-    dot(s).save(os.path.join(out, f"dot-{pct}.bmp"))
-# preview of the 100 % set for review
+        src = os.path.join(ART, f"sidebar{st + 1}-{pct}.png")
+        im = Image.open(src).convert("RGB") if os.path.exists(src) else sidebar(st, s)
+        footer(im, s).save(os.path.join(out, f"sidebar{st + 1}-{pct}.bmp"))
+    for name, fn in (("tick", tick), ("dot", dot)):
+        src = os.path.join(ART, f"{name}-{pct}.png")
+        im = Image.open(src).convert("RGB") if os.path.exists(src) else fn(s)
+        im.save(os.path.join(out, f"{name}-{pct}.bmp"))
 prev = Image.new("RGB", (SW * 4 + 50, SH + 20), (200, 205, 210))
 for st in range(4):
-    prev.paste(sidebar(st, 1.0), (10 + st * (SW + 10), 10))
+    prev.paste(Image.open(os.path.join(out, f"sidebar{st + 1}-100.bmp")), (10 + st * (SW + 10), 10))
 prev.save(os.path.join(out, "preview-sidebars.png"))
 print("art ->", out)
