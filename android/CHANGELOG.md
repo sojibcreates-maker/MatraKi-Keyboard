@@ -1,3 +1,6 @@
+## 4.0.1 (2026-12-29)
+- Fixed: the app closed right after opening when the intro's «Skip» / last button was tapped (VelocityTracker recycled twice).
+
 # MatraKi v4.0 (versionCode 38), 2026-12-29
 
 ## v4.0 (code 38) · 2026-12-29
