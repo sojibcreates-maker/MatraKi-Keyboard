@@ -9,6 +9,7 @@
  */
 
 #include "VoiceTypingDialog.h"
+#include "SpeechMap.h"
 #include "BanglaSpellHighlighter.h"
 #include "MatraKiIcons.h"
 #include "MatraKiLogo.h"
@@ -324,8 +325,10 @@ void VoiceTypingDialog::startRecording() {
 
 void VoiceTypingDialog::stopRecording() { rec_->stop(); }
 
-void VoiceTypingDialog::appendRecognizedText(const QString &text) {
-  if (text.isEmpty()) return;
+void VoiceTypingDialog::appendRecognizedText(const QString &heard) {
+  if (heard.isEmpty()) return;
+  /* 1.6.0 speech mapping. */
+  const QString text = SpeechMap::apply(heard, SpeechMap::cached());
   editResult_->moveCursor(QTextCursor::End);
   if (!editResult_->document()->isEmpty()) editResult_->insertPlainText(QStringLiteral(" "));
   editResult_->insertPlainText(text);

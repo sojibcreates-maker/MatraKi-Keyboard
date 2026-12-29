@@ -70,6 +70,9 @@ signals:
   void showShortcutsRequested();
   /* "এখন চেক করুন" (1.5.0 update card). */
   void checkUpdatesRequested();
+  /* 1.6.0: a tool window changed something the toolbar shows (look,
+     restored backup, new layout, online switches). */
+  void advancedChanged();
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -126,6 +129,12 @@ private:
   bool m_packaged = false;
   int m_startupState = -1;  // packaged build: StartupTask state
   void buildToolsCard();
+  /* 1.6.0 card */
+  void buildV160Card();
+  QComboBox *m_topbarMode = nullptr;
+  MatraKiToggle *m_recentSentences = nullptr;
+  MatraKiToggle *m_spell = nullptr;
+  MatraKiToggle *m_oskOnStart = nullptr;
   bool validateHotkeys();
 
   /* Build the switch widgets and drop them into their placeholders. */

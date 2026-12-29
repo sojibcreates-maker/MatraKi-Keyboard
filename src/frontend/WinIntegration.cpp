@@ -422,6 +422,56 @@ bool caretRect(QRect *logicalRect) {
 #endif
 }
 
+bool focusIsPassword() {
+#ifdef _WIN32
+  HWND fg = GetForegroundWindow();
+  if (!fg) return false;
+  GUITHREADINFO gti;
+  ZeroMemory(&gti, sizeof(gti));
+  gti.cbSize = sizeof(gti);
+  const DWORD tid = GetWindowThreadProcessId(fg, nullptr);
+  if (!tid || !GetGUIThreadInfo(tid, &gti)) return false;
+  HWND focus = gti.hwndFocus ? gti.hwndFocus : fg;
+  if (GetWindowLongPtrW(focus, GWL_STYLE) & ES_PASSWORD) {
+    wchar_t cls[32] = {0};
+    GetClassNameW(focus, cls, 31);
+    if (_wcsnicmp(cls, L"Edit", 4) == 0 || wcsstr(cls, L"EDIT") || wcsstr(cls, L"Edit")) return true;
+  }
+  bool protectedField = false;
+  IAccessible *acc = nullptr;
+  if (SUCCEEDED(AccessibleObjectFromWindow(focus, static_cast<DWORD>(OBJID_CLIENT), IID_IAccessible,
+                                           reinterpret_cast<void **>(&acc))) && acc) {
+    VARIANT f;
+    VariantInit(&f);
+    if (SUCCEEDED(acc->get_accFocus(&f))) {
+      IAccessible *target = acc;
+      VARIANT child;
+      VariantInit(&child);
+      child.vt = VT_I4;
+      child.lVal = CHILDID_SELF;
+      IAccessible *focusedObj = nullptr;
+      if (f.vt == VT_DISPATCH && f.pdispVal) {
+        if (SUCCEEDED(f.pdispVal->QueryInterface(IID_IAccessible, reinterpret_cast<void **>(&focusedObj))) && focusedObj)
+          target = focusedObj;
+      } else if (f.vt == VT_I4) {
+        child.lVal = f.lVal;
+      }
+      VARIANT state;
+      VariantInit(&state);
+      if (SUCCEEDED(target->get_accState(child, &state)) && state.vt == VT_I4)
+        protectedField = (state.lVal & STATE_SYSTEM_PROTECTED) != 0;
+      VariantClear(&state);
+      if (focusedObj) focusedObj->Release();
+    }
+    VariantClear(&f);
+    acc->Release();
+  }
+  return protectedField;
+#else
+  return false;
+#endif
+}
+
 QRect windowRect(quintptr hwnd) {
 #ifdef _WIN32
   RECT r;

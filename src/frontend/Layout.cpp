@@ -23,6 +23,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
+#include <QDateTime>
+#include <QHash>
 #include "Layout.h"
 #include "Settings.h"
 #include "FileSystem.h"
@@ -115,13 +117,24 @@ LayoutList Layout::searchLayoutsEx(QDir dir) {
   for (const QFileInfo &info : flist) {
     if (isKnownDataFile(info.fileName()) || info.size() > kMaxLayoutFileSize) continue;
 
-    QFile file(info.absoluteFilePath());
-    if (!file.open(QIODevice::ReadOnly)) continue;
-    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
-    file.close();
-
-    const QJsonObject layout = root.value("info").toObject().value("layout").toObject();
-    const QString name = layout.value("name").toString().trimmed();
+    /* 1.6.0: names are cached by path + size + time, so refreshing the
+       layout menu (theme switch, a saved layout) does not parse every file
+       again on the UI thread. */
+    struct Cached { qint64 size; QDateTime mtime; QString name; };
+    static QHash<QString, Cached> cache;
+    const QString path = info.absoluteFilePath();
+    QString name;
+    auto hit = cache.constFind(path);
+    if (hit != cache.constEnd() && hit->size == info.size() && hit->mtime == info.lastModified()) {
+      name = hit->name;
+    } else {
+      QFile file(path);
+      if (!file.open(QIODevice::ReadOnly)) continue;
+      const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+      file.close();
+      name = root.value("info").toObject().value("layout").toObject().value("name").toString().trimmed();
+      cache.insert(path, Cached{info.size(), info.lastModified(), name});
+    }
     if (name.isEmpty()) continue; // not a layout file
 
     // A user layout with the same name replaces the bundled one.

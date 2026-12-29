@@ -60,7 +60,14 @@ public:
     Clock,
     Wand,
     Check,
-    Mic
+    Mic,
+    /* 1.6.0 compact toolbar */
+    Pause,
+    Play,
+    Clipboard,
+    Notes,
+    Menu,
+    Backup
   };
 
   /**

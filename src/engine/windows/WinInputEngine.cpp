@@ -15,6 +15,11 @@
 #include "CandidateLogic.h"
 #include "CandidatePopup.h"
 #include "WinIntegration.h"
+#include "BanglaSpellHighlighter.h"
+#include "FeatureSettings.h"
+#include "OnlineSuggest.h"
+#include "SpellSuggest.h"
+#include "../common/RecentSentences.h"
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -27,6 +32,8 @@
 #endif
 #include <windows.h>
 #include <bitset>
+#include <algorithm>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -124,6 +131,20 @@ struct WinInputEngine::Impl {
     bool vertical = true;
     bool refreshQueued = false;
     WinInputEngine *owner = nullptr;
+    /* 1.6.0 */
+    QPointer<QWidget> overlay;      // on-screen keyboard
+    bool forceShift = false;        // on-screen keyboard Shift
+    size_t baseCount = 0;           // candidates from the engine; the rest are added
+    std::vector<int> marks;         // CandidatePopup::Mark per candidate
+    std::string googleFor;          // raw word the Google list belongs to
+    std::vector<std::string> googleList;
+    std::string aiFor;              // sentence the Gemini list belongs to
+    std::vector<std::string> aiList;
+    std::string sentence;           // the sentence typed so far (UTF-8)
+    std::string sentenceDone;       // completion offered for this prefix
+    bool password = false;          // focused field is a password field
+    HWND passwordFor = nullptr;     // window the flag was read for
+    QTimer *aiTimer = nullptr;
 
     bool composing() const { return core.hasActiveSession() || !activePreedit.empty(); }
 
@@ -132,6 +153,7 @@ struct WinInputEngine::Impl {
        focus (a click, another window, Ctrl+key, Home/End …): backspaces
        sent after that would delete the wrong text. */
     void forget() {
+        sentence.clear();
         core.reset();
         activePreedit.clear();
         candidates.clear();
@@ -161,6 +183,8 @@ struct WinInputEngine::Impl {
             popup->hide();
             return;
         }
+        if (composing()) isPasswordField();
+        augment();
         QStringList q;
         for (const auto &c : candidates) q << QString::fromUtf8(c.c_str());
         QString header;
@@ -170,6 +194,7 @@ struct WinInputEngine::Impl {
         else header = QString::fromStdWString(activePreedit);
         popup->setVertical(vertical);
         popup->setContent(header, q, selectedIndex);
+        popup->setMarks(QVector<int>(marks.begin(), marks.end()));
         QRect caret;
         if (WinIntegration::caretRect(&caret)) popup->placeNear(caret);
         else if (!popup->isVisible()) popup->placeFallback();
@@ -204,6 +229,7 @@ struct WinInputEngine::Impl {
     void applyResult(const MatraKi::CoreResult &res) {
         smart = core.isSmartMode();
         candidates = res.candidates;
+        baseCount = candidates.size();
         selectedIndex = MatraKi::CandidateKeys::initialSelection(core.rawInput(), res.selectedIndex, candidates.size());
         navigated = false;
         if (!core.hasActiveSession()) {
@@ -225,6 +251,7 @@ struct WinInputEngine::Impl {
         else chosen = smart ? core.rawInput() : QString::fromStdWString(activePreedit).toUtf8().toStdString();
         const std::string finalStr = core.commitCandidate(idx, chosen);
         const bool sent = replacePreedit(finalStr);
+        noteSentence(finalStr);
         activePreedit.clear();
         candidates.clear();
         selectedIndex = -1;
@@ -252,22 +279,185 @@ struct WinInputEngine::Impl {
             candidates.push_back(w);
             if (candidates.size() >= 5) break;
         }
+        /* 1.6.0: the rest of a sentence typed before, first. */
+        sentenceDone.clear();
+        if (!password && MatraKi::RecentSentences::instance().enabled()) {
+            const auto full = MatraKi::RecentSentences::instance().complete(sentence, 1);
+            if (!full.empty()) {
+                const std::string rest = MatraKi::RecentSentences::remainder(full.front(), sentence);
+                if (!rest.empty()) {
+                    sentenceDone = rest;
+                    candidates.insert(candidates.begin(), rest);
+                }
+            }
+        }
+        baseCount = candidates.size();
         selectedIndex = candidates.empty() ? -1 : 0;
-        predicting = !candidates.empty();
+        predicting = !candidates.empty() || OnlineSettings::geminiEnabled();
         compWnd = predicting ? GetForegroundWindow() : nullptr;
+        requestAi();
         schedulePopup();
+    }
+
+    /* ---- 1.6.0 helpers ---------------------------------------------- */
+
+    bool isPasswordField() {
+        HWND fg = GetForegroundWindow();
+        if (fg != passwordFor) {
+            passwordFor = fg;
+            password = WinIntegration::focusIsPassword();
+        }
+        return password;
+    }
+
+    static bool endsSentence(const std::string &s) {
+        static const char *ends[] = {"\xE0\xA5\xA4", "?", "!", "."};  // । ? ! .
+        for (const char *e : ends) {
+            const size_t n = std::strlen(e);
+            if (s.size() >= n && s.compare(s.size() - n, n, e) == 0) return true;
+        }
+        return false;
+    }
+
+    void noteSentence(const std::string &word) {
+        if (word.empty() || password) return;
+        if (!sentence.empty()) sentence.push_back(' ');
+        sentence += word;
+        if (sentence.size() > 600) sentence.clear();
+        if (endsSentence(word)) finishSentence();
+    }
+
+    void finishSentence() {
+        if (!sentence.empty() && !password && owner) {
+            /* Saved on the next turn: never write a file inside the hook. */
+            const std::string s = sentence;
+            QMetaObject::invokeMethod(owner, [s]() { MatraKi::RecentSentences::instance().add(s); }, Qt::QueuedConnection);
+        }
+        sentence.clear();
+        aiList.clear();
+        aiFor.clear();
+    }
+
+    /* Engine candidates + spelling marks / corrections + Google (typing) or
+       recent sentence + Gemini (next words). Idempotent: called before
+       every repaint; the added part is rebuilt from the stored lists. */
+    void augment() {
+        if (candidates.size() > baseCount) candidates.resize(baseCount);
+        marks.assign(candidates.size(), 0);
+        if (predicting) {
+            if (!sentenceDone.empty() && !candidates.empty() && candidates.front() == sentenceDone) marks[0] = 5;  // Sentence
+            if (aiFor == sentence && !aiList.empty()) {
+                for (const auto &w : aiList) {
+                    if (candidates.size() >= 8) break;
+                    if (std::find(candidates.begin(), candidates.end(), w) != candidates.end()) continue;
+                    candidates.push_back(w);
+                    marks.push_back(4);  // AI
+                }
+            }
+            if (selectedIndex < 0 && !candidates.empty()) selectedIndex = 0;
+            return;
+        }
+        if (smart || !composing()) return;
+        /* spelling */
+        if (FeatureSettings::spellInPopup() && BanglaSpellHighlighter::isLoaded()) {
+            std::string corrFor;
+            for (size_t i = 0; i < baseCount; ++i) {
+                const QString w = QString::fromUtf8(candidates[i].c_str());
+                if (!SpellSuggest::isCheckable(w)) continue;
+                if (!BanglaSpellHighlighter::isKnown(w)) {
+                    marks[i] = 1;  // Misspelled
+                    if (static_cast<int>(i) == qMax(0, selectedIndex)) corrFor = candidates[i];
+                }
+            }
+            if (!corrFor.empty()) {
+                const QStringList fixes = SpellSuggest::corrections(
+                    QString::fromUtf8(corrFor.c_str()), [](const QString &w) { return BanglaSpellHighlighter::isKnown(w); }, 2);
+                for (const QString &f : fixes) {
+                    const std::string s = f.toUtf8().toStdString();
+                    if (std::find(candidates.begin(), candidates.end(), s) != candidates.end()) continue;
+                    candidates.push_back(s);
+                    marks.push_back(2);  // Correction
+                }
+            }
+        }
+        /* Google (opt-in, never for a password field) */
+        const std::string raw = core.rawInput();
+        if (OnlineSettings::googleEnabled() && !isPasswordField()) {
+            if (googleFor == raw) {
+                for (const auto &w : googleList) {
+                    if (candidates.size() >= 9) break;
+                    if (std::find(candidates.begin(), candidates.end(), w) != candidates.end()) continue;
+                    candidates.push_back(w);
+                    marks.push_back(3);  // Google
+                }
+            } else {
+                requestGoogle(raw);
+            }
+        }
+        if (selectedIndex >= static_cast<int>(candidates.size())) selectedIndex = static_cast<int>(candidates.size()) - 1;
+    }
+
+    void requestGoogle(const std::string &raw) {
+        if (!owner) return;
+        const QString word = QString::fromStdString(raw);
+        if (!OnlineParse::isSendableWord(word)) return;
+        QPointer<WinInputEngine> self(owner);
+        OnlineSuggest::instance().google(word, [this, self, raw](const QStringList &list) {
+            if (!self || core.rawInput() != raw || !composing()) return;
+            googleFor = raw;
+            googleList.clear();
+            for (const QString &s : list) googleList.push_back(s.toUtf8().toStdString());
+            schedulePopup();
+        });
+    }
+
+    void requestAi() {
+        if (!owner || !OnlineSettings::geminiEnabled() || password) return;
+        if (MatraKi::RecentSentences::wordCount(sentence) < 2) return;
+        if (!aiTimer) {
+            aiTimer = new QTimer(owner);
+            aiTimer->setSingleShot(true);
+            aiTimer->setInterval(450);
+            QObject::connect(aiTimer, &QTimer::timeout, owner, [this]() {
+                if (!predicting || isPasswordField()) return;
+                const std::string s = sentence;
+                QPointer<WinInputEngine> self(owner);
+                OnlineSuggest::instance().geminiNext(QString::fromUtf8(s.c_str()), [this, self, s](const QStringList &list) {
+                    if (!self || !predicting || sentence != s) return;
+                    aiFor = s;
+                    aiList.clear();
+                    for (const QString &w : list) aiList.push_back(w.toUtf8().toStdString());
+                    schedulePopup();
+                });
+            });
+        }
+        aiTimer->start();
     }
 
     void insertPrediction(int index) {
         if (index < 0 || static_cast<size_t>(index) >= candidates.size()) return;
         const std::string w = candidates[static_cast<size_t>(index)];
+        const int mark = static_cast<size_t>(index) < marks.size() ? marks[static_cast<size_t>(index)] : 0;
         predicting = false;
         candidates.clear();
+        marks.clear();
+        baseCount = 0;
         selectedIndex = -1;
         compWnd = nullptr;
-        sendUnicodeUtf16(QString::fromUtf8(w.c_str()).append(QLatin1Char(' ')).toStdWString());
-        core.notePredictionUsed(w);
+        const bool phrase = mark == 5 || w.find(' ') != std::string::npos;
+        /* A finished sentence gets no trailing space after its full stop. */
+        const bool endsSent = endsSentence(w);
+        sendUnicodeUtf16(QString::fromUtf8(w.c_str()).append(endsSent ? QString() : QStringLiteral(" ")).toStdWString());
+        if (!phrase) core.notePredictionUsed(w);
+        noteSentence(w);
         schedulePopup();
+    }
+
+    bool overOverlay(long x, long y) const {
+        if (!overlay || !overlay->isVisible()) return false;
+        RECT r;
+        if (!GetWindowRect(reinterpret_cast<HWND>(overlay->winId()), &r)) return false;
+        return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
     }
 
     /* Physical screen point over the suggestion window? */
@@ -335,8 +525,9 @@ static LRESULT CALLBACK lowLevelMouseProc(int nCode, WPARAM wParam, LPARAM lPara
 void WinInputEngine::processHookMouseDown(long x, long y) {
     if (!d) return;
     if (!d->composing() && !d->predicting) return;
-    /* A click on a suggestion is handled by the window itself. */
-    if (d->overPopup(x, y)) return;
+    /* A click on a suggestion is handled by the window itself; a click on
+       the on-screen keyboard types into the same word. */
+    if (d->overPopup(x, y) || d->overOverlay(x, y)) return;
     /* Anywhere else the caret may move: the word stays as typed. Done on
        the next turn so the hook returns at once. */
     QMetaObject::invokeMethod(this, [this]() { endComposition(); }, Qt::QueuedConnection);
@@ -375,6 +566,12 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
         d->capsHeld = keyDown;
     }
 
+    /* 1.6.0: light the key on the on-screen keyboard (next turn). */
+    if (keyEcho_ && !injected) {
+        QMetaObject::invokeMethod(this, [this, vkCode, keyDown]() { emit physicalKey(vkCode, keyDown); },
+                                  Qt::QueuedConnection);
+    }
+
     /* The key-up of a swallowed key is swallowed too, so the app never
        sees a lone release (some web forms act on the Enter key-up). */
     if (!keyDown) {
@@ -385,6 +582,8 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
         return false;
     }
     if (injected) return false;
+    /* 1.6.0 pause: MatraKi steps aside completely. */
+    if (paused_) return false;
 
     auto swallow = [this, vkCode]() {
         if (vkCode < 256) d->swallowUp.set(vkCode);
@@ -393,7 +592,7 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
 
     const bool ctrlDown = d->ctrl.effective(VK_CONTROL);
     const bool altDown = d->alt.effective(VK_MENU);
-    const bool shiftDown = d->shift.effective(VK_SHIFT);
+    const bool shiftDown = d->shift.effective(VK_SHIFT) || d->forceShift;
     const bool winDown = d->win.effective(VK_LWIN) || d->win.effective(VK_RWIN);
 
     /* Global Bangla/English switch (Ctrl+Space by default, F12 optional).
@@ -450,6 +649,11 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
 
     if (!isBanglaMode()) return false;
 
+    if (!d->composing()) {
+        if (vkCode == VK_RETURN) d->finishSentence();
+        else if (vkCode == VK_BACK || vkCode == VK_DELETE) d->sentence.clear();
+    }
+
     if (ctrlDown || altDown || winDown) {
         /* Ctrl+A / Ctrl+V / Ctrl+Z, Alt+Tab, Win+… and MatraKi's own tool
            shortcuts change the text or the focus: end the word as typed. */
@@ -485,6 +689,7 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
                    gives the app its Enter (after the committed text). */
                 const bool keep = d->navigated || (d->smart && d->selectedIndex >= 0);
                 const bool sent = d->commitActive(d->selectedIndex);
+                if (!keep) d->finishSentence();
                 if (keep) return swallow();
                 if (sent) {
                     sendUnicodeUtf16(L"\n");
@@ -550,7 +755,10 @@ bool WinInputEngine::processHookKey(unsigned int vkCode, unsigned int scanCode, 
         const bool starting = !d->composing();
         auto res = d->core.handleAsciiKey(ascii, shiftDown);
         if (res.handled) {
-            if (starting) d->compWnd = fg;
+            if (starting) {
+                d->compWnd = fg;
+                d->passwordFor = nullptr;  // read the field again for this word
+            }
             d->applyResult(res);
             return swallow();
         }
@@ -693,6 +901,68 @@ void WinInputEngine::setLayoutFile(const QString &layoutFile) {
         d->layoutFile = layoutFile.toUtf8().toStdString();
         d->core.updateLayout(d->layoutFile);
     }
+}
+
+void WinInputEngine::setPaused(bool paused) {
+    if (paused_ == paused) return;
+    if (paused && d) {
+        if (d->composing()) {
+            if (d->compWnd && GetForegroundWindow() == d->compWnd) d->commitActive(d->selectedIndex);
+            else d->forget();
+        }
+        d->predicting = false;
+        d->candidates.clear();
+        d->schedulePopup();
+    }
+    paused_ = paused;
+}
+
+void WinInputEngine::setOverlayWindow(QWidget *w) {
+    if (d) d->overlay = w;
+}
+
+void WinInputEngine::injectKey(unsigned int vk, bool shift, const QString &text) {
+    if (!d) return;
+    auto sendVk = [](unsigned int key, bool withShift) {
+        std::vector<INPUT> in;
+        auto push = [&in](WORD k, bool up) {
+            INPUT i{};
+            i.type = INPUT_KEYBOARD;
+            i.ki.wVk = k;
+            i.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+            if (k == VK_LEFT || k == VK_RIGHT) i.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+            i.ki.dwExtraInfo = kMarker;
+            in.push_back(i);
+        };
+        if (withShift) push(VK_SHIFT, false);
+        push(static_cast<WORD>(key), false);
+        push(static_cast<WORD>(key), true);
+        if (withShift) push(VK_SHIFT, true);
+        SendInput(static_cast<UINT>(in.size()), in.data(), sizeof(INPUT));
+    };
+    if (!text.isEmpty()) {
+        /* AltGr letter of a fixed layout: the word so far stays, the
+           letter is typed as it is. */
+        if (d->composing()) {
+            if (d->compWnd && GetForegroundWindow() == d->compWnd) d->commitActive(d->selectedIndex);
+            else d->forget();
+        }
+        sendUnicodeUtf16(text.toStdWString());
+        return;
+    }
+    if (paused_ || !isBanglaMode()) {
+        sendVk(vk, shift);
+        return;
+    }
+    const unsigned int scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+    d->forceShift = shift;
+    const bool handled = processHookKey(vk, scan, true, false);
+    processHookKey(vk, scan, false, false);
+    d->forceShift = false;
+    /* Keys the engine left alone (Space after a commit that sent nothing,
+       Enter, arrows, Backspace with no word …) reach the app as a normal
+       key press, marked so the hook ignores them. */
+    if (!handled) sendVk(vk, shift);
 }
 
 #endif // _WIN32

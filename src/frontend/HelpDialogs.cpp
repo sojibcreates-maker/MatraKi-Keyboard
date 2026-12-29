@@ -52,6 +52,8 @@ QList<ShortcutRow> allShortcuts() {
   rows << ShortcutRow{hk(T::ConvertBijoy), QStringLiteral("সিলেক্ট করা লেখা বিজয় ↔ ইউনিকোড"), QStringLiteral("convert selected bijoy sutonnymj unicode"), g1};
   rows << ShortcutRow{hk(T::ConvertBanglish), QStringLiteral("সিলেক্ট করা বাংলিশ → বাংলা"), QStringLiteral("convert selected banglish phonetic"), g1};
   rows << ShortcutRow{hk(T::Shortcuts), QStringLiteral("এই শর্টকাট তালিকা"), QStringLiteral("shortcuts help sheet"), g1};
+  rows << ShortcutRow{hk(T::OnScreenKeyboard), QStringLiteral("অন-স্ক্রিন কীবোর্ড দেখান / লুকান"), QStringLiteral("on screen keyboard osk"), g1};
+  rows << ShortcutRow{hk(T::AiRewrite), QStringLiteral("সিলেক্ট করা লেখার বানান ও ব্যাকরণ Gemini দিয়ে ঠিক করুন (চালু করলে)"), QStringLiteral("gemini ai fix rewrite grammar"), g1};
   rows << ShortcutRow{QStringLiteral("Win + ."), QStringLiteral("Windows-এর নিজস্ব ইমোজি প্যানেল"), QStringLiteral("windows emoji panel"), g1};
   rows << ShortcutRow{QStringLiteral("Space / Enter"), QStringLiteral("বাছাই করা সাজেশন বসান"), QStringLiteral("commit suggestion"), g2};
   rows << ShortcutRow{QStringLiteral("1 – 9"), QStringLiteral("সেই নম্বরের সাজেশন বসান"), QStringLiteral("pick candidate number"), g2};
@@ -59,6 +61,8 @@ QList<ShortcutRow> allShortcuts() {
   rows << ShortcutRow{QStringLiteral("Esc"), QStringLiteral("অর্ধেক লেখা শব্দ বাতিল"), QStringLiteral("cancel word"), g2};
   rows << ShortcutRow{QStringLiteral("Tab"), QStringLiteral("শব্দ বসান, Tab যাবে না"), QStringLiteral("commit without tab"), g2};
   rows << ShortcutRow{QStringLiteral("Space → Tab"), QStringLiteral("পরের শব্দের সাজেশন বসান (↑/↓ দিয়ে বাছুন)"), QStringLiteral("next word prediction"), g2};
+  rows << ShortcutRow{QStringLiteral("Space → Tab (বাক্য)"), QStringLiteral("আগে লেখা বাক্যের বাকিটা বসান"), QStringLiteral("recent sentence completion"), g2};
+  rows << ShortcutRow{QStringLiteral("বানান"), QStringLiteral("লাল ঢেউ = অচেনা বানান; «বানান» চিহ্নিত সাজেশন সঠিক রূপ"), QStringLiteral("spell check misspelled correction"), g2};
   rows << ShortcutRow{QStringLiteral("Esc (ভয়েস)"), QStringLiteral("ভয়েস টাইপিং থামান"), QStringLiteral("stop voice"), g2};
   rows << ShortcutRow{QStringLiteral("!salam"), QStringLiteral("স্নিপেট: শর্টকাট লিখে Space"), QStringLiteral("snippet text expander"), g3};
   rows << ShortcutRow{QStringLiteral("!date  !time"), QStringLiteral("আজকের তারিখ / সময় বাংলায়"), QStringLiteral("date time"), g3};

@@ -10,7 +10,9 @@
 
 #include "PersonalDialogs.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -65,9 +67,9 @@ void styleToggle(MatraKiToggle *t) {
 /* ------------------------------------------------------------------ */
 
 MyWordsDialog::MyWordsDialog(QWidget *parent)
-    : FeatureDialog(QStringLiteral("আমার শব্দ (My words)"),
-                    QStringLiteral("আপনি যে বাংলা শব্দ বেশি লেখেন, মাত্রা-কী তা মনে রাখে এবং সাজেশনে আগে দেখায়। "
-                                   "সব কিছু শুধু এই কম্পিউটারে থাকে।"),
+    : FeatureDialog(QStringLiteral("শব্দ ম্যানেজার (Word manager)"),
+                    QStringLiteral("আপনি যে বাংলা শব্দ বেশি ও সম্প্রতি লেখেন, মাত্রা-কী তা মনে রাখে এবং সাজেশনে আগে দেখায়। "
+                                   "«কতবার» ঘরে ডাবল-ক্লিক করে সংখ্যা বদলান। সব কিছু শুধু এই কম্পিউটারে থাকে।"),
                     parent) {
   resize(560, 600);
 
@@ -94,9 +96,26 @@ MyWordsDialog::MyWordsDialog(QWidget *parent)
   addRow->addWidget(add);
   body()->addLayout(addRow);
 
-  table_ = makeTable(this, {QStringLiteral("শব্দ"), QStringLiteral("কতবার")});
+  table_ = makeTable(this, {QStringLiteral("শব্দ"), QStringLiteral("কতবার"), QStringLiteral("শেষ ব্যবহার")});
   table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
   table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+  table_->setSortingEnabled(false);
+  /* 1.6.0 word manager: edit a word's count in place (0 removes it). */
+  table_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+  connect(table_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *it) {
+    if (filling_ || !it || it->column() != 1) return;
+    QString digits = it->text().trimmed();
+    for (int i = 0; i < digits.size(); ++i) {
+      const ushort u = digits.at(i).unicode();
+      if (u >= 0x09E6 && u <= 0x09EF) digits[i] = QChar('0' + (u - 0x09E6));
+    }
+    bool ok = false;
+    const int n = digits.toInt(&ok);
+    const QString w = table_->item(it->row(), 0)->text();
+    if (ok && n >= 0) MatraKi::UserDictionary::instance().setCount(w.toUtf8().toStdString(), n);
+    QTimer::singleShot(0, this, [this]() { fill(); });
+  });
   body()->addWidget(table_, 1);
 
   count_ = new QLabel(this);
@@ -183,19 +202,36 @@ void MyWordsDialog::reload() {
 void MyWordsDialog::fill() {
   const QString needle = search_->text().trimmed();
   const auto entries = MatraKi::UserDictionary::instance().entries();
+  filling_ = true;
   table_->setRowCount(0);
   int shown = 0;
+  auto &dict = MatraKi::UserDictionary::instance();
+  const QDate today = QDate::currentDate();
   for (const auto &e : entries) {
     const QString w = QString::fromUtf8(e.first.c_str());
     if (!needle.isEmpty() && !w.contains(needle)) continue;
     const int r = table_->rowCount();
     table_->insertRow(r);
-    table_->setItem(r, 0, new QTableWidgetItem(w));
+    auto *wi = new QTableWidgetItem(w);
+    wi->setFlags(wi->flags() & ~Qt::ItemIsEditable);
+    table_->setItem(r, 0, wi);
     auto *c = new QTableWidgetItem(FeatureUi::banglaDigits(QString::number(e.second)));
     c->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     table_->setItem(r, 1, c);
+    const long long last = dict.lastUsed(e.first);
+    QString when;
+    if (last > 0) {
+      const QDate d = QDateTime::fromSecsSinceEpoch(last).date();
+      const qint64 days = d.daysTo(today);
+      when = days <= 0 ? QStringLiteral("আজ") : days == 1 ? QStringLiteral("গতকাল")
+                                                           : QStringLiteral("%1 দিন আগে").arg(FeatureUi::banglaDigits(QString::number(days)));
+    }
+    auto *li = new QTableWidgetItem(when);
+    li->setFlags(li->flags() & ~Qt::ItemIsEditable);
+    table_->setItem(r, 2, li);
     if (++shown >= 2000) break;
   }
+  filling_ = false;
   count_->setText(entries.empty()
                       ? QStringLiteral("এখনও কোনো শব্দ শেখা হয়নি — বাংলা লিখতে থাকুন।")
                       : QStringLiteral("মোট %1টি শব্দ · ফাইল: user-words.tsv")

@@ -394,6 +394,56 @@ QPixmap MatraKiIcons::pixmap(Glyph glyph, const QColor &color, qreal size, qreal
     p.drawLine(QPointF(8.5, 21.0), QPointF(15.5, 21.0));
     break;
 
+  case Pause:
+    strokePen(p, 2.2);
+    p.drawLine(QPointF(9.0, 6.0), QPointF(9.0, 18.0));
+    p.drawLine(QPointF(15.0, 6.0), QPointF(15.0, 18.0));
+    break;
+
+  case Play: {
+    strokePen(p, 1.8);
+    QPainterPath tri;
+    tri.moveTo(8.5, 5.5);
+    tri.lineTo(18.5, 12.0);
+    tri.lineTo(8.5, 18.5);
+    tri.closeSubpath();
+    p.drawPath(tri);
+    break;
+  }
+
+  case Clipboard:
+    strokePen(p, 1.7);
+    p.drawRoundedRect(QRectF(5.5, 5.0, 13.0, 16.0), 2.2, 2.2);
+    p.drawRoundedRect(QRectF(9.0, 3.0, 6.0, 4.0), 1.2, 1.2);
+    p.drawLine(QPointF(9.0, 12.0), QPointF(15.0, 12.0));
+    p.drawLine(QPointF(9.0, 15.5), QPointF(13.5, 15.5));
+    break;
+
+  case Notes:
+    strokePen(p, 1.7);
+    p.drawRoundedRect(QRectF(5.0, 3.5, 12.0, 17.0), 2.0, 2.0);
+    p.drawLine(QPointF(8.0, 8.0), QPointF(14.0, 8.0));
+    p.drawLine(QPointF(8.0, 11.5), QPointF(12.5, 11.5));
+    p.drawLine(QPointF(19.5, 9.0), QPointF(13.0, 17.5));
+    p.drawLine(QPointF(13.0, 17.5), QPointF(12.2, 19.6));
+    break;
+
+  case Menu:
+    strokePen(p, 1.9);
+    p.drawLine(QPointF(5.0, 7.0), QPointF(19.0, 7.0));
+    p.drawLine(QPointF(5.0, 12.0), QPointF(19.0, 12.0));
+    p.drawLine(QPointF(5.0, 17.0), QPointF(19.0, 17.0));
+    break;
+
+  case Backup:
+    strokePen(p, 1.7);
+    p.drawArc(QRectF(4.0, 4.0, 16.0, 16.0), 30 * 16, 300 * 16);
+    p.drawLine(QPointF(19.0, 4.5), QPointF(19.2, 9.0));
+    p.drawLine(QPointF(19.2, 9.0), QPointF(14.8, 8.6));
+    p.drawLine(QPointF(12.0, 8.0), QPointF(12.0, 12.5));
+    p.drawLine(QPointF(12.0, 12.5), QPointF(15.0, 14.5));
+    break;
+
   case None:
   default:
     break;
@@ -468,6 +518,12 @@ QString MatraKiIcons::name(Glyph glyph) {  switch (glyph) {
   case Wand: return QStringLiteral("Wizard");
   case Check: return QStringLiteral("Done");
   case Mic: return QStringLiteral("Voice typing");
+  case Pause: return QStringLiteral("Pause MatraKi");
+  case Play: return QStringLiteral("Resume MatraKi");
+  case Clipboard: return QStringLiteral("Clipboard history");
+  case Notes: return QStringLiteral("Voice notepad");
+  case Menu: return QStringLiteral("Menu");
+  case Backup: return QStringLiteral("Backup");
   case None:
   default: return QString();
   }

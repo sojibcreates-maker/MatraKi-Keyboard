@@ -72,6 +72,10 @@ class SelectionConverter;
 
 class ShortcutsDialog;
 
+class OnScreenKeyboard;
+
+class QVariantAnimation;
+
 class TopBar : public QMainWindow {
 Q_OBJECT
 
@@ -85,6 +89,9 @@ public:
 
   /* Developer previews only. */
   void previewToggleLanguage() { toggleLanguage(); }
+  /* 1.6.0: compact bar opened / closed at once (previews). */
+  void previewSetExpanded(bool expanded) { setExpandProgress(expanded ? 1.0 : 0.0); }
+  OnScreenKeyboard *previewOsk() { return ensureOsk(); }
 
 public slots:
   /* Show the toolbar again (tray click, second launch). */
@@ -100,6 +107,19 @@ public slots:
   void reloadVoiceSettings();
   /* Show / hide the "MatraKi · বাংলা কীবোর্ড" text next to the logo. */
   void setBrandTextVisible(bool visible);
+
+  /* 1.6.0 tools. */
+  void toggleOnScreenKeyboard();
+  void togglePause();
+  void openSpeechMap();
+  void openOnlineSuggest();
+  void openAppearance();
+  void openBackup();
+  void openLayoutEditor();
+  void openRecentSentences();
+  void rewriteSelection();
+  /* Settings changed the toolbar mode (compact / full). */
+  void reloadTopBarMode();
 
   /* 1.4.0 tools. */
   void openClipboardHistory();
@@ -122,6 +142,8 @@ protected:
   void mouseReleaseEvent(QMouseEvent *event) override;
 
   void showEvent(QShowEvent *event) override;
+  void enterEvent(QEvent *event) override;
+  void leaveEvent(QEvent *event) override;
 
 private slots:
 
@@ -220,6 +242,30 @@ private:
   void updateBarScale();
   void applyMetrics();
   void selectLayout(const QString &name);
+
+  /* 1.6.0 compact bar: mic · language pill · [tools on hover] · menu. */
+  QWidget *toolsBox = nullptr;
+  QPushButton *btnPause = nullptr;
+  QPushButton *btnClip = nullptr;
+  QPushButton *btnOsk = nullptr;
+  QPushButton *btnNotes = nullptr;
+  QVariantAnimation *expandAnim_ = nullptr;
+  QTimer *collapseTimer_ = nullptr;
+  qreal expand_ = 0.0;
+  int toolsW_ = 0;
+  int collapsedW_ = 0;
+  bool compactMode_ = true;
+  bool paused_ = false;
+  OnScreenKeyboard *osk_ = nullptr;
+  QAction *trayMenuOsk = nullptr;
+  QAction *iconMenuOsk = nullptr;
+  OnScreenKeyboard *ensureOsk();
+  void updateOskLayout();
+  void setExpandProgress(qreal p);
+  void animateExpand(bool open);
+  bool menuOpen() const;
+  void maybeCollapse();
+  void setupCompactBar();
 
   /* Tray Popup Menu */
   QMenu *trayMenu = nullptr;

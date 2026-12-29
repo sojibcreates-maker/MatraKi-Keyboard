@@ -38,6 +38,13 @@ set(SRC_GUI TopBar.cpp
         TextTools.cpp
         PersonalDialogs.cpp
         HelpDialogs.cpp
+        SpeechMap.cpp
+        BackupManager.cpp
+        LayoutJson.cpp
+        OnlineSuggest.cpp
+        AdvancedDialogs.cpp
+        OnScreenKeyboard.cpp
+        LayoutEditorDialog.cpp
         images.qrc
         sounds.qrc)
 
@@ -78,7 +85,7 @@ if(Qt5Multimedia_FOUND)
 endif()
 
 if(WIN32)
-    target_link_libraries(matraki-gui riti user32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization windowsapp)
+    target_link_libraries(matraki-gui riti user32 crypt32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization windowsapp)
     set_target_properties(matraki-gui PROPERTIES
         WIN32_EXECUTABLE TRUE
         OUTPUT_NAME "MatraKi"
@@ -114,4 +121,14 @@ if(MATRAKI_BUILD_TESTS)
         target_link_libraries(core-engine-test riti pthread dl m)
         add_test(NAME core-engine COMMAND core-engine-test ${CMAKE_SOURCE_DIR}/data)
     endif()
+    # 1.6.0: recency, recent sentences, speech map, backup, layout JSON,
+    # Google / Gemini parsing (fixtures, no network), spelling corrections.
+    add_executable(smart-features-test tests/SmartFeaturesTest.cpp SpeechMap.cpp BackupManager.cpp
+            LayoutJson.cpp OnlineSuggest.cpp)
+    target_include_directories(smart-features-test PRIVATE ../shared)
+    target_link_libraries(smart-features-test libShared Qt5::Core Qt5::Network)
+    if(WIN32)
+        target_link_libraries(smart-features-test crypt32)
+    endif()
+    add_test(NAME smart-features COMMAND smart-features-test ${CMAKE_SOURCE_DIR}/data ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures)
 endif()

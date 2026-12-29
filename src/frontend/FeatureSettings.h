@@ -27,7 +27,7 @@ namespace FeatureSettings {
 inline QSettings &store() { return VoiceSettings::store(); }
 
 /* One system-wide shortcut of a tool. */
-enum class Tool { Clipboard = 0, Symbols, ConvertBijoy, ConvertBanglish, Shortcuts, Count };
+enum class Tool { Clipboard = 0, Symbols, ConvertBijoy, ConvertBanglish, Shortcuts, OnScreenKeyboard, AiRewrite, Count };
 
 struct ToolInfo {
   Tool tool;
@@ -44,6 +44,9 @@ inline const QList<ToolInfo> &tools() {
       {Tool::ConvertBijoy, "hotkeys/convertBijoy", "Ctrl+Alt+B", "নির্বাচিত লেখা: বিজয় ↔ ইউনিকোড", "Selected text: Bijoy ↔ Unicode"},
       {Tool::ConvertBanglish, "hotkeys/convertBanglish", "Ctrl+Alt+P", "নির্বাচিত লেখা: বাংলিশ → বাংলা", "Selected text: Banglish → Bangla"},
       {Tool::Shortcuts, "hotkeys/shortcuts", "Ctrl+Alt+K", "সব শর্টকাটের তালিকা", "Keyboard shortcuts sheet"},
+      /* 1.6.0 (no AltGr letter on the US / Bangla layouts MatraKi ships) */
+      {Tool::OnScreenKeyboard, "hotkeys/osk", "Ctrl+Alt+O", "অন-স্ক্রিন কীবোর্ড", "On-screen keyboard"},
+      {Tool::AiRewrite, "hotkeys/aiRewrite", "Ctrl+Alt+G", "সিলেক্ট করা লেখা Gemini দিয়ে ঠিক করুন", "Fix selected text with Gemini"},
   };
   return list;
 }
@@ -136,6 +139,11 @@ inline void setPerAppLanguage(bool on) { store().setValue(QStringLiteral("smart/
 /* Learn the words the user types (local "My words" list). */
 inline bool learnWords() { return store().value(QStringLiteral("smart/learnWords"), true).toBool(); }
 inline void setLearnWords(bool on) { store().setValue(QStringLiteral("smart/learnWords"), on); }
+
+/* 1.6.0: mark unknown Bangla words in the suggestion window and offer
+   corrections. */
+inline bool spellInPopup() { return store().value(QStringLiteral("smart/spellInPopup"), true).toBool(); }
+inline void setSpellInPopup(bool on) { store().setValue(QStringLiteral("smart/spellInPopup"), on); }
 
 /* Clipboard history on / off. */
 inline bool clipboardHistory() { return store().value(QStringLiteral("smart/clipboardHistory"), true).toBool(); }

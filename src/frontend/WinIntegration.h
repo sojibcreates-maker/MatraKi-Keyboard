@@ -70,6 +70,13 @@ bool sendBackspaces(int count);
    then the accessibility caret (Chrome, Edge, Word, Electron apps). */
 bool caretRect(QRect *logicalRect);
 
+/* 1.6.0: is the focused control of the foreground window a password
+   field? Edit controls with ES_PASSWORD, and the accessibility state
+   "protected" (browsers, UWP, Electron). Unknown counts as "no", so call
+   sites that must never leak treat the online features as opt-in on top.
+   GUI thread only (may ask the other app through accessibility). */
+bool focusIsPassword();
+
 /* Logical geometry of a window (falls back to an empty rect). */
 QRect windowRect(quintptr hwnd);
 

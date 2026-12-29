@@ -21,6 +21,8 @@
 #include <QRect>
 #include <QString>
 #include <QStringList>
+#include <QVector>
+#include <QColor>
 #include <QWidget>
 
 class CandidatePopup : public QWidget {
@@ -35,6 +37,11 @@ public:
   /* Header line (what is being typed) and the suggestions; @selected is
      the highlighted one (-1: none). Sizes the window; does not move it. */
   void setContent(const QString &header, const QStringList &candidates, int selected);
+  /* 1.6.0: what each candidate is (after setContent; missing = Plain). */
+  enum Mark { Plain = 0, Misspelled, Correction, Google, AI, Sentence };
+  void setMarks(const QVector<int> &marks);
+  /* Re-read the custom look (Settings › চেহারা) in every window. */
+  static void appearanceChanged();
   /* Place the window just under @caret (logical screen coordinates), or
      above it when there is no room below, always fully on that screen. */
   void placeNear(const QRect &caret);
@@ -76,6 +83,14 @@ private:
   QFont headerFont_;
   QFont numFont_;
   QList<QRect> itemRects_;  // index - first_ -> rect
+  QVector<int> marks_;
+  int styleGen_ = -1;
+  void ensureStyle();
+  QString tagFor(int index) const;
+  /* custom look */
+  QColor cAccent_, cBg_, cText_;
+  int radius_ = 8;
+  qreal opacity_ = 1.0;
   QRect headerRect_;
 };
 

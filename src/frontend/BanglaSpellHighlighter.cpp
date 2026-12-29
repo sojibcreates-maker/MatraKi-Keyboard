@@ -16,6 +16,9 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTextCharFormat>
+#include <QThread>
+#include <QMutex>
+#include <atomic>
 
 #include "FileSystem.h"
 #include "ThemeManager.h"
@@ -34,11 +37,28 @@ QString unify(QString w) {
 
 BanglaSpellHighlighter::BanglaSpellHighlighter(QTextDocument *doc) : QSyntaxHighlighter(doc) {}
 
+namespace {
+std::atomic<bool> gLoaded{false};
+QMutex gLoadMutex;
+QSet<QString> gSet;
+}  // namespace
+
+bool BanglaSpellHighlighter::isLoaded() { return gLoaded.load(); }
+
+void BanglaSpellHighlighter::preloadAsync() {
+  static bool started = false;
+  if (started || gLoaded.load()) return;
+  started = true;
+  QThread *t = QThread::create([]() { words(); });
+  QObject::connect(t, &QThread::finished, t, &QObject::deleteLater);
+  t->start(QThread::LowPriority);
+}
+
 const QSet<QString> &BanglaSpellHighlighter::words() {
-  static QSet<QString> set;
-  static bool loaded = false;
-  if (loaded) return set;
-  loaded = true;
+  if (gLoaded.load()) return gSet;
+  QMutexLocker lock(&gLoadMutex);
+  if (gLoaded.load()) return gSet;
+  QSet<QString> &set = gSet;
   const QString dir = DatabasePath();
   {
     QFile f(dir + QStringLiteral("/dictionary.json"));
@@ -56,6 +76,7 @@ const QSet<QString> &BanglaSpellHighlighter::words() {
       for (auto it = u.begin(); it != u.end(); ++it) set.insert(it.key());
     }
   }
+  gLoaded.store(true);
   return set;
 }
 

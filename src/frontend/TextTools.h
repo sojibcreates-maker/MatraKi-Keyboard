@@ -39,7 +39,8 @@ QString banglishToBangla(const QString &in);
 class SelectionConverter : public QObject {
   Q_OBJECT
 public:
-  enum Mode { BijoyUnicode, BanglishBangla };
+  /* 1.6.0: AiRewrite = fix spelling / grammar with Gemini (opt-in). */
+  enum Mode { BijoyUnicode, BanglishBangla, AiRewrite };
   explicit SelectionConverter(QObject *parent = nullptr);
   void start(Mode mode);
   bool isBusy() const { return busy_; }

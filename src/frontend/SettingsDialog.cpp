@@ -30,6 +30,12 @@
 #include <QUrl>
 
 #include "SettingsDialog.h"
+#include "AdvancedDialogs.h"
+#include "LayoutEditorDialog.h"
+#include "Appearance.h"
+#include "OnlineSuggest.h"
+#include "../engine/common/RecentSentences.h"
+#include <functional>
 #include "ui_SettingsDialog.h"
 #include "Settings.h"
 #include "AutoCorrectDialog.h"
@@ -101,6 +107,7 @@ SettingsDialog::SettingsDialog(QWidget *parent) :
   buildToggles();
   buildVoiceCard();
   buildToolsCard();
+  buildV160Card();
 
   /* 1.3.2 compact rhythm: tighter rows, narrower pickers. */
   for (QGridLayout *g : findChildren<QGridLayout *>()) {
@@ -406,7 +413,8 @@ void SettingsDialog::buildToolsCard() {
 #endif
   const QStringList shortLabels = {QStringLiteral("ক্লিপবোর্ড ইতিহাস"), QStringLiteral("ইমোজি ও বাংলা চিহ্ন"),
                                    QStringLiteral("সিলেক্ট: বিজয় ↔ ইউনিকোড"), QStringLiteral("সিলেক্ট: বাংলিশ → বাংলা"),
-                                   QStringLiteral("শর্টকাট তালিকা")};
+                                   QStringLiteral("শর্টকাট তালিকা"), QStringLiteral("অন-স্ক্রিন কীবোর্ড"),
+                                   QStringLiteral("সিলেক্ট: Gemini দিয়ে ঠিক")};
   for (int i = 0; i < int(FeatureSettings::Tool::Count); ++i) {
     const auto &info = FeatureSettings::tools().at(i);
     QLabel *l = new QLabel(shortLabels.value(i), hkCard);
@@ -551,6 +559,92 @@ void SettingsDialog::buildToolsCard() {
   else ui->columnsLayout->addWidget(hkCard);
 }
 
+void SettingsDialog::buildV160Card() {
+  QFrame *card = new QFrame(this);
+  card->setObjectName(QStringLiteral("cardSmart"));
+  auto *box = new QVBoxLayout(card);
+  box->setContentsMargins(16, 12, 16, 12);
+  box->setSpacing(6);
+  auto *header = new QHBoxLayout();
+  header->setSpacing(8);
+  QLabel *icon = new QLabel(card);
+  icon->setObjectName(QStringLiteral("iconV160"));
+  icon->setFixedSize(18, 18);
+  QLabel *title = new QLabel(QStringLiteral("আরও সুবিধা (১.৬)"), card);
+  title->setObjectName(QStringLiteral("lblSectionTools"));
+  header->addWidget(icon);
+  header->addWidget(title, 1);
+  box->addLayout(header);
+  auto *grid = new QGridLayout();
+  grid->setHorizontalSpacing(10);
+  grid->setVerticalSpacing(4);
+  grid->setColumnStretch(0, 1);
+  int row = 0;
+  auto addRow = [&](const QString &label, const QString &tip, QWidget *w) {
+    QLabel *l = new QLabel(label, card);
+    l->setWordWrap(true);
+    l->setToolTip(tip);
+    grid->addWidget(l, row, 0);
+    grid->addWidget(w, row, 1, Qt::AlignRight | Qt::AlignVCenter);
+    ++row;
+  };
+  auto slotWith = [card](QWidget *a, MatraKiToggle **t, bool value) {
+    QWidget *slot = new QWidget(card);
+    slot->setMinimumSize(38, 22);
+    auto *h = new QHBoxLayout(slot);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(8);
+    if (a) h->addWidget(a);
+    if (t) {
+      *t = new MatraKiToggle(slot);
+      (*t)->setChecked(value);
+      h->addWidget(*t);
+    }
+    return slot;
+  };
+  auto link = [this, card](const QString &text, std::function<QDialog *()> make) {
+    QPushButton *b = new QPushButton(text, card);
+    b->setObjectName(QStringLiteral("btnSnippets"));
+    connect(b, &QPushButton::clicked, this, [this, make]() {
+      QDialog *d = make();
+      d->setAttribute(Qt::WA_DeleteOnClose);
+      connect(d, &QDialog::finished, this, &SettingsDialog::advancedChanged);
+      d->show();
+      d->raise();
+      d->activateWindow();
+    });
+    return b;
+  };
+
+  m_topbarMode = new QComboBox(card);
+  m_topbarMode->addItem(QStringLiteral("কমপ্যাক্ট (হোভারে খোলে)"), QStringLiteral("compact"));
+  m_topbarMode->addItem(QStringLiteral("সবসময় পুরো"), QStringLiteral("full"));
+  m_topbarMode->setCurrentIndex(qMax(0, m_topbarMode->findData(Appearance::topBarMode())));
+  addRow(QStringLiteral("টপবার"), QStringLiteral("কমপ্যাক্ট: মাইক, ভাষা ও মেনু; মাউস আনলে বাকি বোতাম খোলে, সরালে ১ সেকেন্ডে বন্ধ"), m_topbarMode);
+  addRow(QStringLiteral("চেহারা: রং, লেখার আকার, স্বচ্ছতা"), QStringLiteral("সাজেশন উইন্ডো ও টুলবারের থিম প্রিসেট ও নিজের রং"),
+         link(QStringLiteral("খুলুন"), [this]() { return new AppearanceDialog(this); }));
+  addRow(QStringLiteral("বানান যাচাই (সাজেশনে লাল দাগ ও সঠিক বানান)"), QStringLiteral("যেকোনো অ্যাপে লেখার সময় অচেনা বাংলা শব্দ চিহ্নিত করে"),
+         slotWith(nullptr, &m_spell, FeatureSettings::spellInPopup()));
+  addRow(QStringLiteral("সাম্প্রতিক বাক্য মনে রাখুক"), QStringLiteral("বাক্যের শুরু লিখলে বাকিটা সাজেশনে আসে (শেষ ৫০০টি, শুধু এই কম্পিউটারে)"),
+         slotWith(link(QStringLiteral("দেখুন"), [this]() { return new RecentSentencesDialog(this); }), &m_recentSentences,
+                  OnlineSettings::recentSentences()));
+  addRow(QStringLiteral("অনলাইন সাজেশন (Google / Gemini)"), QStringLiteral("ডিফল্টভাবে বন্ধ; চালু করলে তবেই ইন্টারনেটে যায়"),
+         link(QStringLiteral("খুলুন"), [this]() { return new OnlineSuggestDialog(this); }));
+  addRow(QStringLiteral("ভয়েস ম্যাপিং (বললে যা লেখা হবে)"), QStringLiteral("যেমন «আমার ইমেইল» → আপনার ইমেইল"),
+         link(QStringLiteral("খুলুন"), [this]() { return new SpeechMapDialog(this); }));
+  addRow(QStringLiteral("লেআউট এডিটর"), QStringLiteral("নিজের ফিক্সড লেআউট বানান বা বদলান"),
+         link(QStringLiteral("খুলুন"), [this]() { return new LayoutEditorDialog(this); }));
+  addRow(QStringLiteral("ব্যাকআপ ও রিস্টোর (.matrakibackup)"), QStringLiteral("শেখা শব্দ, স্নিপেট, অটো-কারেক্ট, সেটিংস — সব এক ফাইলে"),
+         link(QStringLiteral("খুলুন"), [this]() { return new BackupDialog(this); }));
+  addRow(QStringLiteral("চালুর সময় অন-স্ক্রিন কীবোর্ড"), QStringLiteral("মাত্রা-কী চালু হলে অন-স্ক্রিন কীবোর্ড দেখায় (Ctrl+Alt+O)"),
+         slotWith(nullptr, &m_oskOnStart, Appearance::oskOnStart()));
+  box->addLayout(grid);
+  if (QFrame *after = findChild<QFrame *>(QStringLiteral("cardFixed"))) {
+    Q_UNUSED(after);
+  }
+  ui->rightColumn->addWidget(card);
+}
+
 bool SettingsDialog::validateHotkeys() {
   if (!m_hotkeyError) return true;
   QString problem;
@@ -599,6 +693,9 @@ void SettingsDialog::applyTheme() {
   }
   if (QLabel *iu = findChild<QLabel *>(QStringLiteral("iconUpdates"))) {
     iu->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Refresh, p.accent, 18));
+  }
+  if (QLabel *iv = findChild<QLabel *>(QStringLiteral("iconV160"))) {
+    iv->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Sparkles, p.accent, 18));
   }
   if (QLabel *is = findChild<QLabel *>(QStringLiteral("iconSmart"))) {
     is->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Wand, p.accent, 18));
@@ -759,6 +856,10 @@ void SettingsDialog::updateSettings() {
   if (m_autoInstall) syncToggle(m_autoInstall, FeatureSettings::autoInstallUpdates());
   if (m_toggleKey) m_toggleKey->setCurrentIndex(qMax(0, m_toggleKey->findData(FeatureSettings::languageToggleMode())));
   if (m_uiSize) m_uiSize->setCurrentIndex(qMax(0, m_uiSize->findData(FeatureSettings::uiSize())));
+  if (m_topbarMode) m_topbarMode->setCurrentIndex(qMax(0, m_topbarMode->findData(Appearance::topBarMode())));
+  if (m_spell) syncToggle(m_spell, FeatureSettings::spellInPopup());
+  if (m_recentSentences) syncToggle(m_recentSentences, OnlineSettings::recentSentences());
+  if (m_oskOnStart) syncToggle(m_oskOnStart, Appearance::oskOnStart());
   validateHotkeys();
 
   m_includeEnglish->setEnabled(m_suggestionPhonetic->isChecked());
@@ -821,6 +922,13 @@ void SettingsDialog::saveSettings() {
   if (m_candVertical) FeatureSettings::setCandidatesVertical(m_candVertical->isChecked());
   if (m_autoInstall) FeatureSettings::setAutoInstallUpdates(m_autoInstall->isChecked());
   if (m_uiSize) FeatureSettings::setUiSize(m_uiSize->currentData().toString());
+  if (m_topbarMode) Appearance::setTopBarMode(m_topbarMode->currentData().toString());
+  if (m_spell) FeatureSettings::setSpellInPopup(m_spell->isChecked());
+  if (m_recentSentences) {
+    OnlineSettings::setRecentSentences(m_recentSentences->isChecked());
+    MatraKi::RecentSentences::instance().setEnabled(m_recentSentences->isChecked());
+  }
+  if (m_oskOnStart) Appearance::setOskOnStart(m_oskOnStart->isChecked());
   FeatureSettings::store().sync();
   emit toolSettingsChanged();
 

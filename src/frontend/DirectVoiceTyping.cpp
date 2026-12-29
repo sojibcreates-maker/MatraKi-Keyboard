@@ -9,6 +9,7 @@
  */
 
 #include "DirectVoiceTyping.h"
+#include "SpeechMap.h"
 #include "VoiceCommands.h"
 #include "VoicePill.h"
 #include "VoiceRecognizer.h"
@@ -253,7 +254,14 @@ void DirectVoiceTyping::onText(const QString &text) {
     WinIntegration::activateWindow(target_);
   }
 
-  const QVector<VoiceAction> actions = VoiceCommands::parse(text, rec_->language());
+  QVector<VoiceAction> actions = VoiceCommands::parse(text, rec_->language());
+  /* 1.6.0 speech mapping: the user's own spoken phrases -> text. */
+  const QList<SpeechMap::Entry> &map = SpeechMap::cached();
+  if (!map.isEmpty()) {
+    for (VoiceAction &a : actions) {
+      if (a.kind == VoiceAction::Text) a.text = SpeechMap::apply(a.text, map);
+    }
+  }
   bool ok = true;
   QString shown;
   bool lastWasText = false;

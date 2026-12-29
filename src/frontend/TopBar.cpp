@@ -87,6 +87,18 @@
 #include "../engine/common/UserDictionary.h"
 #include <QCoreApplication>
 #include <QWidgetAction>
+#include <QVariantAnimation>
+#include <QEasingCurve>
+#include <QJsonDocument>
+#include <QFile>
+#include "OnScreenKeyboard.h"
+#include "CandidatePopup.h"
+#include "AdvancedDialogs.h"
+#include "LayoutEditorDialog.h"
+#include "Appearance.h"
+#include "OnlineSuggest.h"
+#include "BanglaSpellHighlighter.h"
+#include "../engine/common/RecentSentences.h"
 
 static const QString WEBSITE_URL = "https://sojibcreates-maker.github.io/MatraKi-Keyboard/";
 static const QString UPDATE_PAGE_URL = "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads";
@@ -129,8 +141,9 @@ TopBar::TopBar(QWidget *parent) :
 #ifndef _WIN32
   /* Linux/macOS switch with the system input method; the button only
      appears in the developer previews there. */
-  buttonMode->setVisible(!qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS"));
+  buttonMode->setVisible(!qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS") || !qEnvironmentVariableIsEmpty("MATRAKI_V160_SHOTS"));
 #endif
+  setupCompactBar();
 
   gLayout = new Layout();
   gSettings = new Settings();
@@ -163,6 +176,12 @@ TopBar::TopBar(QWidget *parent) :
   MatraKi::UserDictionary::instance().setLearningEnabled(FeatureSettings::learnWords());
   ClipboardHistory::instance();  // starts listening (memory only)
   selectionConverter = new SelectionConverter(this);
+  /* 1.6.0: recent sentences (local file next to the word list) and the
+     spelling list, loaded on a worker thread so start-up stays fast. */
+  MatraKi::RecentSentences::instance().setFilePath(
+      QDir(QString::fromStdString(MatraKi::UserDictionary::dataDir())).filePath(QStringLiteral("recent-sentences.tsv")).toStdString());
+  MatraKi::RecentSentences::instance().setEnabled(OnlineSettings::recentSentences());
+  QTimer::singleShot(2500, this, []() { BanglaSpellHighlighter::preloadAsync(); });
 
 #ifdef _WIN32
   WinInputEngine::instance().start(DatabasePath(), gSettings->getLayoutPath());
@@ -199,8 +218,11 @@ TopBar::TopBar(QWidget *parent) :
   reloadToolSettings();
   updateTrayState();
 
+  /* 1.6.0: on-screen keyboard at start-up (installer / Settings option). */
+  if (Appearance::oskOnStart()) QTimer::singleShot(900, this, [this]() { ensureOsk()->popup(); });
+
   /* First run of 1.4: a short Bangla guide (not when started by Windows). */
-  if (FeatureSettings::welcomeSeenVersion() != QLatin1String("1.5") &&
+  if (FeatureSettings::welcomeSeenVersion() != QLatin1String("1.6") &&
       !QCoreApplication::arguments().contains(QStringLiteral("--autostart"))) {
     QTimer::singleShot(1200, this, &TopBar::openWelcome);
   }
@@ -349,19 +371,39 @@ void TopBar::applyTheme() {
   const qreal k = barScale_;
   const qreal dpr = barDpr_;
 
-  this->setStyleSheet(ThemeManager::instance().topBarStyle(k));
+  /* 1.6.0 custom look: own toolbar background (Settings › চেহারা). */
+  const Appearance::Style look = Appearance::load();
+  QString barStyle = ThemeManager::instance().topBarStyle(k);
+  QColor customIcon;
+  if (!look.background.isEmpty() && QColor(look.background).isValid()) {
+    const QColor bg(look.background);
+    const bool darkBg = bg.lightness() < 128;
+    customIcon = darkBg ? QColor(QStringLiteral("#E6EDF3")) : QColor(QStringLiteral("#3B3B3B"));
+    barStyle += QStringLiteral("#centralwidget { background-color:%1; border:1px solid %2; }"
+                               "#buttonSetLayout { color:%3; background-color:transparent; border:1px solid %2; }")
+                    .arg(bg.name(), darkBg ? QStringLiteral("#30363D") : QStringLiteral("#D6D9DE"),
+                         darkBg ? QStringLiteral("#E6EDF3") : QStringLiteral("#1A1A1A"));
+  }
+  this->setStyleSheet(barStyle);
 
   /* Brand mark on the leading button. Icons are rendered at exactly the
      logical size of their button's iconSize (no implicit rescaling) and in
      device pixels, so they are complete and sharp at any scale. */
-  ui->buttonIcon->setIcon(QIcon(MatraKiLogo::render(22 * k, p.brand, p.danger, QColor(), 0, dpr)));
+  ui->buttonIcon->setIcon(QIcon(MatraKiLogo::render(17 * k, p.brand, p.danger, QColor(), 0, dpr)));
 
   /* Toolbar icons. */
-  const QColor iconColor = p.icon;
+  const QColor iconColor = customIcon.isValid() ? customIcon : QColor(p.icon);
   ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 18 * k, dpr)));
   ui->buttonViewLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 18 * k, dpr)));
   ui->buttonSetLayout->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::ChevronDown, p.textMuted, 10 * k, dpr)));
-  ui->buttonShutdown->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, iconColor, 16 * k, dpr)));
+  ui->buttonShutdown->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Close, iconColor, 14 * k, dpr)));
+  ui->buttonSettings->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, iconColor, 16 * k, dpr)));
+  if (btnPause)
+    btnPause->setIcon(QIcon(MatraKiIcons::pixmap(paused_ ? MatraKiIcons::Play : MatraKiIcons::Pause,
+                                                 paused_ ? QColor(p.danger) : iconColor, 16 * k, dpr)));
+  if (btnClip) btnClip->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Clipboard, iconColor, 16 * k, dpr)));
+  if (btnOsk) btnOsk->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, iconColor, 16 * k, dpr)));
+  if (btnNotes) btnNotes->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Notes, iconColor, 16 * k, dpr)));
 
   applyMetrics();
   styleVoiceButton();
@@ -407,71 +449,206 @@ void TopBar::updateBarScale() {
 }
 
 void TopBar::applyMetrics() {
-  /* 1.3.2 minimal bar: logo dot · layout chip · mic · settings · close.
-     All metrics are physical-pixel designs divided by the display scale,
-     so the bar has the same small size at 100–200 %. */
+  /* 1.6.0 compact bar (26 px high at 100 %): mic · language pill ·
+     [layout · pause · clipboard · on-screen keyboard · notepad · settings ·
+     close, revealed on hover] · menu. Metrics are physical-pixel designs
+     divided by the display scale, so the bar keeps its small size at
+     100–200 % (see updateBarScale). */
   const qreal k = barScale_;
   auto S = [k](int v) { return qMax(1, qRound(v * k)); };
   auto fix = [&](QWidget *w, int width, int height) {
     if (w) w->setFixedSize(S(width), S(height));
   };
+  const int btnW = 26, btnH = 20, iconPx = 16;
 
   if (QBoxLayout *root = qobject_cast<QBoxLayout *>(centralWidget()->layout())) {
-    root->setContentsMargins(S(6), S(5), S(6), S(5));
-    root->setSpacing(S(2));
+    root->setContentsMargins(S(4), S(3), S(4), S(3));
+    root->setSpacing(S(3));
+  }
+  if (toolsBox && toolsBox->layout()) {
+    toolsBox->layout()->setContentsMargins(S(2), 0, S(2), 0);
+    toolsBox->layout()->setSpacing(S(2));
   }
   const bool brand = gSettings && gSettings->getShowBrandText();
   ui->lblBrand->setVisible(brand);
   ui->lblBrandSub->setVisible(false);
-  if (ui->brandTextLayout) ui->brandTextLayout->setContentsMargins(S(2), 0, S(4), 0);
+  if (ui->brandTextLayout) ui->brandTextLayout->setContentsMargins(S(2), 0, S(2), 0);
   ui->lblBrand->setMinimumWidth(0);
   ui->lblBrandSub->setMinimumWidth(0);
 
-  fix(ui->buttonIcon, 30, 30);
-  ui->buttonIcon->setIconSize(QSize(S(22), S(22)));
+  fix(ui->buttonIcon, 24, btnH);
+  ui->buttonIcon->setIconSize(QSize(S(17), S(17)));
 
-  /* No hairline separators and no separate "view layout" button any more
-     (the layout chart is in the logo menu). */
   ui->separator1->setVisible(false);
   ui->separator2->setVisible(false);
   ui->buttonViewLayout->setVisible(false);
 
-  QPushButton *buttons[] = {ui->buttonVoice, ui->buttonSettings, ui->buttonShutdown};
+  QPushButton *buttons[] = {ui->buttonVoice, ui->buttonSettings, ui->buttonShutdown, btnPause, btnClip, btnOsk, btnNotes};
   for (QPushButton *b : buttons) {
-    fix(b, 34, 30);
-    b->setIconSize(QSize(S(18), S(18)));
+    if (!b) continue;
+    fix(b, btnW, btnH);
+    b->setIconSize(QSize(S(iconPx), S(iconPx)));
   }
-  ui->buttonShutdown->setIconSize(QSize(S(16), S(16)));
+  ui->buttonShutdown->setIconSize(QSize(S(14), S(14)));
 
-  /* Layout chip: current layout name + chevron. */
+  /* Layout chip (inside the hover tools): current layout name + chevron. */
   QFont chipFont = ui->buttonSetLayout->font();
-  chipFont.setPixelSize(S(12));
+  chipFont.setPixelSize(S(11));
   chipFont.setWeight(QFont::Normal);
   ui->buttonSetLayout->setFont(chipFont);
   ui->buttonSetLayout->setLayoutDirection(Qt::RightToLeft);  // chevron on the right
-  ui->buttonSetLayout->setIconSize(QSize(S(10), S(10)));
+  ui->buttonSetLayout->setIconSize(QSize(S(9), S(9)));
   const QFontMetrics fm(chipFont);
   QString name = gSettings ? gSettings->getLayoutName() : QString();
   if (name.isEmpty()) name = QStringLiteral("Avro Phonetic");
-  const QString shown = fm.elidedText(name, Qt::ElideRight, S(104));
+  const QString shown = fm.elidedText(name, Qt::ElideRight, S(92));
   ui->buttonSetLayout->setText(shown);
   ui->buttonSetLayout->setToolTip(QStringLiteral("কীবোর্ড লেআউট: %1").arg(name));
-  const int chipW = fm.horizontalAdvance(shown) + S(10) + S(30);
-  ui->buttonSetLayout->setFixedSize(chipW, S(26));
+  const int chipW = fm.horizontalAdvance(shown) + S(8) + S(24);
+  ui->buttonSetLayout->setFixedSize(chipW, S(btnH));
 
-  /* Mode switch: same height as the chip. */
+  /* Language pill «বাংলা / English». */
   int modeW = 0;
   if (buttonMode && !buttonMode->isHidden()) {
-    buttonMode->setFixedSize(S(38), S(26));
-    modeW = S(38) + S(4);
+    buttonMode->setFixedSize(S(64), S(btnH));
+    modeW = S(64) + S(2);
     updateModeUi(modeBangla_);
   }
 
-  /* Fixed bar size from the visible parts. */
-  int w = S(6) + S(30) + S(2) + modeW + chipW + S(4) + 3 * (S(34) + S(2)) + S(6);
-  if (brand) w += fm.horizontalAdvance(QStringLiteral("MatraKi")) + S(14) + S(2);
-  const QSize want(w, S(40));
+  /* Widths: the collapsed part and the hover tools. */
+  int toolsW = S(2) * 2 + chipW;
+  for (QPushButton *b : {btnPause, btnClip, btnOsk, btnNotes, ui->buttonSettings, ui->buttonShutdown}) {
+    if (b) toolsW += S(2) + S(btnW);
+  }
+  toolsW_ = toolsW;
+  int w = S(4) + S(btnW) + S(3) + modeW + S(1) + S(24) + S(4);
+  if (brand) w += QFontMetrics(ui->lblBrand->font()).horizontalAdvance(QStringLiteral("MatraKi")) + S(8) + S(2);
+  collapsedW_ = w;
+  setExpandProgress(compactMode_ ? expand_ : 1.0);
+}
+
+void TopBar::setupCompactBar() {
+  compactMode_ = Appearance::topBarMode() == QLatin1String("compact");
+  auto *root = qobject_cast<QBoxLayout *>(ui->centralwidget->layout());
+  if (!root) return;
+  auto makeBtn = [this](const QString &name, const QString &tip) {
+    auto *b = new QPushButton(ui->centralwidget);
+    b->setObjectName(name);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setToolTip(tip);
+    b->setFlat(true);
+    return b;
+  };
+  btnPause = makeBtn(QStringLiteral("buttonPause"), QStringLiteral("মাত্রা-কী সাময়িক বন্ধ / চালু (সব কী সরাসরি যাবে)"));
+  btnClip = makeBtn(QStringLiteral("buttonClip"), QStringLiteral("ক্লিপবোর্ড ইতিহাস"));
+  btnOsk = makeBtn(QStringLiteral("buttonOsk"), QStringLiteral("অন-স্ক্রিন কীবোর্ড"));
+  btnNotes = makeBtn(QStringLiteral("buttonNotes"), QStringLiteral("ভয়েস নোটপ্যাড"));
+  connect(btnPause, &QPushButton::clicked, this, &TopBar::togglePause);
+  connect(btnClip, &QPushButton::clicked, this, [this]() { QTimer::singleShot(60, this, &TopBar::openClipboardHistory); });
+  connect(btnOsk, &QPushButton::clicked, this, &TopBar::toggleOnScreenKeyboard);
+  connect(btnNotes, &QPushButton::clicked, this, &TopBar::openVoiceTyping);
+
+  toolsBox = new QWidget(ui->centralwidget);
+  toolsBox->setObjectName(QStringLiteral("toolsBox"));
+  auto *tl = new QHBoxLayout(toolsBox);
+  tl->setContentsMargins(0, 0, 0, 0);
+  tl->setSpacing(2);
+  tl->setSizeConstraint(QLayout::SetNoConstraint);
+
+  /* New order of the bar. */
+  QList<QWidget *> keepHidden = {ui->separator1, ui->separator2, ui->buttonViewLayout};
+  for (QWidget *w : {static_cast<QWidget *>(ui->buttonIcon), static_cast<QWidget *>(ui->buttonSetLayout), static_cast<QWidget *>(ui->buttonViewLayout),
+                     static_cast<QWidget *>(ui->buttonVoice), static_cast<QWidget *>(ui->buttonSettings), static_cast<QWidget *>(ui->separator1),
+                     static_cast<QWidget *>(ui->separator2), static_cast<QWidget *>(ui->buttonShutdown), static_cast<QWidget *>(buttonMode)}) {
+    if (w) root->removeWidget(w);
+  }
+  root->removeItem(ui->brandTextLayout);
+  for (QWidget *w : keepHidden) w->setVisible(false);
+  root->addWidget(ui->buttonVoice);
+  if (buttonMode) root->addWidget(buttonMode);
+  tl->addWidget(ui->buttonSetLayout);
+  tl->addWidget(btnPause);
+  tl->addWidget(btnClip);
+  tl->addWidget(btnOsk);
+  tl->addWidget(btnNotes);
+  tl->addWidget(ui->buttonSettings);
+  tl->addWidget(ui->buttonShutdown);
+  tl->addStretch(1);
+  root->addWidget(toolsBox);
+  root->addWidget(ui->buttonIcon);
+  root->addLayout(ui->brandTextLayout);
+  ui->buttonIcon->setToolTip(QStringLiteral("মেনু — টেনে টুলবার সরান"));
+  /* The pill's right-click opens the layout list. */
+  if (buttonMode) {
+    buttonMode->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(buttonMode, &QWidget::customContextMenuRequested, this, [this]() { on_buttonSetLayout_clicked(); });
+  }
+
+  expandAnim_ = new QVariantAnimation(this);
+  expandAnim_->setDuration(180);
+  expandAnim_->setEasingCurve(QEasingCurve::OutCubic);
+  connect(expandAnim_, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) { setExpandProgress(v.toReal()); });
+  collapseTimer_ = new QTimer(this);
+  collapseTimer_->setSingleShot(true);
+  collapseTimer_->setInterval(1000);
+  connect(collapseTimer_, &QTimer::timeout, this, &TopBar::maybeCollapse);
+}
+
+void TopBar::setExpandProgress(qreal p) {
+  if (!compactMode_) p = 1.0;
+  expand_ = qBound<qreal>(0.0, p, 1.0);
+  const int toolsNow = qRound(toolsW_ * expand_);
+  if (toolsBox) {
+    toolsBox->setFixedWidth(toolsNow);
+    toolsBox->setVisible(toolsNow > 0);
+  }
+  const int spacing = (toolsBox && toolsNow > 0) ? qMax(1, qRound(3 * barScale_)) : 0;
+  const QSize want(collapsedW_ + toolsNow + spacing, qMax(1, qRound(26 * barScale_)));
   if (size() != want || minimumSize() != want || maximumSize() != want) setFixedSize(want);
+}
+
+void TopBar::animateExpand(bool open) {
+  if (!compactMode_ || !expandAnim_) return;
+  const qreal target = open ? 1.0 : 0.0;
+  if (qFuzzyCompare(expand_ + 1.0, target + 1.0) && expandAnim_->state() != QAbstractAnimation::Running) return;
+  expandAnim_->stop();
+  expandAnim_->setStartValue(expand_);
+  expandAnim_->setEndValue(target);
+  expandAnim_->setDuration(open ? 170 : 220);
+  expandAnim_->start();
+}
+
+bool TopBar::menuOpen() const {
+  return (layoutMenu && layoutMenu->isVisible()) || (iconMenu && iconMenu->isVisible());
+}
+
+void TopBar::maybeCollapse() {
+  if (!compactMode_) return;
+  if (menuOpen() || canMoveTopbar || geometry().contains(QCursor::pos())) {
+    collapseTimer_->start();
+    return;
+  }
+  animateExpand(false);
+}
+
+void TopBar::enterEvent(QEvent *event) {
+  QMainWindow::enterEvent(event);
+  if (collapseTimer_) collapseTimer_->stop();
+  animateExpand(true);
+}
+
+void TopBar::leaveEvent(QEvent *event) {
+  QMainWindow::leaveEvent(event);
+  if (collapseTimer_ && compactMode_) collapseTimer_->start();
+}
+
+void TopBar::reloadTopBarMode() {
+  compactMode_ = Appearance::topBarMode() == QLatin1String("compact");
+  if (compactMode_) {
+    expand_ = geometry().contains(QCursor::pos()) ? 1.0 : 0.0;
+  }
+  applyMetrics();
 }
 
 void TopBar::showEvent(QShowEvent *event) {
@@ -582,6 +759,19 @@ void TopBar::SetupPopupMenus() {
   connect(iconMenuSymbols, &QAction::triggered, this, [this]() {
     QTimer::singleShot(120, this, &TopBar::openSymbolPicker);
   });
+  iconMenuOsk = iconMenu->addRow(
+      QStringLiteral("অন-স্ক্রিন কীবোর্ড"),
+      MatraKiIcons::pixmap(MatraKiIcons::KeyboardShow, p.accent, 16),
+      FeatureSettings::hotkey(FeatureSettings::Tool::OnScreenKeyboard));
+  connect(iconMenuOsk, &QAction::triggered, this, [this]() { QTimer::singleShot(80, this, &TopBar::toggleOnScreenKeyboard); });
+  QAction *iconMenuLayoutEditor = iconMenu->addRow(
+      QStringLiteral("লেআউট এডিটর"),
+      MatraKiIcons::pixmap(MatraKiIcons::Grid, p.icon, 16), QStringLiteral("নিজের লেআউট"));
+  connect(iconMenuLayoutEditor, &QAction::triggered, this, &TopBar::openLayoutEditor);
+  QAction *iconMenuBackup = iconMenu->addRow(
+      QStringLiteral("ব্যাকআপ ও রিস্টোর"),
+      MatraKiIcons::pixmap(MatraKiIcons::Backup, p.icon, 16));
+  connect(iconMenuBackup, &QAction::triggered, this, &TopBar::openBackup);
   QAction *iconMenuShortcuts = iconMenu->addRow(
       QStringLiteral("কীবোর্ড শর্টকাট ও গাইড"),
       MatraKiIcons::pixmap(MatraKiIcons::Info, p.icon, 16));
@@ -658,6 +848,8 @@ void TopBar::SetupTrayIcon() {
   connect(trayMenuSymbols, &QAction::triggered, this, [this]() {
     QTimer::singleShot(150, this, &TopBar::openSymbolPicker);
   });
+  trayMenuOsk = trayMenu->addAction(QStringLiteral("অন-স্ক্রিন কীবোর্ড"));
+  connect(trayMenuOsk, &QAction::triggered, this, [this]() { QTimer::singleShot(150, this, &TopBar::toggleOnScreenKeyboard); });
   QAction *trayShortcuts = trayMenu->addAction(QStringLiteral("কীবোর্ড শর্টকাট"));
   connect(trayShortcuts, &QAction::triggered, this, &TopBar::openShortcuts);
 
@@ -739,6 +931,7 @@ void TopBar::updateTrayState() {
   };
   if (trayMenuClipboard) trayMenuClipboard->setText(withKey(QStringLiteral("ক্লিপবোর্ড ইতিহাস"), FeatureSettings::Tool::Clipboard));
   if (trayMenuSymbols) trayMenuSymbols->setText(withKey(QStringLiteral("ইমোজি ও বাংলা চিহ্ন"), FeatureSettings::Tool::Symbols));
+  if (trayMenuOsk) trayMenuOsk->setText(withKey(QStringLiteral("অন-স্ক্রিন কীবোর্ড"), FeatureSettings::Tool::OnScreenKeyboard));
 #endif
   const bool direct = directVoice && directVoice->isActive();
   const bool listening = direct || (voiceDialog && voiceDialog->isRecording());
@@ -839,7 +1032,7 @@ void TopBar::styleVoiceButton() {
   const qreal k = barScale_;
   if (!active) {
     ui->buttonVoice->setStyleSheet(QString());
-    ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.icon, 18 * k, barDpr_)));
+    ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.icon, 16 * k, barDpr_)));
     return;
   }
   QColor bg(p.danger);
@@ -847,8 +1040,8 @@ void TopBar::styleVoiceButton() {
   ui->buttonVoice->setStyleSheet(
       QStringLiteral("QPushButton#buttonVoice { background-color: rgba(%1,%2,%3,%4); border-radius: %5px; }")
           .arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha())
-          .arg(qMax(1, qRound(8 * k))));
-  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.danger, 18 * k, barDpr_)));
+          .arg(qMax(1, qRound(6 * k))));
+  ui->buttonVoice->setIcon(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.danger, 16 * k, barDpr_)));
 }
 
 void TopBar::toggleVoiceTypingHotkey() {
@@ -890,6 +1083,8 @@ void TopBar::reloadToolSettings() {
           case FeatureSettings::Tool::ConvertBijoy: convertSelection(SelectionConverter::BijoyUnicode); break;
           case FeatureSettings::Tool::ConvertBanglish: convertSelection(SelectionConverter::BanglishBangla); break;
           case FeatureSettings::Tool::Shortcuts: openShortcuts(); break;
+          case FeatureSettings::Tool::OnScreenKeyboard: toggleOnScreenKeyboard(); break;
+          case FeatureSettings::Tool::AiRewrite: rewriteSelection(); break;
           default: break;
         }
       });
@@ -922,7 +1117,135 @@ void TopBar::reloadToolSettings() {
   };
   setMeta(iconMenuClipboard, FeatureSettings::Tool::Clipboard);
   setMeta(iconMenuSymbols, FeatureSettings::Tool::Symbols);
+  setMeta(iconMenuOsk, FeatureSettings::Tool::OnScreenKeyboard);
+  if (btnOsk) {
+    const QString k = FeatureSettings::hotkey(FeatureSettings::Tool::OnScreenKeyboard);
+    btnOsk->setToolTip(k.isEmpty() ? QStringLiteral("অন-স্ক্রিন কীবোর্ড") : QStringLiteral("অন-স্ক্রিন কীবোর্ড (%1)").arg(k));
+  }
+  if (btnClip) {
+    const QString k = FeatureSettings::hotkey(FeatureSettings::Tool::Clipboard);
+    btnClip->setToolTip(k.isEmpty() ? QStringLiteral("ক্লিপবোর্ড ইতিহাস") : QStringLiteral("ক্লিপবোর্ড ইতিহাস (%1)").arg(k));
+  }
+  MatraKi::RecentSentences::instance().setEnabled(OnlineSettings::recentSentences());
   updateTrayState();
+}
+
+/* ------------------------------------------------------------------ */
+/*  1.6.0 tools                                                        */
+/* ------------------------------------------------------------------ */
+
+OnScreenKeyboard *TopBar::ensureOsk() {
+  if (!osk_) {
+    osk_ = new OnScreenKeyboard(nullptr);
+    connect(osk_, &OnScreenKeyboard::languageClicked, this, &TopBar::toggleLanguage);
+    connect(osk_, &OnScreenKeyboard::keyClicked, this, [](unsigned int vk, bool shift, const QString &text) {
+#ifdef _WIN32
+      WinInputEngine::instance().injectKey(vk, shift, text);
+#else
+      Q_UNUSED(vk);
+      Q_UNUSED(shift);
+      Q_UNUSED(text);
+#endif
+    });
+    connect(osk_, &OnScreenKeyboard::visibilityChanged, this, [this](bool on) {
+#ifdef _WIN32
+      WinInputEngine::instance().setKeyEcho(on);
+      WinInputEngine::instance().setOverlayWindow(on ? osk_ : nullptr);
+#endif
+      if (btnOsk) btnOsk->setProperty("active", on);
+      if (iconMenuOsk) iconMenuOsk->setChecked(on);
+    });
+#ifdef _WIN32
+    connect(&WinInputEngine::instance(), &WinInputEngine::physicalKey, osk_, &OnScreenKeyboard::physicalKey);
+#endif
+    osk_->setBanglaMode(modeBangla_);
+    updateOskLayout();
+  }
+  return osk_;
+}
+
+void TopBar::updateOskLayout() {
+  if (!osk_) return;
+  QJsonObject root;
+  QFile f(gSettings ? gSettings->getLayoutPath() : QString());
+  if (f.open(QIODevice::ReadOnly) && f.size() < 4 * 1024 * 1024) root = QJsonDocument::fromJson(f.readAll()).object();
+  osk_->setLayoutInfo(gSettings ? gSettings->getLayoutName() : QString(), root);
+}
+
+void TopBar::toggleOnScreenKeyboard() {
+  OnScreenKeyboard *k = ensureOsk();
+  if (k->isVisible()) k->hide();
+  else k->popup();
+}
+
+void TopBar::togglePause() {
+  paused_ = !paused_;
+#ifdef _WIN32
+  WinInputEngine::instance().setPaused(paused_);
+#endif
+  applyTheme();
+  updateModeUi(modeBangla_);
+  Toast::show(paused_ ? QStringLiteral("মাত্রা-কী বিরতিতে — কীবোর্ড সাধারণভাবে চলবে") : QStringLiteral("✓ মাত্রা-কী আবার চালু"));
+}
+
+void TopBar::openSpeechMap() {
+  auto *d = new SpeechMapDialog(nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  showDialog(d);
+}
+
+void TopBar::openOnlineSuggest() {
+  auto *d = new OnlineSuggestDialog(nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  showDialog(d);
+}
+
+void TopBar::openAppearance() {
+  auto *d = new AppearanceDialog(nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  connect(d, &AppearanceDialog::changed, this, [this]() {
+    updateModeUi(modeBangla_);
+    if (osk_) osk_->update();
+  });
+  showDialog(d);
+}
+
+void TopBar::openBackup() {
+  auto *d = new BackupDialog(nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  connect(d, &BackupDialog::restored, this, [this]() {
+    reloadToolSettings();
+    reloadVoiceSettings();
+    CandidatePopup::appearanceChanged();
+    RefreshLayouts();
+    reloadTopBarMode();
+  });
+  showDialog(d);
+}
+
+void TopBar::openLayoutEditor() {
+  auto *d = new LayoutEditorDialog(nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  if (gSettings && !gSettings->getLayoutPath().contains(QStringLiteral("avrophonetic"), Qt::CaseInsensitive)) {
+    QFile f(gSettings->getLayoutPath());
+    if (f.exists()) d->loadFrom(gSettings->getLayoutPath());
+  }
+  connect(d, &LayoutEditorDialog::layoutSaved, this, [this](const QString &) { RefreshLayouts(); });
+  showDialog(d);
+}
+
+void TopBar::openRecentSentences() {
+  auto *d = new RecentSentencesDialog(nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  showDialog(d);
+}
+
+void TopBar::rewriteSelection() {
+  if (!OnlineSettings::geminiEnabled() || OnlineSettings::geminiKey().isEmpty()) {
+    Toast::show(QStringLiteral("Gemini বন্ধ — সেটিংস › অনলাইন সাজেশনে চালু করুন"), true, 3500);
+    return;
+  }
+  if (selectionConverter) selectionConverter->start(SelectionConverter::AiRewrite);
 }
 
 void TopBar::openClipboardHistory() {
@@ -953,7 +1276,7 @@ void TopBar::openShortcuts() {
 }
 
 void TopBar::openWelcome() {
-  FeatureSettings::setWelcomeSeenVersion(QStringLiteral("1.5"));
+  FeatureSettings::setWelcomeSeenVersion(QStringLiteral("1.6"));
   auto *dlg = new WelcomeDialog(nullptr);
   dlg->setAttribute(Qt::WA_DeleteOnClose);
   connect(dlg, &WelcomeDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
@@ -1044,21 +1367,28 @@ void TopBar::updateModeUi(bool bangla) {
   modeBangla_ = bangla;
   if (buttonMode) {
     const MatraKiPalette p = ThemeManager::instance().palette();
+    const Appearance::Style st = Appearance::load();
     const qreal k = barScale_;
     auto S = [k](int v) { return qMax(1, qRound(v * k)); };
-    buttonMode->setText(bangla ? QStringLiteral("বাং") : QStringLiteral("EN"));
-    buttonMode->setToolTip(bangla ? QStringLiteral("এখন বাংলা — ক্লিক বা %1 চাপলে English").arg(FeatureSettings::languageToggleLabel())
-                                  : QStringLiteral("এখন English — ক্লিক বা %1 চাপলে বাংলা").arg(FeatureSettings::languageToggleLabel()));
-    const QString bg = bangla ? p.accent : (p.dark ? QStringLiteral("#2C3033") : QStringLiteral("#E8EAED"));
-    const QString fg = bangla ? (QColor(p.accent).lightness() > 150 ? QStringLiteral("#0B1B2B") : QStringLiteral("#FFFFFF"))
-                              : p.text;
+    buttonMode->setText(paused_ ? QStringLiteral("বিরতি") : bangla ? QStringLiteral("বাংলা") : QStringLiteral("English"));
+    buttonMode->setToolTip(paused_ ? QStringLiteral("মাত্রা-কী বিরতিতে — ⏵ বোতামে আবার চালু")
+                           : bangla ? QStringLiteral("এখন বাংলা — ক্লিক বা %1 চাপলে English · ডান-ক্লিকে লেআউট").arg(FeatureSettings::languageToggleLabel())
+                                    : QStringLiteral("এখন English — ক্লিক বা %1 চাপলে বাংলা · ডান-ক্লিকে লেআউট").arg(FeatureSettings::languageToggleLabel()));
+    const QColor accent = st.accent.isEmpty() ? QColor(p.accent) : QColor(st.accent);
+    const bool on = bangla && !paused_;
+    const QString bg = on ? accent.name() : (p.dark ? QStringLiteral("#2C3033") : QStringLiteral("#E8EAED"));
+    const QString fg = on ? Appearance::contrastOn(accent).name() : (paused_ ? p.textMuted : p.text);
+    const QString hover = on ? accent.darker(112).name() : (p.dark ? QStringLiteral("#3A3F43") : QStringLiteral("#DADCE0"));
+    /* বাংলা in Tiro Bangla (first family), English in the UI face. */
+    const QString family = on || paused_ ? QStringLiteral("'Tiro Bangla'") : QStringLiteral("'Segoe UI', 'Inter', 'Noto Sans'");
     buttonMode->setStyleSheet(QStringLiteral(
         "QPushButton#buttonMode { background-color:%1; color:%2; border:none; border-radius:%3px;"
-        " font-size:%4px; font-weight:400; padding:0px; }"
+        " font-family:%6; font-size:%4px; font-weight:400; padding:0px; }"
         "QPushButton#buttonMode:hover { background-color:%5; }")
-        .arg(bg, fg).arg(S(7)).arg(S(13)).arg(bangla ? QColor(p.accent).darker(112).name() : (p.dark ? QStringLiteral("#3A3F43") : QStringLiteral("#DADCE0"))));
+        .arg(bg, fg).arg(S(st.radius > 0 ? qMin(st.radius, 10) : 0)).arg(S(on || paused_ ? 13 : 12)).arg(hover, family));
   }
   if (tray) tray->setIcon(trayIconFor(bangla));
+  if (osk_) osk_->setBanglaMode(bangla);
 }
 
 void TopBar::restoreFromTray() {
@@ -1128,6 +1458,7 @@ void TopBar::setBrandTextVisible(bool visible) {
 void TopBar::selectLayout(const QString &name) {
   gLayout->setLayout(name);
   applyMetrics();  // the chip shows the layout name
+  if (osk_) updateOskLayout();
 #ifdef _WIN32
   /* v1.3.0 only changed the menu tick: the system-wide engine kept typing
      with the layout it was started with. */
@@ -1212,6 +1543,7 @@ void TopBar::on_buttonIcon_clicked() {
   if (!positionChanged) {
     QPoint point = ui->buttonIcon->mapToGlobal(QPoint(0, ui->buttonIcon->height() + 4));
     iconMenu->exec(point);
+    if (collapseTimer_ && compactMode_) collapseTimer_->start();
   }
 }
 
@@ -1293,8 +1625,11 @@ bool TopBar::eventFilter(QObject *object, QEvent *event) {
 }
 
 void TopBar::on_buttonSetLayout_clicked() {
-  QPoint point = ui->buttonSetLayout->mapToGlobal(QPoint(0, ui->buttonSetLayout->height() + 4));
+  QWidget *anchor = (ui->buttonSetLayout->isVisible() && expand_ > 0.5) ? static_cast<QWidget *>(ui->buttonSetLayout)
+                                                                       : static_cast<QWidget *>(buttonMode ? buttonMode : ui->buttonSetLayout);
+  QPoint point = anchor->mapToGlobal(QPoint(0, anchor->height() + 4));
   layoutMenu->exec(point);
+  if (collapseTimer_ && compactMode_) collapseTimer_->start();
 }
 
 void TopBar::on_buttonShutdown_clicked() {
@@ -1319,7 +1654,21 @@ void TopBar::on_buttonSettings_clicked() {
     connect(settingsDialog, &SettingsDialog::interfaceSettingsChanged, this, [this]() {
       setBrandTextVisible(gSettings->getShowBrandText());
     });
-    connect(settingsDialog, &SettingsDialog::toolSettingsChanged, this, &TopBar::reloadToolSettings);
+    connect(settingsDialog, &SettingsDialog::toolSettingsChanged, this, [this]() {
+      reloadToolSettings();
+      reloadTopBarMode();
+    });
+    connect(settingsDialog, &SettingsDialog::advancedChanged, this, [this]() {
+      CandidatePopup::appearanceChanged();
+      applyTheme();
+      updateModeUi(modeBangla_);
+      RefreshLayouts();
+      reloadToolSettings();
+      if (osk_) {
+        updateOskLayout();
+        osk_->update();
+      }
+    });
     connect(settingsDialog, &SettingsDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
     connect(settingsDialog, &SettingsDialog::checkUpdatesRequested, this, [this]() { checkForUpdate(false); });
   }

@@ -35,6 +35,7 @@ private:
   QTableWidget *table_ = nullptr;
   QLabel *count_ = nullptr;
   MatraKiToggle *learn_ = nullptr;
+  bool filling_ = false;
 };
 
 class SnippetsDialog : public FeatureDialog {

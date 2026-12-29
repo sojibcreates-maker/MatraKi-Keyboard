@@ -53,8 +53,22 @@ public:
        physical screen coordinates. */
     void processHookMouseDown(long x, long y);
 
+    /* 1.6.0 ------------------------------------------------------- */
+    /* Pause: every key goes straight to the app (even Ctrl+Space). */
+    void setPaused(bool paused);
+    bool isPaused() const { return paused_; }
+    /* On-screen keyboard: type key @vk (with Shift) through the engine,
+       as if pressed; @text set = type it as Unicode instead (AltGr letter
+       of a fixed layout). */
+    void injectKey(unsigned int vk, bool shift, const QString &text);
+    /* Emit physicalKey() for every real key (on-screen keyboard shown). */
+    void setKeyEcho(bool on) { keyEcho_ = on; }
+    /* A click on this window (the on-screen keyboard) keeps the word. */
+    void setOverlayWindow(QWidget *w);
+
 signals:
     void modeChanged(bool banglaEnabled);
+    void physicalKey(unsigned int vk, bool down);
     void candidatesChanged(const QString &preedit, const QStringList &candidates, int selectedIndex);
 
 private:
@@ -67,6 +81,8 @@ private:
     struct ToggleKey { unsigned int mods; unsigned int vk; };
     std::vector<ToggleKey> toggleKeys_{ToggleKey{0x0002, 0x20}};
     bool predictionsEnabled_ = true;
+    bool paused_ = false;
+    bool keyEcho_ = false;
     QTimer *watchdog_ = nullptr;
     bool banglaMode_ = false;
     struct Impl;

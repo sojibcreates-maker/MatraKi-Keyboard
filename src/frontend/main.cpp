@@ -52,6 +52,15 @@
 #include "PersonalDialogs.h"
 #include "FeatureSettings.h"
 #include "CandidatePopup.h"
+#include "AdvancedDialogs.h"
+#include "LayoutEditorDialog.h"
+#include "OnScreenKeyboard.h"
+#include "Appearance.h"
+#include "SpeechMap.h"
+#include "../engine/common/RecentSentences.h"
+#include <QJsonDocument>
+#include <QScrollArea>
+#include <QScrollBar>
 #include "../engine/common/UserDictionary.h"
 #include <QStandardPaths>
 #include <QFileInfo>
@@ -692,6 +701,132 @@ void renderStoreShots(const QString &dirPath) {
 }
 } // namespace
 
+
+/* 1.6.0 windows for review (MATRAKI_V160_SHOTS=<dir>): compact toolbar
+   collapsed / expanded, suggestion window with spelling and online marks,
+   on-screen keyboard (phonetic and Probhat), and the new dialogs. Seeded
+   with placeholder data only. */
+void renderV160Shots(const QString &dirPath) {
+  QDir dir(dirPath);
+  if (!dir.exists()) dir.mkpath(".");
+  TopBar *bar = new TopBar();
+  seedPreviewData(dirPath);
+  SpeechMap::setFilePathForTest(dir.filePath(QStringLiteral(".preview-speech-map.json")));
+  SpeechMap::save({{QStringLiteral("আমার ইমেইল"), QStringLiteral("sojib@example.com")},
+                   {QStringLiteral("আমার ফোন"), QStringLiteral("+880 1700-000000")},
+                   {QStringLiteral("অফিসের ঠিকানা"), QStringLiteral("বাড়ি ১২, রোড ৫, ঢাকা")}});
+  auto &rs = MatraKi::RecentSentences::instance();
+  rs.setFilePath(dir.filePath(QStringLiteral(".preview-sentences.tsv")).toStdString());
+  rs.clear();
+  rs.add("আমি আজ অফিসে একটু দেরিতে আসব");
+  rs.add("আগামীকাল সকাল দশটায় মিটিং হবে");
+  rs.add("ধন্যবাদ, ভালো থাকবেন সবাই");
+  const QString suffix = qEnvironmentVariable("MATRAKI_SHOT_SUFFIX");
+  auto settle = []() {
+    for (int i = 0; i < 6; ++i) {
+      QApplication::processEvents();
+      QThread::msleep(25);
+    }
+  };
+  auto save = [&](QWidget *w, const QString &name) {
+    w->show();
+    settle();
+    w->grab().save(dir.filePath(name + suffix + QStringLiteral(".png")));
+    w->hide();
+  };
+  QJsonObject probhat;
+  {
+    QFile f(QDir(DatabasePath()).filePath(QStringLiteral("Probhat.json")));
+    if (f.open(QIODevice::ReadOnly)) probhat = QJsonDocument::fromJson(f.readAll()).object();
+  }
+  for (const QString mode : {QStringLiteral("light"), QStringLiteral("dark")}) {
+    gSettings->setThemeMode(mode);
+    ThemeManager::instance().setModeString(mode);
+    bar->previewSetExpanded(false);
+    save(bar, QStringLiteral("topbar-collapsed-") + mode);
+    bar->previewSetExpanded(true);
+    save(bar, QStringLiteral("topbar-expanded-") + mode);
+    bar->previewToggleLanguage();
+    bar->previewSetExpanded(false);
+    save(bar, QStringLiteral("topbar-collapsed-en-") + mode);
+    bar->previewToggleLanguage();
+    {
+      CandidatePopup w;
+      w.setContent(QStringLiteral("বাংলাদেশ"), {QStringLiteral("বাংলাদেশ"), QStringLiteral("বাংলাদেস"), QStringLiteral("বাংলাদেশী"),
+                                                QStringLiteral("বাংলাদেশি"), QStringLiteral("বাংলাদেষ")}, 1);
+      w.setMarks({0, CandidatePopup::Misspelled, 0, CandidatePopup::Google, CandidatePopup::Correction});
+      save(&w, QStringLiteral("popup-spell-") + mode);
+      w.setContent(QStringLiteral("পরের শব্দ · Tab / ক্লিক"), {QStringLiteral("অফিসে একটু দেরিতে আসব"), QStringLiteral("ভালো আছি"),
+                                                             QStringLiteral("খুব ভালো")}, 0);
+      w.setMarks({CandidatePopup::Sentence, CandidatePopup::AI, CandidatePopup::AI});
+      save(&w, QStringLiteral("popup-sentence-ai-") + mode);
+    }
+    OnScreenKeyboard *osk = bar->previewOsk();
+    osk->resize(760, 270);
+    osk->setLayoutInfo(QStringLiteral("Avro Phonetic"), QJsonObject());
+    save(osk, QStringLiteral("osk-phonetic-") + mode);
+    osk->setLayoutInfo(QStringLiteral("Probhat"), probhat);
+    osk->view()->setShift(true);
+    osk->view()->setPressed('K', true);
+    save(osk, QStringLiteral("osk-probhat-shift-") + mode);
+    osk->view()->setShift(false);
+    osk->view()->setPressed('K', false);
+    osk->view()->setAltGr(true);
+    save(osk, QStringLiteral("osk-probhat-altgr-") + mode);
+    osk->view()->setAltGr(false);
+    osk->resize(470, 190);
+    save(osk, QStringLiteral("osk-small-") + mode);
+    {
+      SpeechMapDialog d;
+      save(&d, QStringLiteral("speech-map-") + mode);
+    }
+    {
+      OnlineSuggestDialog d;
+      save(&d, QStringLiteral("online-suggest-") + mode);
+    }
+    {
+      const Appearance::Style keep = Appearance::load();
+      AppearanceDialog d;
+      save(&d, QStringLiteral("appearance-") + mode);
+      Appearance::save(keep);
+      CandidatePopup::appearanceChanged();
+    }
+    {
+      RecentSentencesDialog d;
+      save(&d, QStringLiteral("recent-sentences-") + mode);
+    }
+    {
+      BackupDialog d;
+      save(&d, QStringLiteral("backup-") + mode);
+    }
+    {
+      LayoutEditorDialog d;
+      d.loadFrom(QDir(DatabasePath()).filePath(QStringLiteral("Probhat.json")));
+      save(&d, QStringLiteral("layout-editor-") + mode);
+    }
+    {
+      MyWordsDialog d;
+      save(&d, QStringLiteral("word-manager-") + mode);
+    }
+    {
+      SettingsDialog s;
+      s.updateSettings();
+      save(&s, QStringLiteral("settings-") + mode);
+      s.show();
+      settle();
+      for (QScrollArea *sa : s.findChildren<QScrollArea *>()) sa->verticalScrollBar()->setValue(sa->verticalScrollBar()->maximum());
+      settle();
+      s.grab().save(dir.filePath(QStringLiteral("settings-bottom-") + mode + suffix + QStringLiteral(".png")));
+      s.hide();
+    }
+    {
+      ShortcutsDialog sh;
+      save(&sh, QStringLiteral("shortcuts-") + mode);
+    }
+  }
+  rs.clear();
+}
+
 /* The 1.5.1 suggestion window, light and dark, vertical and horizontal,
    as it looks for the "!" snippets and an ordinary word. */
 void renderPopupShot(const QString &file) {
@@ -857,6 +992,12 @@ int main(int argc, char *argv[]) {
   const QString popupShot = qEnvironmentVariable("MATRAKI_POPUP_SHOT");
   if (!popupShot.isEmpty()) {
     renderPopupShot(popupShot);
+    return 0;
+  }
+  const QString v160Dir = qEnvironmentVariable("MATRAKI_V160_SHOTS");
+  if (!v160Dir.isEmpty()) {
+    ScreenFit::install();
+    renderV160Shots(v160Dir);
     return 0;
   }
   const QString storeDir = qEnvironmentVariable("MATRAKI_STORE_SHOTS");

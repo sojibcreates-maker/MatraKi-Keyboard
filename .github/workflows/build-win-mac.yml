@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "GitHub Release tag to attach builds to (e.g. v1.4.0)"
         required: false
-        default: "v1.5.1"
+        default: "v1.6.0"
       msix_identity_name:
         description: "MSIX Identity Name from Partner Center (empty = repo variable MSIX_IDENTITY_NAME or placeholder)"
         required: false
@@ -142,57 +142,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$PWD/artifacts" | Out-Null
           Compress-Archive -Path "$stage" -DestinationPath "$PWD/artifacts/MatraKi-Keyboard-$ver-windows-x86_64.zip" -Force
 
-          # Build Windows Setup .exe with Inno Setup
+          # Build Windows Setup .exe with Inno Setup (1.6.0: packaging/windows/matraki_setup.iss,
+          # sidebar artwork rendered here with Tiro Bangla; no AppId so the
+          # "MatraKi Keyboard_is1" uninstall key and silent auto-update stay as before).
           choco install innosetup -y --no-progress
-          $iss = @"
-          [Setup]
-          AppName=MatraKi Keyboard
-          AppVersion=$ver
-          AppPublisher=Md Sojib Hossain
-          AppPublisherURL=https://sojibcreates-maker.github.io/MatraKi-Keyboard/
-          VersionInfoVersion=$ver
-          VersionInfoProductName=MatraKi Keyboard
-          VersionInfoCompany=Md Sojib Hossain
-          SetupIconFile=$PWD\src\frontend\matraki.ico
-          UninstallDisplayIcon={app}\MatraKi.exe
-          CloseApplications=yes
-          CloseApplicationsFilter=*.exe,*.dll
-          RestartApplications=yes
-          DefaultDirName={autopf}\MatraKi-Keyboard
-          DefaultGroupName=MatraKi Keyboard
-          OutputDir=$PWD\artifacts
-          OutputBaseFilename=MatraKi-Keyboard-$ver-windows-setup
-          Compression=lzma2
-          SolidCompression=yes
-          ArchitecturesInstallIn64BitMode=x64compatible
-
-          [Tasks]
-          Name: "autostart"; Description: "Start MatraKi Keyboard when Windows starts"; Flags: unchecked
-
-          [Files]
-          Source: "$stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-
-          [Registry]
-          Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MatraKi Keyboard"; ValueData: """{app}\MatraKi.exe"" --autostart"; Flags: uninsdeletevalue; Tasks: autostart
-
-          [Icons]
-          Name: "{group}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"; IconFilename: "{app}\MatraKi.exe"; IconIndex: 0
-          Name: "{autodesktop}\MatraKi Keyboard"; Filename: "{app}\MatraKi.exe"; IconFilename: "{app}\MatraKi.exe"; IconIndex: 0
-
-          [Run]
-          Filename: "{app}\MatraKi.exe"; Description: "Launch MatraKi Keyboard"; Flags: nowait postinstall skipifsilent
-          Filename: "{app}\MatraKi.exe"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
-
-          [Code]
-          { In-app updater: MatraKi runs this setup with /SILENT ... /relaunch=1 and quits;
-            start it again once the files are replaced. }
-          function ShouldRelaunch(): Boolean;
-          begin
-            Result := WizardSilent() and (ExpandConstant('{param:relaunch|0}') = '1');
-          end;
-          "@
-          Set-Content -Path "$PWD/matraki_setup.iss" -Value $iss -Encoding UTF8
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$PWD/matraki_setup.iss"
+          python -m pip install --quiet pillow
+          $art = "$env:RUNNER_TEMP/installer-art"
+          python packaging/windows/make_installer_art.py "$PWD" "$art" "$ver"
+          if ($LASTEXITCODE -ne 0) { throw "installer artwork failed" }
+          $bytes = (Get-ChildItem -Path $stage -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          $mb = [math]::Ceiling($bytes / 1MB)
+          Write-Host "Installed size: $mb MB ($bytes bytes)"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVer=$ver" "/DStageDir=$stage" "/DOutDir=$PWD\artifacts" "/DArtDir=$art" "/DRepoDir=$PWD" "/DInstalledMB=$mb" "packaging\windows\matraki_setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
       - name: Build MSIX (Microsoft Store upload + sideload test)
         shell: pwsh
@@ -291,7 +253,7 @@ jobs:
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.5.1' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.0' }}
         shell: pwsh
         run: |
           # 1.5.0: SHA-256 of every Windows package; the in-app auto-updater
@@ -321,7 +283,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.5.1' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.0' }}
         run: |
           python3 - << 'EOF'
           import json, os, re, urllib.request
@@ -434,6 +396,6 @@ jobs:
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.5.1' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.0' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber

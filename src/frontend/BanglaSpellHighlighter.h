@@ -27,6 +27,10 @@ public:
   /* The shared word list (loaded once, on first use). */
   static const QSet<QString> &words();
   static bool isKnown(const QString &word);
+  /* 1.6.0: load the word list on a worker thread (start-up stays fast);
+     until it is ready nothing is marked. */
+  static void preloadAsync();
+  static bool isLoaded();
 
 protected:
   void highlightBlock(const QString &text) override;

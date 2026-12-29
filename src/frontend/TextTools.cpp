@@ -9,6 +9,7 @@
  */
 
 #include "TextTools.h"
+#include "OnlineSuggest.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -184,6 +185,37 @@ void SelectionConverter::finish(const QString &selected) {
 
   QString result;
   QString message;
+  if (mode_ == AiRewrite) {
+    /* Gemini answers in a second or more: the clipboard stays the
+       selection meanwhile, the result is pasted only if the user is still
+       in the same window. */
+    Toast::show(QStringLiteral("Gemini লেখা ঠিক করছে…"), false, 6000);
+    const quintptr target = target_;
+    OnlineSuggest::instance().geminiRewrite(selected, [this, cb, restore, selected, target](bool ok, const QString &text,
+                                                                                          const QString &err) {
+      if (!ok || text.trimmed().isEmpty()) {
+        restore();
+        Toast::show(QStringLiteral("Gemini: %1").arg(err.isEmpty() ? QStringLiteral("উত্তর পাওয়া যায়নি") : err.left(80)), true, 4000);
+        return;
+      }
+      if (text == selected) {
+        restore();
+        Toast::show(QStringLiteral("✓ লেখায় ভুল পাওয়া যায়নি"));
+        return;
+      }
+      if (target && WinIntegration::foregroundWindow() != target) {
+        restore();
+        Toast::show(QStringLiteral("অন্য উইন্ডোতে চলে গেছেন — কিছু বদলানো হয়নি"), true);
+        return;
+      }
+      ClipboardHistory::instance().suppress(2500);
+      cb->setText(text);
+      WinIntegration::sendPasteShortcut();
+      QTimer::singleShot(650, this, restore);
+      Toast::show(QStringLiteral("✓ Gemini দিয়ে ঠিক করা হয়েছে"));
+    });
+    return;
+  }
   if (mode_ == BijoyUnicode) {
     bool toUnicode = true;
     result = TextTools::bijoyUnicodeAuto(selected, &toUnicode);
