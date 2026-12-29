@@ -34,6 +34,12 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, string v, uint f);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] public static extern bool SetSysColors(int n, int[] e, int[] c);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void HideDesktopIcons() { IntPtr pm = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Progman", null); IntPtr dv = FindWindowEx(pm, IntPtr.Zero, "SHELLDLL_DefView", null);
+    if (dv == IntPtr.Zero) { EnumWindows((h, p) => { IntPtr d = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); if (d != IntPtr.Zero) dv = d; return true; }, IntPtr.Zero); }
+    if (dv != IntPtr.Zero) SendMessage(dv, 0x111, (IntPtr)0x7402, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
   public static string SetRes(int w, int h) {
     DEVMODE dm = new DEVMODE(); dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
@@ -69,6 +75,9 @@ try { Log ("DPI: " + (Get-ItemProperty 'HKCU:\Control Panel\Desktop\WindowMetric
 # Plain, calm desktop: no wallpaper, soft grey-blue background.
 Set-ItemProperty 'HKCU:\Control Panel\Colors' -Name Background -Value '214 223 233'
 [void][W]::SystemParametersInfo(0x14, 0, "", 3)
+[void][W]::SetSysColors(1, @(1), @(214 + (223 -shl 8) + (233 -shl 16)))
+[W]::HideDesktopIcons()
+foreach ($w in [W]::Windows()) { if ($w.Title -eq 'System Properties') { [void][W]::PostMessage($w.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } }
 Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name WallPaper -Value ''
 # Hide the empty desktop icons and minimise every window that is open.
 (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -113,48 +122,60 @@ function NewWin($before) { $bh = @($before | ForEach-Object { $_.H }); MkWins | 
 function Chord([byte[]]$mods, [byte]$key) { foreach ($k in $mods) { [W]::Key($k, $false) }; Start-Sleep -Milliseconds 60; [W]::Key($key, $false); [W]::Key($key, $true); foreach ($k in $mods) { [W]::Key($k, $true) } }
 function Esc { [W]::Key(0x1B, $false); [W]::Key(0x1B, $true); Start-Sleep -Milliseconds 700 }
 
+function SnapUnion($ws, $name, $m = 20) {
+  $l = ($ws | ForEach-Object { $_.R.L } | Measure-Object -Minimum).Minimum; $t = ($ws | ForEach-Object { $_.R.T } | Measure-Object -Minimum).Minimum
+  $r = ($ws | ForEach-Object { $_.R.R } | Measure-Object -Maximum).Maximum; $b = ($ws | ForEach-Object { $_.R.B } | Measure-Object -Maximum).Maximum
+  $x = [Math]::Max(0, $l - $m); $y = [Math]::Max(0, $t - $m)
+  [W]::Grab($x, $y, [Math]::Min([W]::GetSystemMetrics(0) - $x, $r - $l + 2 * $m), [Math]::Min([W]::GetSystemMetrics(1) - $y, $b - $t + 2 * $m), "$out\live\$name.png"); Log "snap-union $name"
+}
+function CloseW($w) { if ($w -and ($w.R.B - $w.R.T) -gt 120) { [void][W]::PostMessage($w.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } }
+function Bar { @(MkWins) | Where-Object { ($_.R.R - $_.R.L) -gt 150 -and ($_.R.B - $_.R.T) -lt 120 } | Sort-Object { $_.R.T } | Select-Object -First 1 }
+# x offsets of the toolbar buttons at 100 % (bar 313 px wide): logo, বাং, layout, mic, settings
+$BX = @{ logo = 20; lang = 62; layout = 140; mic = 218; settings = 254 }
+function ClickBar($k) { $b = Bar; if (-not $b) { Log "no toolbar"; return }; $s = ($b.R.R - $b.R.L) / 313.0; [W]::Click([int]($b.R.L + $BX[$k] * $s), [int](($b.R.T + $b.R.B) / 2), $false); Log "click bar $k" }
+
 Start-Process $exe
 Start-Sleep 8
 DumpWins "after launch"; Full "launch"
 $wins = @(MkWins)
-# first-run guide (shows 1.2 s after start)
-$big = $wins | Sort-Object { -(($_.R.R - $_.R.L) * ($_.R.B - $_.R.T)) } | Select-Object -First 1
-if ($big -and ($big.R.R - $big.R.L) -gt 300) { Snap $big "welcome"; [void][W]::PostMessage($big.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1 }
-DumpWins "after welcome"; Full "toolbar"
-$bar = @(MkWins) | Where-Object { ($_.R.R - $_.R.L) -gt 150 } | Sort-Object { ($_.R.B - $_.R.T) } | Select-Object -First 1
-if ($bar) { Snap $bar "toolbar" 18 }
+$big = $wins | Where-Object { ($_.R.B - $_.R.T) -gt 200 } | Select-Object -First 1
+if ($big) { Snap $big "welcome"; CloseW $big; Start-Sleep 1 }
+$bar = Bar
+if ($bar) { Snap $bar "toolbar" 16 } else { Log "toolbar not found" }
 
-# UI Automation tree of the toolbar (names + rects), for clicking its buttons.
-$buttons = @()
-try {
-  $pidM = (Get-Process MatraKi | Select-Object -First 1).Id
-  $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty), $pidM
-  $tops = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
-  foreach ($t in $tops) {
-    $all = $t.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($e in $all) { $c = $e.Current; Log ("  uia {0} '{1}' id={2} help='{3}' {4}" -f $c.ControlType.ProgrammaticName, $c.Name, $c.AutomationId, $c.HelpText, $c.BoundingRectangle); if ($c.ControlType -eq [System.Windows.Automation.ControlType]::Button) { $buttons += $e } }
-  }
-} catch { Log "uia failed: $_" }
-function ClickBtn($pattern) {
-  foreach ($b in $buttons) { $c = $b.Current; if (($c.Name + ' ' + $c.AutomationId + ' ' + $c.HelpText) -match $pattern) { $r = $c.BoundingRectangle; [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $false); Log "clicked '$($c.Name)' $($c.AutomationId)"; return $true } }
-  Log "no button for $pattern"; return $false
+# toolbar: language button → English, then back
+ClickBar lang; Start-Sleep 1; $b = Bar; if ($b) { Snap $b "toolbar-en" 16 }; Full "toolbar-en"; ClickBar lang; Start-Sleep 1
+# layout picker
+$before = @(MkWins); ClickBar layout; Start-Sleep 1.5; $w = NewWin $before; Full "layout-menu"; if ($w) { SnapUnion @((Bar), $w) "layout-menu" }; Esc
+# logo menu, then About from it
+$before = @(MkWins); ClickBar logo; Start-Sleep 1.5; $menu = NewWin $before; Full "logo-menu"
+if ($menu) {
+  SnapUnion @((Bar), $menu) "logo-menu"
+  $mh = $menu.R.B - $menu.R.T; $s = $mh / 220.0
+  $before = @(MkWins); [W]::Click([int]($menu.R.L + 90 * $s), [int]($menu.R.T + 52 * $s), $false); Start-Sleep 2
+  $w = NewWin $before; Full "about"; if ($w) { Snap $w "about"; CloseW $w }; Start-Sleep 1
 }
+# logo menu → check for updates (1.5.1 is the newest: "up to date" dialog)
+$before = @(MkWins); ClickBar logo; Start-Sleep 1.5; $menu = NewWin $before
+if ($menu) {
+  $mh = $menu.R.B - $menu.R.T; $s = $mh / 220.0
+  $before = @(MkWins); [W]::Click([int]($menu.R.L + 90 * $s), [int]($menu.R.T + 201 * $s), $false); Start-Sleep 8
+  $w = NewWin $before; Full "update"; if ($w) { Snap $w "update"; CloseW $w }; Start-Sleep 1
+}
+# settings
+$before = @(MkWins); ClickBar settings; Start-Sleep 2.5; $w = NewWin $before; Full "settings"; if ($w) { Snap $w "settings"; CloseW $w }; Start-Sleep 1
 
 # Notepad with sample Bangla text next to the toolbar
 $np = Start-Process notepad -PassThru; Start-Sleep 3
-Set-Clipboard -Value "আমি বাংলায় লিখছি — মাত্রা-কী দিয়ে।"
+foreach ($c in @("আমি বাংলায় লিখছি — মাত্রা-কী দিয়ে।", "আসসালামু আলাইকুম, কেমন আছেন?", "মিটিং আগামীকাল সকাল ১০টায়।")) { Set-Clipboard -Value $c; Start-Sleep 1 }
+$npw = [W]::Windows() | Where-Object { $_.Cls -eq 'Notepad' } | Select-Object -First 1
+if ($npw) { [void][W]::MoveWindow($npw.H, 460, 230, 1000, 560, $true); [void][W]::SetForegroundWindow($npw.H) }
 Start-Sleep 1
-Set-Clipboard -Value "আসসালামু আলাইকুম, কেমন আছেন?"
-Start-Sleep 1
-Set-Clipboard -Value "মিটিং আগামীকাল সকাল ১০টায়।"
-Start-Sleep 1
-$npw = [W]::Windows() | Where-Object { $_.Pid -eq $np.Id } | Select-Object -First 1
-if (-not $npw) { $npw = [W]::Windows() | Where-Object { $_.Title -match 'Notepad' } | Select-Object -First 1 }
-if ($npw) { [void][W]::MoveWindow($npw.H, 360, 200, 1200, 640, $true); [void][W]::SetForegroundWindow($npw.H) }
-Start-Sleep 1
-Set-Clipboard -Value "আমি বাংলায় লিখছি — মাত্রা-কী দিয়ে।`r`nআসসালামু আলাইকুম, কেমন আছেন?`r`nমিটিং আগামীকাল সকাল ১০টায়।"
+Set-Clipboard -Value "আমি বাংলায় লিখছি — মাত্রা-কী দিয়ে।`r`nআসসালামু আলাইকুম, কেমন আছেন?`r`nমিটিং আগামীকাল সকাল ১০টায়।`r`n"
 Chord @(0x11) 0x56; Start-Sleep 1
 DumpWins "notepad"; Full "notepad"
+$npw = [W]::Windows() | Where-Object { $_.Cls -eq 'Notepad' } | Select-Object -First 1
+if ($npw -and (Bar)) { SnapUnion @((Bar), $npw) "notepad-toolbar" 24 }
 
 $tests = @(
   @{ name = "clipboard-history"; mods = @(0x11, 0x12); key = 0x56 },
@@ -168,22 +189,22 @@ foreach ($t in $tests) {
   $w = NewWin $before
   Full $t.name
   if ($w) { Snap $w $t.name } else { Log "no new window for $($t.name)" }
-  Esc; if ($w) { [void][W]::PostMessage($w.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; Start-Sleep 1
+  Esc; CloseW $w; Start-Sleep 1
 }
-# voice hotkey (Ctrl+Shift+Space): consent dialog first time on a fresh PC
+# voice hotkey (Ctrl+Shift+Space): consent dialog the first time, then the pill
+if ($npw) { [void][W]::SetForegroundWindow($npw.H) }; Start-Sleep -Milliseconds 600
 $before = @(MkWins); Chord @(0x11, 0x10) 0x20; Start-Sleep 2
-$w = NewWin $before; Full "voice"; if ($w) { Snap $w "voice" }; Esc; if ($w) { [void][W]::PostMessage($w.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+$w = NewWin $before; Full "voice-consent"; if ($w) { Snap $w "voice-consent" }
+# accept: Enter on the default button
+[W]::Key(0x0D, $false); [W]::Key(0x0D, $true); Start-Sleep 2.5
+DumpWins "after consent"; $before2 = @(MkWins) ; Full "voice-after-consent"
+$pill = @(MkWins) | Where-Object { ($_.R.R - $_.R.L) -lt 700 -and ($_.R.B - $_.R.T) -lt 200 -and ($_.R.T -gt 150) } | Select-Object -First 1
+if ($pill) { Snap $pill "voice-pill" 20 }
+if ($npw) { [void][W]::SetForegroundWindow($npw.H) }; Chord @(0x11, 0x10) 0x20; Start-Sleep 2.5
+$pill2 = @(MkWins) | Where-Object { ($_.R.R - $_.R.L) -lt 700 -and ($_.R.B - $_.R.T) -lt 200 -and ($_.R.T -gt 150) } | Select-Object -First 1
+Full "voice-2"; if ($pill2) { Snap $pill2 "voice-pill-2" 20 }
+Chord @(0x11, 0x10) 0x20; Start-Sleep 1; Esc
 
-# toolbar buttons through UI Automation: language, settings, about/logo menu
-foreach ($b in @(@{ n = "toolbar-en"; p = 'Mode|বাং|EN|language|ভাষা'; dlg = $false }, @{ n = "settings"; p = 'Settings|সেটিংস'; dlg = $true }, @{ n = "logo-menu"; p = 'Icon|Logo|Menu|মেনু|MatraKi'; dlg = $true })) {
-  $before = @(MkWins)
-  if (ClickBtn $b.p) {
-    Start-Sleep 2; Full $b.n
-    if ($b.dlg) { $w = NewWin $before; if ($w) { Snap $w $b.n } ; Esc; if ($w) { [void][W]::PostMessage($w.H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } }
-    else { $bar2 = @(MkWins) | Where-Object { ($_.R.R - $_.R.L) -gt 150 } | Sort-Object { ($_.R.B - $_.R.T) } | Select-Object -First 1; if ($bar2) { Snap $bar2 $b.n 18 }; [void](ClickBtn $b.p) }
-    Start-Sleep 1
-  }
-}
 DumpWins "end"; Full "end"
 Get-Process MatraKi -ErrorAction SilentlyContinue | Stop-Process -Force
 Log "done"
