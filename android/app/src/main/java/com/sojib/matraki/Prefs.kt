@@ -265,6 +265,17 @@ class Prefs(ctx: Context) {
     var suggestions: Boolean get() = sp.getBoolean("suggestions", true); set(v) = sp.edit().putBoolean("suggestions", v).apply()
     var autoSpace: Boolean get() = sp.getBoolean("auto_space", true); set(v) = sp.edit().putBoolean("auto_space", v).apply()
     var clipHistory: Boolean get() = sp.getBoolean("clip_history", true); set(v) = sp.edit().putBoolean("clip_history", v).apply()
+    // v4.3
+    /** «আনডু বোতাম»: an undo button in the toolbar (hold it for redo). */
+    var undoButton: Boolean get() = sp.getBoolean("undo_button", true); set(v) = sp.edit().putBoolean("undo_button", v).apply()
+    /** «স্মার্ট টাচ»: touches between letter keys go to the likelier letter, and the keyboard learns where you tap. */
+    var touchCorrection: Boolean get() = sp.getBoolean("touch_correction", true); set(v) = sp.edit().putBoolean("touch_correction", v).apply()
+    /** [TouchCalibration.encode] of the learned tap offsets (no text). */
+    var touchCal: String get() = sp.getString("touch_cal", "") ?: ""; set(v) = sp.edit().putString("touch_cal", v).apply()
+    /** «সংবেদনশীল ক্লিপ লুকান»: OTP / card-like clips are masked in the panel and removed after [clipCodeMin] minutes. */
+    var clipHideSensitive: Boolean get() = sp.getBoolean("clip_hide_sensitive", true); set(v) = sp.edit().putBoolean("clip_hide_sensitive", v).apply()
+    /** Minutes a copied verification code stays in the clipboard history (unpinned), 0 = until the normal expiry. */
+    var clipCodeMin: Int get() = sp.getInt("clip_code_min", 10); set(v) = sp.edit().putInt("clip_code_min", v).apply()
     var skinTone: Int get() = sp.getInt("skin_tone", 0); set(v) = sp.edit().putInt("skin_tone", v).apply()
     var bnFontName: String get() = sp.getString("bn_font", "tiro")!!; set(v) = sp.edit().putString("bn_font", v).apply()
     var mixEnglish: Boolean get() = sp.getBoolean("mix_en", true); set(v) = sp.edit().putBoolean("mix_en", v).apply()
@@ -398,9 +409,11 @@ class Prefs(ctx: Context) {
     }
     /** Drops clipboard items past the auto-expire time. */
     fun pruneClips() {
-        val h = clipExpireH; if (h <= 0) return
-        val old = clips; val times = clipTimes; val now = System.currentTimeMillis()
-        val keep = old.indices.filter { i -> val ts = times.getOrNull(i) ?: now; now - ts < h * 3_600_000L }
+        val h = clipExpireH; val codeMin = if (clipHideSensitive) clipCodeMin else 0
+        val old = clips; val times = clipTimes; val now = System.currentTimeMillis(); val pinned = pins.toHashSet()
+        // v4.3: unpinned verification codes go after clipCodeMin minutes (ClipSafety), everything else after h hours
+        val keep = old.indices.filter { i -> val ts = times.getOrNull(i) ?: now
+            ClipSafety.keep(old[i], old[i] in pinned, now - ts, h, codeMin) }
         if (keep.size != old.size) { clips = keep.map { old[it] }; clipTimes = keep.map { times.getOrNull(it) ?: now } }
     }
     fun removeClip(t: String) {

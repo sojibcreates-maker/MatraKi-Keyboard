@@ -203,4 +203,37 @@ class ScreenshotTest {
             shot(a.window.decorView, 1080, "v40-settings-$look", 2340)
         }
     }
+
+    /** v4.3: the clipboard panel under light, dark, classic, photo, gradient and custom themes (all colours from the theme). */
+    @Test fun v43() { assumeTrue(System.getenv("MATRAKI_SHOTS") == "1"); logged("v43") { v43Shots() } }
+    private fun v43Shots() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val p = Prefs(ctx)
+        p.uiEnglish = false; p.clipExpireH = 0; p.clipHideSensitive = true
+        p.clips = emptyList(); p.pins = emptyList()
+        for (t in listOf("আমার নতুন ঠিকানা: Ezdan Village 29, Al Wakrah", "https://sojib.is-a.dev/MatraKi-Keyboard/", "Your MatraKi code is 482913",
+            "+880 1700-000000", "sojib@example.com", "কাল সকাল ৯টায় অফিসে মিটিং, ফাইলগুলো সঙ্গে আনবেন")) p.addClip(t)
+        p.pins = listOf("https://sojib.is-a.dev/MatraKi-Keyboard/")
+        fun a(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
+        fun photo(b: Theme) = Theme(0, a(b.key, 0xB8), a(b.keyPressed, 0xE0), a(b.special, 0xC8), b.text, b.hint, b.accent, b.accentText, a(b.strip, 0x8C), 0, a(b.border, 0x99), b.dark)
+        val themes = linkedMapOf<String, Theme>()
+        for (id in listOf("m4_light", "m4_dark", "onyx", "paper", "c_typewriter", "c_pink", "c_cyber", "c_rgb", "c_frost", "c_matcha"))
+            Themes.all[id]?.let { themes[id] = Themes.overlay(it.second) }
+        themes["photo-light"] = photo(Themes.m4Light); themes["photo-dark"] = photo(Themes.m4Dark)
+        themes["custom-pastel"] = Themes.custom(0xFFF6E7F0.toInt(), 0xFFFFFFFF.toInt(), 0xFFF2F2F2.toInt(), 0xFFFFC0CB.toInt()) // poor text colour on purpose
+        themes["custom-gradient"] = Themes.overlay(Themes.custom(0xFF3A1C71.toInt(), 0xFFD76D77.toInt(), 0xFFFFAF7B.toInt(), 0xFFFFFFFF.toInt()))
+        val h = (300 * ctx.resources.displayMetrics.density).toInt()
+        val report = StringBuilder()
+        for ((name, th) in themes) {
+            val v = ClipPanel(ctx, th, h, p, {}, {}, {})
+            shot(v, 1080, "v43-clipboard-$name", h)
+            val pal = ClipPal.of(th)
+            report.append(name).append(": ").append(ClipPal.pairs(pal).joinToString { (w, f, b) -> "$w %.1f".format(AppTheme.contrast(f, b)) }).append('\n')
+        }
+        // picking several (paste together / merge)
+        val v = ClipPanel(ctx, Themes.m4Light, h, p, {}, {}, {})
+        v.act("select"); v.act("card:1"); v.act("card:2")
+        shot(v, 1080, "v43-clipboard-select", h)
+        File(out, "v43-clipboard-contrast.txt").writeText(report.toString())
+    }
 }

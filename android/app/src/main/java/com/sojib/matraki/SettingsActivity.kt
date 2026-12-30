@@ -689,6 +689,15 @@ class SettingsActivity : Activity() {
                     "খুশি 😊, ভালোবাসা ❤️, ঈদ 🌙, thanks 🙏, congrats 🎉 … about 400 words, also in forms like খুশিতে or smiling. A tap puts the emoji after the word.")) { prefs.emojiSuggest = it }
                 pill(c, L("ইংরেজি অটো-কারেক্ট", "English autocorrect"), prefs.autoCorrect, L("⌫ চাপলে আগের শব্দ ফিরে আসে", "Backspace undoes a correction")) { prefs.autoCorrect = it }
                 pill(c, L("বাক্যের শুরুতে বড় হাতের অক্ষর", "Auto-capitalization"), prefs.autoCap) { prefs.autoCap = it }
+                // v4.3
+                pill(c, L("স্মার্ট টাচ (টাচ সংশোধন)", "Smart touch (touch correction)"), prefs.touchCorrection,
+                    L("দুই কী-এর মাঝখানে চাপলে যে অক্ষরটা শব্দে বেশি মানায় সেটা বসে, আর আপনি কী-এর কোথায় চাপেন কিবোর্ড তা শিখে নেয়। কী দেখতে একই থাকে; গ্লাইড টাইপিং বদলায় না।",
+                        "A tap between two keys types the letter that fits the word better, and the keyboard learns where you tap each key. Keys look the same; glide typing is unchanged.")) { prefs.touchCorrection = it }
+                c.addView(danger(L("টাচের শেখা মুছুন", "Reset touch learning")) {
+                    prefs.touchCal = ""; prefs.dictStamp = System.currentTimeMillis(); toast(L("মুছে ফেলা হয়েছে", "Cleared"))
+                })
+                pill(c, L("আনডু বোতাম", "Undo button"), prefs.undoButton,
+                    L("টুলবারে ↶ আনডু: শব্দ, পেস্ট, মুছে ফেলা ফেরায়, যেকোনো অ্যাপে। চেপে ধরলে রিডু।", "↶ Undo in the toolbar: brings back words, pastes and deletions in any app. Hold it to redo.")) { prefs.undoButton = it }
                 pill(c, L("ভয়েস ক্লিনআপ", "Voice cleanup"), prefs.voiceClean, L("বলা লেখা থেকে উম, আ, মানে মানে বাদ দেয়; বাক্যের শেষে । বা . বসায়", "Drops um/uh and repeats, capitalizes English, ends sentences with । or .")) { prefs.voiceClean = it }
                 pill(c, L("দুইবার স্পেস = দাঁড়ি", "Double-space period"), prefs.doubleSpace, L("বাংলায় । , ইংরেজিতে .", "। in Bangla, . in English")) { prefs.doubleSpace = it }
                 pill(c, L("বাংলা সংখ্যা ১২৩", "Bangla digits ১২৩"), prefs.banglaDigits) { prefs.banglaDigits = it }
@@ -794,7 +803,11 @@ class SettingsActivity : Activity() {
                 pill(c, L("পাসওয়ার্ড ও প্রাইভেট ঘরে নিজে থেকে", "Automatically in password & private fields"), prefs.privateAuto,
                     L("পাসওয়ার্ডের ঘরে আর যে ঘর শেখা বারণ করে (যেমন ব্রাউজারের ইনকগনিটো ট্যাব) সেখানে প্রাইভেট মোড নিজে চালু হয়।", "Turns private mode on by itself in password fields and fields that ask not to be learned from (like a browser's incognito tab).")) { prefs.privateAuto = it }
                 pill(c, L("কপি করা OTP কোড এক ট্যাপে", "One-tap copied OTP codes"), prefs.otpCards, L("২ মিনিটের মধ্যে কপি করা কোড সাজেশনে দেখায়", "Shows a code copied in the last 2 minutes")) { prefs.otpCards = it }
-                pill(c, L("ক্লিপবোর্ড হিস্টরি রাখুন", "Keep clipboard history"), prefs.clipHistory, L("শেষ ৩০টি কপি", "Last 30 copied items")) { prefs.clipHistory = it }
+                pill(c, L("ক্লিপবোর্ড হিস্টরি রাখুন", "Keep clipboard history"), prefs.clipHistory, L("শেষ ৩০টি কপি। পাসওয়ার্ড ও প্রাইভেট ঘর থেকে কিছু রাখা হয় না।", "Last 30 copied items. Nothing from password or private fields.")) { prefs.clipHistory = it }
+                // v4.3
+                pill(c, L("সংবেদনশীল ক্লিপ লুকান", "Hide sensitive clips"), prefs.clipHideSensitive,
+                    L("OTP/যাচাই কোড ক্লিপবোর্ডে ঢাকা থাকে (ট্যাপে বসে) আর ১০ মিনিট পরে নিজে মুছে যায়; পাসওয়ার্ড বা কার্ড নম্বরের মতো লেখা রাখা হয় না।",
+                        "OTP / verification codes are masked in the clipboard (a tap still pastes) and removed after 10 minutes; password- or card-number-like text is never kept.")) { prefs.clipHideSensitive = it }
                 c.addView(small(L("ক্লিপবোর্ডের পুরোনো লেখা নিজে থেকে মুছে যাবে (পিন করা থাকবে)", "Auto-delete old clipboard items (pinned stay)")).apply { setTextColor(ink); setPadding(0, dp(10), 0, dp(6)) })
                 val exp = listOf(0, 1, 24, 168)
                 segmented(c, listOf(L("কখনো না", "Never") to 0, L("১ ঘণ্টা", "1 hour") to 1, L("১ দিন", "1 day") to 2, L("৭ দিন", "7 days") to 3), exp.indexOf(prefs.clipExpireH).coerceAtLeast(0)) {

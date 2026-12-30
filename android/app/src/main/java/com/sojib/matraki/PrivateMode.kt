@@ -48,9 +48,11 @@ object ClipGuard {
     /** A lone token of 16–128 characters with lower- and upper-case letters, digits and symbols (a generated password or key), or a card number. */
     fun looksSecret(t: String): Boolean {
         val s = t.trim()
-        if (s.isEmpty() || s.any { it.isWhitespace() }) return false
+        if (s.isEmpty()) return false
+        // v4.3: a card number written in groups («4111 1111 1111 1111») counts too
         val digits = s.filter { it != '-' && it != ' ' }
         if (digits.length in 13..19 && digits.all { it in '0'..'9' } && luhn(digits)) return true
+        if (s.any { it.isWhitespace() }) return false
         if (s.length !in 16..128 || s.startsWith("http") || s.contains('@') || s.contains('.') && s.count { it == '.' } >= 2) return false
         val lower = s.any { it.isLowerCase() }; val upper = s.any { it.isUpperCase() }
         val digit = s.any { it.isDigit() }; val sym = s.any { !it.isLetterOrDigit() }

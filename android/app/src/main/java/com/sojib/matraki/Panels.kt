@@ -331,6 +331,8 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     // (declared before init: init calls showTools(), which reads them)
     /** v4.1: the user's toolbar shortcuts ([ToolbarTools], at most 6); a last «সব টুল» button opens the rest. */
     var toolIds: List<String> = ToolbarTools.DEFAULT
+    /** v4.3 «আনডু বোতাম»: an undo button before ▦ (hold it for redo) when undo isn't already one of the shortcuts. */
+    var undoButton = false
     /** v4.1 «টুলবার আউটলাইন কানেক্টর» ([RimFx], OFF = none) and the phone's animator scale. */
     var rim = RimFx.OFF; set(v) { field = v; invalidate() }
     var animScale = 1f
@@ -444,7 +446,8 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     fun showTools() {
         toolsShown = true; menuBtn.setImageResource(R.drawable.lc_chevron_left)
         list.removeAllViews()
-        val tools = toolIds.map { ToolIcons.res(it) to it } + (R.drawable.lc_layout_grid to "more")
+        val ids = if (undoButton && "undo" !in toolIds) toolIds + "undo" else toolIds
+        val tools = ids.map { ToolIcons.res(it) to it } + (R.drawable.lc_layout_grid to "more")
         // spread evenly so every tool fits on screen without scrolling
         val cell = maxOf(Ui.dp(ctx, 34f), (screenW - Ui.dp(ctx, 46f) - logoW) / tools.size)
         val dot = minOf(Ui.dp(ctx, 36f), cell - Ui.dp(ctx, 2f))
@@ -456,6 +459,8 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
                 background = if (active) Ui.bg((th.accent and 0x00FFFFFF) or 0x2E000000, dot / 2f) else Ui.bg(0, dot / 2f)
                 val pad = Ui.dp(ctx, 8f); setPadding(pad, pad, pad, pad); scaleType = ImageView.ScaleType.FIT_CENTER
             }
+            if (id == "undo") { ic.setOnLongClickListener { onTool("redo"); true }; ic.contentDescription = "আনডু (চেপে ধরলে রিডু)" }
+            else if (id == "redo") ic.contentDescription = "রিডু"
             box.addView(ic, FrameLayout.LayoutParams(dot, dot, Gravity.CENTER))
             list.addView(box, LayoutParams(cell, hBar))
         }
@@ -493,7 +498,7 @@ class ClipPanel(ctx: Context, th: Theme, private val panelH: Int, private val pr
     private var downAct: String? = null
     private val longPress = Runnable {
         val a = downAct ?: return@Runnable
-        if (drag == 0 && a.startsWith("card:")) { drag = 3; st.press = -1; st.menu = a.substringAfter(':').toInt(); performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); invalidate() }
+        if (drag == 0 && a.startsWith("card:") && !st.selecting) { drag = 3; st.press = -1; st.menu = a.substringAfter(':').toInt(); performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); invalidate() }
     }
     private val dropUndo = Runnable { st.undo = null; invalidate() }
 
@@ -517,10 +522,15 @@ class ClipPanel(ctx: Context, th: Theme, private val panelH: Int, private val pr
             a == "expire" -> L("নিজে মুছে যাওয়ার সময়: ", "Auto-delete: ") + ClipDraw.expireLabel(st.expireH, en)
             a.startsWith("filter:") -> ClipDraw.filterLabel(n, en)
             a == "menuclose" -> L("বন্ধ", "Close")
+            a == "select" -> L("কয়েকটা বাছাই করুন", "Pick several")
+            a == "selcancel" -> L("বাছাই বাতিল", "Cancel picking")
+            a == "pasteall" -> L("একসাথে বসান", "Paste together")
+            a == "merge" -> L("এক করে রাখুন", "Merge into one")
             a == "undo" -> L("ফেরান", "Undo")
             a.startsWith("pin:") -> L("পিন", "Pin")
             a.startsWith("del:") -> L("মুছুন", "Delete")
-            a.startsWith("card:") -> shown().getOrNull(n)?.let { ClipDraw.kindLabel(it.kind, en) + ": " + it.text.take(120) } ?: ""
+            a.startsWith("card:") -> shown().getOrNull(n)?.let { if (it.kind == ClipKind.CODE && st.hideSensitive && !it.pinned) L("লুকানো কোড, ট্যাপে বসবে", "Hidden code, tap to paste")
+                else ClipDraw.kindLabel(it.kind, en) + ": " + it.text.take(120) } ?: ""
             else -> a
         }
     }
@@ -530,7 +540,8 @@ class ClipPanel(ctx: Context, th: Theme, private val panelH: Int, private val pr
         val pins = prefs.pins; val clips = prefs.clips; val times = prefs.clipTimesList(); val now = System.currentTimeMillis()
         val at = HashMap<String, Long>(); clips.forEachIndexed { i, c -> at[c] = times.getOrNull(i) ?: now }
         items = pins.map { ClipItem(it, true, at[it] ?: now) } + clips.filter { it !in pins }.map { ClipItem(it, false, at[it] ?: now) }
-        st.expireH = prefs.clipExpireH
+        st.expireH = prefs.clipExpireH; st.hideSensitive = prefs.clipHideSensitive
+        st.chosen.retainAll(items.map { it.text }.toSet())
         if (st.filter != 0 && st.filter !in ClipDraw.filters(items)) st.filter = 0
         st.menu = -1; st.swipe = -1; st.swipeDx = 0f
     }
@@ -608,6 +619,17 @@ class ClipPanel(ctx: Context, th: Theme, private val panelH: Int, private val pr
         when {
             a == "back" -> onBack()
             a == "search" -> onSearch()
+            // v4.3 «বাছাই»: pick several, then paste them together (one per line) or merge them into one new item
+            a == "select" -> { st.selecting = true; st.chosen.clear(); st.menu = -1 }
+            a == "selcancel" -> { st.selecting = false; st.chosen.clear() }
+            a == "pasteall" -> { val t = ClipSafety.join(st.chosen.map { pasteText(it) }); st.selecting = false; st.chosen.clear(); if (t.isNotEmpty()) onPaste(t) }
+            a == "merge" -> {
+                val t = ClipSafety.join(st.chosen)
+                st.selecting = false; st.chosen.clear()
+                if (t.isNotEmpty()) { prefs.addClip(t); reload()
+                    android.widget.Toast.makeText(context, if (en) "Merged into one item" else "এক করে রাখা হলো", android.widget.Toast.LENGTH_SHORT).show() }
+            }
+            a.startsWith("card:") && st.selecting -> shown().getOrNull(n)?.let { if (!st.chosen.remove(it.text)) st.chosen.add(it.text) }
             a == "clear" -> st.confirmClear = true
             a == "clearno" -> st.confirmClear = false
             a == "clearyes" -> { st.confirmClear = false; prefs.clearClips(keepPinned = true); st.undo = null; reload() }
@@ -618,10 +640,11 @@ class ClipPanel(ctx: Context, th: Theme, private val panelH: Int, private val pr
             a == "undo" -> { st.undo?.let { u -> prefs.addClip(u.text); if (u.pinned) prefs.pins = listOf(u.text) + prefs.pins }; st.undo = null; reload() }
             a.startsWith("pin:") -> { shown().getOrNull(n)?.let { prefs.pins = if (it.pinned) prefs.pins - it.text else listOf(it.text) + prefs.pins }; reload() }
             a.startsWith("del:") -> delete(n)
-            a.startsWith("card:") -> shown().getOrNull(n)?.let { onPaste(if (it.kind == ClipKind.CODE) ClipKind.code(it.text) ?: it.text else it.text) }
+            a.startsWith("card:") -> shown().getOrNull(n)?.let { onPaste(pasteText(it.text)) }
         }
         invalidate()
     }
+    private fun pasteText(t: String): String = if (ClipKind.of(t) == ClipKind.CODE) ClipKind.code(t) ?: t else t
 }
 
 /** Emoji panel: recents, Bangladesh, emoji categories and Bangla phrase packs (সালাম, শুভেচ্ছা, ফানি, রাজনৈতিক, সামাজিক, কুশল). */

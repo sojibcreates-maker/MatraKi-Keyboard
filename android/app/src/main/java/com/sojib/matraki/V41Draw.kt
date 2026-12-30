@@ -230,6 +230,7 @@ object ToolIcons {
         "qr" -> R.drawable.lc_qr; "find" -> R.drawable.lc_replace; "secret" -> R.drawable.lc_lock; "incognito" -> R.drawable.lc_eye_off
         "cursor" -> R.drawable.lc_text_cursor; "calc" -> R.drawable.lc_calculator; "convert" -> R.drawable.lc_wand
         "myinfo" -> R.drawable.lc_id_card
+        "undo" -> R.drawable.lc_undo; "redo" -> R.drawable.lc_redo
         else -> R.drawable.lc_layout_grid
     }
 }

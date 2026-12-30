@@ -37,21 +37,68 @@ enum class ClipKind { TEXT, LINK, PHONE, CODE, EMAIL;
 class ClipItem(val text: String, val pinned: Boolean, val at: Long) { val kind = ClipKind.of(text) }
 
 class ClipPal(val dark: Boolean, val bg: Int, val card: Int, val line: Int, val ink: Int, val mut: Int, val accent: Int, val onAccent: Int,
-              val chip: Int, val chipInk: Int, val danger: Int, val onDanger: Int, val accentInk: Int) {
+              val chip: Int, val chipInk: Int, val danger: Int, val onDanger: Int, val accentInk: Int,
+              /** v4.3 «ফেরান» toast: an inverted surface of the theme and its text. */
+              val toast: Int = ink, val onToast: Int = card) {
     companion object {
+        /**
+         * v4.3: every colour comes from the keyboard theme and is opaque. Photo, gradient and see-through themes have a
+         * transparent background and translucent keys (that made the panel white / unreadable): the panel then gets a
+         * solid surface made from the theme's own key colour, and every text colour is checked (≥ 4.5:1) against the
+         * opaque surface it is really drawn on.
+         */
         fun of(th: Theme): ClipPal {
-            val bg = th.bg
-            val card = if (th.dark) AppTheme.mix(th.key, 0xFFFFFFFF.toInt(), 0.02f) else th.key
-            val line = AppTheme.mix(card, th.text, if (th.dark) 0.14f else 0.12f)
-            val ink = AppTheme.ensure(th.text, intArrayOf(card, bg), 4.5)
-            val mut = AppTheme.ensure(th.hint, intArrayOf(card, bg), 4.5)
-            val chip = AppTheme.mix(card, th.accent, if (th.dark) 0.18f else 0.14f)
-            val chipInk = AppTheme.ensure(th.accent, intArrayOf(chip, card, bg), 4.5)
-            val onAcc = AppTheme.ensure(th.accentText, intArrayOf(th.accent), 4.5)
-            val danger = 0xFFC53030.toInt()
-            return ClipPal(th.dark, bg, card, line, ink, mut, th.accent, onAcc, chip, chipInk, danger, 0xFFFFFFFF.toInt(),
-                AppTheme.ensure(th.accent, intArrayOf(card, bg), 4.5))
+            val keyO = AppTheme.opaque(th.key)
+            val solidBg = (th.bg ushr 24) >= 0xF0
+            val bg = if (solidBg) {
+                // art / gradient themes: average the two background colours
+                if (th.bg2 != 0 && (th.bg2 ushr 24) >= 0xF0) AppTheme.mix(th.bg, th.bg2, 0.5f) else AppTheme.opaque(th.bg)
+            } else {
+                val keyLum = AppTheme.luminance(keyO)
+                // the key colour, pushed a little away from the cards so they stand apart
+                if (keyLum < 0.35) AppTheme.mix(keyO, 0xFF000000.toInt(), 0.35f) else AppTheme.mix(keyO, AppTheme.mix(keyO, 0xFF000000.toInt(), 0.5f), 0.18f)
+            }
+            val dark = AppTheme.luminance(bg) < 0.25
+            var card = composite(th.key, bg)
+            if (AppTheme.contrast(card, bg) < 1.12) card = AppTheme.mix(bg, if (dark) AppTheme.mix(bg, 0xFFFFFFFF.toInt(), 0.5f) else AppTheme.mix(bg, 0xFFFFFFFF.toInt(), 0.9f), if (dark) 0.22f else 0.75f)
+            val text = AppTheme.opaque(th.text); val accent = AppTheme.opaque(th.accent)
+            // one text colour must read on both the card and the background (≥ 4.5:1); when the theme's card and
+            // background are too far apart for that, the card is brought towards the background until it works
+            var ink = AppTheme.ensure(text, intArrayOf(card, bg), 4.5)
+            var k = 0
+            while (!reads(ink, card, bg) && k < 10) { card = AppTheme.mix(card, bg, 0.2f); ink = AppTheme.ensure(text, intArrayOf(card, bg), 4.5); k++ }
+            if (!reads(ink, card, bg)) { card = bg; ink = AppTheme.ensure(text, intArrayOf(bg), 4.5) }
+            val line = AppTheme.mix(card, ink, if (dark) 0.22f else 0.18f)
+            val mut = AppTheme.ensure(th.hint, intArrayOf(card, bg), 4.5).let { if (reads(it, card, bg)) it else ink }
+            var chipT = if (dark) 0.20f else 0.14f
+            var chip = AppTheme.mix(card, accent, chipT)
+            var chipInk = AppTheme.ensure(accent, intArrayOf(chip, card, bg), 4.5)
+            while (!reads(chipInk, chip, card, bg) && chipT > 0.01f) { chipT -= 0.04f; chip = AppTheme.mix(card, accent, chipT.coerceAtLeast(0f)); chipInk = AppTheme.ensure(accent, intArrayOf(chip, card, bg), 4.5) }
+            if (!reads(chipInk, chip, card, bg)) { chip = card; chipInk = ink }
+            val onAcc = AppTheme.ensure(th.accentText, intArrayOf(accent), 4.5)
+            // a red that the theme's card shows clearly (≥ 3:1), its label in the theme's own surface or ink colour
+            val danger = AppTheme.ensure(0xFFC53030.toInt(), intArrayOf(card, bg), 3.0)
+            val onDanger = AppTheme.ensure(if (AppTheme.contrast(card, danger) >= AppTheme.contrast(ink, danger)) card else ink, intArrayOf(danger), 4.5)
+            val toast = AppTheme.mix(card, ink, 0.88f)
+            val onToast = AppTheme.ensure(card, intArrayOf(toast), 4.5)
+            val accentInk = AppTheme.ensure(accent, intArrayOf(card, bg), 4.5).let { if (reads(it, card, bg)) it else ink }
+            return ClipPal(dark, bg, card, line, ink, mut, accent, onAcc, chip, chipInk, danger, onDanger, accentInk, toast, onToast)
         }
+        private fun reads(fg: Int, vararg on: Int) = on.all { AppTheme.contrast(fg, it) >= 4.5 }
+
+        /** [fg] (maybe translucent) painted over opaque [bg]. */
+        fun composite(fg: Int, bg: Int): Int {
+            val a = ((fg ushr 24) and 255) / 255f
+            if (a >= 0.999f) return fg or (0xFF shl 24)
+            fun ch(s: Int) = ((((fg shr s) and 255) * a + ((bg shr s) and 255) * (1 - a)).toInt().coerceIn(0, 255)) shl s
+            return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+        }
+
+        /** Every text / surface pair the panel draws, for the contrast test. */
+        fun pairs(c: ClipPal): List<Triple<String, Int, Int>> = listOf(
+            Triple("ink/card", c.ink, c.card), Triple("ink/bg", c.ink, c.bg), Triple("mut/card", c.mut, c.card), Triple("mut/bg", c.mut, c.bg),
+            Triple("chipInk/chip", c.chipInk, c.chip), Triple("onAccent/accent", c.onAccent, c.accent), Triple("onDanger/danger", c.onDanger, c.danger),
+            Triple("accentInk/card", c.accentInk, c.card), Triple("onToast/toast", c.onToast, c.toast))
     }
 }
 
@@ -69,6 +116,11 @@ class ClipState {
     var press = -1
     var scroll = 0f
     var expireH = 0
+    /** v4.3 «বাছাই»: picking several items to paste together or merge; the picked texts in the order tapped. */
+    var selecting = false
+    val chosen = ArrayList<String>()
+    /** v4.3: verification codes are drawn masked (a tap still pastes them). */
+    var hideSensitive = true
 }
 
 object ClipDraw {
@@ -163,6 +215,8 @@ object ClipDraw {
             "search" -> { p.ring(X(10.5f), Y(10.5f), 6f * u, w, color); ln(15f, 15f, 20f, 20f) }
             "back" -> pl(15f, 5f, 8f, 12f, 15f, 19f)
             "x" -> { ln(6f, 6f, 18f, 18f); ln(18f, 6f, 6f, 18f) }
+            "select" -> { p.strokeRRect(X(4f), Y(4f), X(20f), Y(20f), 4f * u, w, color); pl(8f, 12f, 11f, 15f, 16f, 9f) }
+            "check" -> pl(5f, 12.5f, 10f, 17.5f, 19f, 7f)
             "undo" -> { p.arc(X(13f), Y(13f), 6.5f * u, 200f, 250f, w, color); pl(4f, 8f, 6.5f, 12.5f, 11f, 10f) }
         }
     }
@@ -182,17 +236,19 @@ object ClipDraw {
         hits.clear(); menuAt = null
         p.rrect(0f, 0f, w, h, 0f, c.bg)
         // ---- header
-        glyph(p, "back", 22f, HEAD / 2f, 22f, c.ink, 2f)
-        hits.add(TourHit(0f, 0f, 46f, HEAD, "back"))
-        val title = if (en) "Clipboard" else "ক্লিপবোর্ড"
+        glyph(p, if (st.selecting) "x" else "back", 22f, HEAD / 2f, 22f, c.ink, 2f)
+        hits.add(TourHit(0f, 0f, 46f, HEAD, if (st.selecting) "selcancel" else "back"))
+        val title = if (st.selecting) (if (en) "${st.chosen.size} picked" else "${num(st.chosen.size, false)}টি বাছাই") else if (en) "Clipboard" else "ক্লিপবোর্ড"
         p.text(title, 50f, HEAD / 2f + 17f * 0.36f, 17f, true, c.ink, 0)
-        if (items.isNotEmpty()) {
+        if (items.isNotEmpty() && !st.selecting) {
             val tw = p.measure(title, 17f, true); val n = num(items.size, en); val nw = max(24f, p.measure(n, 12f, true) + 14f)
             pill(p, 58f + tw, HEAD / 2f - 11f, 58f + tw + nw, HEAD / 2f + 11f, c.chip, n, 12f, c.chipInk)
         }
-        if (items.isNotEmpty()) {
+        if (items.isNotEmpty() && !st.selecting) {
             glyph(p, "trash", w - 24f, HEAD / 2f, 21f, c.mut, 1.8f); hits.add(TourHit(w - 46f, 0f, w, HEAD, "clear"))
             glyph(p, "search", w - 66f, HEAD / 2f, 21f, c.mut, 1.9f); hits.add(TourHit(w - 88f, 0f, w - 46f, HEAD, "search"))
+            // v4.3 «বাছাই»: pick several to paste together or merge
+            glyph(p, "select", w - 108f, HEAD / 2f, 21f, c.mut, 1.9f); hits.add(TourHit(w - 130f, 0f, w - 88f, HEAD, "select"))
         }
         // ---- filter chips + auto-delete chip
         val cy = HEAD + CHIPS / 2f - 2f
@@ -238,10 +294,23 @@ object ClipDraw {
                 }
                 y += ((part.size + 1) / 2) * (CARD_H + gap) + 6f
             }
-            contentH = y + st.scroll - top + 8f
+            contentH = y + st.scroll - top + 8f + (if (st.selecting) 56f else 0f)
         }
         p.restore()
         if (st.menu >= 0) menu(p, c, st.menu, en, hits)
+        if (st.selecting) {
+            val bt = h - 56f
+            p.rrect(0f, bt, w, h, 0f, c.bg); p.line(0f, bt, w, bt, 1f, c.line)
+            val n = st.chosen.size
+            val bw = (w - 30f) / 2f
+            val okFill = if (n > 0) c.accent else c.chip; val okInk = if (n > 0) c.onAccent else c.mut
+            pill(p, 10f, bt + 10f, 10f + bw, bt + 46f, okFill, if (en) "Paste together" else "একসাথে বসান", 13.5f, okInk)
+            if (n > 0) hits.add(TourHit(6f, bt + 4f, 14f + bw, h, "pasteall"))
+            val mFill = if (n >= 2) c.chip else c.card; val mInk = if (n >= 2) c.chipInk else c.mut
+            pill(p, 20f + bw, bt + 10f, 20f + 2 * bw, bt + 46f, mFill, if (en) "Merge into one" else "এক করে রাখুন", 13.5f, mInk)
+            if (n < 2) p.strokeRRect(20.5f + bw, bt + 10.5f, 19.5f + 2 * bw, bt + 45.5f, 17.5f, 1f, c.line)
+            if (n >= 2) hits.add(TourHit(16f + bw, bt + 4f, 24f + 2 * bw, h, "merge"))
+        }
         // ---- overlays (drawn last, tapped first)
         if (st.confirmClear) {
             hits.add(TourHit(0f, 0f, w, h, "clearno"))
@@ -262,8 +331,8 @@ object ClipDraw {
             val bw = p.measure(s, 13f, false) + p.measure(a, 13f, true) + 74f
             val l = (w - bw) / 2f; val t = h - 50f
             Lux.shadow(p, l, t, l + bw, t + 38f, 19f, 0x33000000, 8f, 3f)
-            val dark = if (c.dark) AppTheme.mix(c.card, 0xFFFFFFFF.toInt(), 0.10f) else 0xFF26272A.toInt()
-            val onDark = if (c.dark) c.ink else 0xFFFFFFFF.toInt()
+            val dark = c.toast
+            val onDark = c.onToast
             p.rrect(l, t, l + bw, t + 38f, 19f, dark)
             p.text(s, l + 18f, t + 19f + 13f * 0.36f, 13f, false, onDark, 0)
             val accOnDark = AppTheme.ensure(c.accent, intArrayOf(dark), 4.5)
@@ -289,20 +358,31 @@ object ClipDraw {
         if (!c.dark) Lux.shadow(p, l, t, r, b, 18f, 0x14000000, 6f, 2f)
         val fill = if (st.press == i) AppTheme.mix(c.card, c.ink, 0.07f) else c.card
         p.rrect(l, t, r, b, 18f, fill)
-        p.strokeRRect(l + 0.5f, t + 0.5f, r - 0.5f, b - 0.5f, 17.5f, if (it.pinned) 1.4f else 1f, if (it.pinned) c.accent else c.line)
+        val ring = st.selecting && st.chosen.contains(it.text)
+        p.strokeRRect(l + 0.5f, t + 0.5f, r - 0.5f, b - 0.5f, 17.5f, if (it.pinned || ring) 1.6f else 1f, if (it.pinned || ring) c.accent else c.line)
         // kind chip, time, pin mark
         val kl = kindLabel(it.kind, en); val kw = p.measure(kl, 11f, true) + 30f
         p.rrect(l + 10f, t + 10f, l + 10f + kw, t + 32f, 11f, c.chip)
         glyph(p, kindGlyph(it.kind), l + 22f, t + 21f, 13f, c.chipInk, 2f)
         p.text(kl, l + 31f, t + 21f + 11f * 0.36f, 11f, true, c.chipInk, 0)
         var rx = r - 12f
+        val pick = if (st.selecting) st.chosen.indexOf(it.text) else -1
+        if (st.selecting) {
+            if (pick >= 0) { p.circle(rx - 8f, t + 21f, 10f, c.accent); p.text(num(pick + 1, en), rx - 8f, t + 21f + 11f * 0.36f, 11f, true, c.onAccent, 1) }
+            else p.ring(rx - 8f, t + 21f, 9.5f, 1.4f, c.mut)
+            rx -= 26f
+        }
         if (it.pinned) { glyph(p, "pin", rx - 7f, t + 21f, 15f, c.accentInk, 2f); rx -= 20f }
         val ago = ago(now, it.at, en)
         if (p.measure(ago, 11f, false) < rx - (l + 16f + kw)) p.text(ago, rx, t + 21f + 11f * 0.36f, 11f, false, c.mut, 2)
         // body
         val bw = cw - 24f
         when (it.kind) {
-            ClipKind.CODE -> {
+            ClipKind.CODE -> if (st.hideSensitive && !it.pinned) {
+                // v4.3: a verification code is not shown on screen (a tap still pastes it); it leaves soon by itself
+                p.text("••• •••", l + 12f, t + 58f, 21f, true, c.ink, 0)
+                p.text(if (en) "Hidden code · tap to paste" else "লুকানো কোড · ট্যাপে বসবে", l + 12f, t + 75f, 11f, false, c.mut, 0)
+            } else {
                 val code = ClipKind.code(it.text) ?: it.text.trim()
                 p.text(spaced(code), l + 12f, t + 58f, 21f, true, c.ink, 0)
                 val more = it.text.trim() != code
@@ -355,4 +435,25 @@ object ClipDraw {
         p.text(t1, cx, cy + 66f, 15f, true, c.ink, 1)
         p.text(t2, cx, cy + 88f, 12.5f, false, c.mut, 1)
     }
+}
+
+/**
+ * v4.3 clipboard safety (pure, unit-tested in V43Test): what stays in the history and how several items are joined.
+ * - pinned items always stay;
+ * - anything that looks like a password, API key or card number is removed (nothing new like that is saved either,
+ *   see [ClipGuard]);
+ * - an unpinned verification code leaves after [codeMin] minutes (0 = only the normal auto-delete);
+ * - everything else unpinned leaves after [expireH] hours (0 = kept).
+ */
+object ClipSafety {
+    fun keep(text: String, pinned: Boolean, ageMs: Long, expireH: Int, codeMin: Int): Boolean {
+        if (pinned) return true
+        if (ClipGuard.looksSecret(text)) return false
+        if (codeMin > 0 && ClipKind.of(text) == ClipKind.CODE && ageMs >= codeMin * 60_000L) return false
+        if (expireH > 0 && ageMs >= expireH * 3_600_000L) return false
+        return true
+    }
+
+    /** Several clips pasted or merged together: one per line, in the order they were picked, blank ones dropped. */
+    fun join(parts: List<String>): String = parts.map { it.trimEnd() }.filter { it.isNotBlank() }.joinToString("\n")
 }

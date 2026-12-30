@@ -1,0 +1,29 @@
+MatraKi Keyboard (Android) — code adapted from Nokshi Keyboard
+================================================================
+
+Nokshi Keyboard
+Copyright (c) Likhon Saha and the Nokshi Keyboard contributors
+https://github.com/saha-likhon/Nokshi-Keyboard
+Licensed under the Apache License, Version 2.0 (full text: LICENSE in this folder,
+or http://www.apache.org/licenses/LICENSE-2.0).
+
+Source revision used: 795a98db7474864faba5e5a1d2870cb56621a788 (Nokshi v4.2.0, 2026-12-28).
+
+The following MatraKi files (android/app/src/main/java/com/sojib/matraki/) are adapted from
+Nokshi source files and were MODIFIED for MatraKi (package names, MatraKi's dictionary, key
+model, input connection and settings). Each carries the header comment
+"Adapted from Nokshi Keyboard (Apache-2.0), modified".
+
+  UndoHistory.kt        <- keyboard-core/.../core/editor/UndoHistory.kt (UndoHistory, TextDiff)
+  TouchResolver.kt      <- keyboard-core/.../core/touch/TouchResolver.kt,
+                           keyboard-core/.../core/touch/TouchCalibration.kt,
+                           suggestion-engine/.../suggest/NextCharPredictor.kt (NextChars, predictor idea)
+  KeyAccessibility.kt   <- keyboard-ui/.../ui/KeyAccessibility.kt (spoken key names)
+  FieldPolicy.kt        <- keyboard-core/.../core/field/SuggestionPolicy.kt
+
+Changes made by MatraKi (summary): rewritten against MatraKi's Key/KType model and WordDict;
+Bangla spoken names for every key; the undo history works through Android's InputConnection;
+touch calibration is stored in MatraKi's preferences; the suggestion policy is computed from
+Android EditorInfo input types and also blocks learning in incognito fields.
+
+MatraKi itself is licensed under GPL-3.0; Apache-2.0 code is compatible with GPL-3.0.

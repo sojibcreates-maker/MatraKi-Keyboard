@@ -88,7 +88,7 @@ class V40Test {
         val ime = src("MatraKiIME.kt")
         assertTrue(ime.contains("ClipGuard.sensitive(cm?.primaryClipDescription?.extras)"))
         assertTrue(ime.contains("ClipGuard.sensitive(clip.description?.extras)"))
-        assertTrue(ime.contains("if (privateOn || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener"))
+        assertTrue(ime.contains("if (privateOn || privAuto || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener"))
         assertEquals("android.content.extra.IS_SENSITIVE", ClipGuard.EXTRA_IS_SENSITIVE)
     }
 

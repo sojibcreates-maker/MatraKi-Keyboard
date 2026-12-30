@@ -21,7 +21,8 @@ object ToolbarTools {
         Tool("floating", "ভাসমান", "Floating"), Tool("layouts", "লেআউট", "Layouts"), Tool("ai", "এআই রিরাইট", "AI rewrite"),
         Tool("qr", "QR কোড", "QR code"), Tool("find", "খুঁজে বদলান", "Find & replace"), Tool("secret", "গোপন বার্তা", "Secret message"),
         Tool("incognito", "প্রাইভেট", "Private"), Tool("cursor", "কার্সর ও এডিট", "Cursor & edit"), Tool("calc", "ক্যালকুলেটর", "Calculator"),
-        Tool("convert", "Banglish › বাংলা", "Banglish › Bangla"), Tool("myinfo", "আমার তথ্য", "My details"))
+        Tool("convert", "Banglish › বাংলা", "Banglish › Bangla"), Tool("myinfo", "আমার তথ্য", "My details"),
+        Tool("undo", "আনডু", "Undo"), Tool("redo", "রিডু", "Redo"))
     val ids = all.map { it.id }
     val DEFAULT = listOf("emoji", "clip", "mic", "translate", "onehand", "settings")
     fun tool(id: String): Tool? = all.firstOrNull { it.id == id }

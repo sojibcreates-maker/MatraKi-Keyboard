@@ -23,8 +23,8 @@ interface KeyListener {
 
 class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) {
     var theme: Theme = Themes.onyx; set(v) { field = v; invalidateBase() }
-    var rows: List<List<Key>> = emptyList(); set(v) { if (v === field) return; field = v; animKey = null; requestLayout(); layoutKeys(); invalidateBase() }
-    var shift = 0; set(v) { if (field != v) { field = v; invalidateBase() } }
+    var rows: List<List<Key>> = emptyList(); set(v) { if (v === field) return; field = v; animKey = null; flatKeys = v.flatten(); targets = null; requestLayout(); layoutKeys(); invalidateBase(); a11y.reset() }
+    var shift = 0; set(v) { if (field != v) { field = v; targets = null; invalidateBase() } }
     var enterLabel = "⏎"; set(v) { if (field != v) { field = v; invalidateBase() } }
     var spaceLabel = ""; set(v) { if (field != v) { field = v; invalidateBase() } }
     var showPreview = true
@@ -180,6 +180,68 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     // one-hand side panel
     private val sidePanel = RectF()
 
+    // ---- v4.3 TalkBack (KeyAccessibility.kt): every key is a virtual view with a Bangla / English name
+    private var flatKeys: List<Key> = emptyList()
+    /** Spoken key names in English (the app's language is English). */
+    var a11yEnglish = false
+    private val a11y = KeyA11y(this, { flatKeys }, { k -> KeyAccessibility.description(k.type, labelFor(k), shift, enterLabel, a11yEnglish,
+        (if (shift > 0) k.shiftPopup else k.popup).any { it.isNotEmpty() }) }, { k -> clickKey(k) })
+    override fun getAccessibilityNodeProvider(): android.view.accessibility.AccessibilityNodeProvider = a11y
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean = a11y.hover(e) || super.dispatchHoverEvent(e)
+    /** A key activated by TalkBack (double-tap): typed as if tapped. */
+    private fun clickKey(k: Key) {
+        listener.feedback(k)
+        when (k.type) {
+            KType.CHAR -> listener.onText(labelFor(k))
+            else -> listener.onSpecial(k)
+        }
+    }
+
+    // ---- v4.3 «স্মার্ট টাচ» (TouchResolver.kt): touches between letter keys go to the likelier letter; per-user offsets
+    /** Settings › «স্মার্ট টাচ» (touch correction). */
+    var touchCorrection = true
+    /** False in password / private fields: nothing is learned there. */
+    var learnTouch = true
+    /** How likely each letter is next in the word being typed (set by the IME; null = no prediction). */
+    var nextChars: (() -> NextChars?)? = null
+    val calibration = TouchCalibration()
+    /** Called when the calibration learned something (the IME saves it now and then). */
+    var onCalibrated: (() -> Unit)? = null
+    private var targets: List<TouchTarget>? = null
+    private fun touchTargets(): List<TouchTarget> = targets ?: flatKeys.map { k ->
+        val l = if (k.type == KType.CHAR) labelFor(k) else ""
+        val c = if (l.length == 1 && (l[0].isLetter() || l[0] in '\u0980'..'\u09FF')) l[0].lowercaseChar() else null
+        TouchTarget(k.x, k.y, k.x + k.w, k.y + k.h, c)
+    }.also { targets = it }
+    private fun targetChar(k: Key): Char? = flatKeys.indexOf(k).let { if (it >= 0) touchTargets().getOrNull(it)?.char else null }
+    /** The key a tap at ([x], [y]) on [direct] means. */
+    private fun resolveTap(x: Float, y: Float, direct: Key): Key {
+        if (!touchCorrection || direct.type != KType.CHAR || gliding) return direct
+        val i = flatKeys.indexOf(direct); if (i < 0) return direct
+        val t = touchTargets()
+        if (t.size != flatKeys.size || t[i].char == null) return direct
+        val next = try { nextChars?.invoke() } catch (_: Exception) { null }
+        val j = TouchResolver.resolve(t, x, y, i, next, calibration)
+        return flatKeys.getOrNull(j) ?: direct
+    }
+    // last plain letter tap (for learning from corrections: typed a letter, deleted it, typed its neighbour)
+    private var lastTapChar: Char? = null; private var lastTapX = 0f; private var lastTapY = 0f; private var lastTapAt = 0L
+    private var deletedTap = false
+    private fun learnTap(k: Key, x: Float, y: Float) {
+        if (!touchCorrection || !learnTouch) { lastTapChar = null; return }
+        val c = targetChar(k) ?: run { lastTapChar = null; return }
+        val now = android.os.SystemClock.uptimeMillis()
+        // corrected: the previous letter was deleted and a neighbour typed instead, soon after
+        val prev = lastTapChar
+        if (deletedTap && prev != null && prev != c && now - lastTapAt < 4000 && k.w > 0f && k.h > 0f) {
+            val dx = (lastTapX - (k.x + k.w / 2)) / k.w; val dy = (lastTapY - (k.y + k.h / 2)) / k.h
+            if (kotlin.math.abs(dx) <= 1f && kotlin.math.abs(dy) <= 1f) calibration.learn(c, dx, dy, TouchCalibration.CORRECTION_RATE)
+        }
+        if (k.w > 0f && k.h > 0f) calibration.learn(c, (x - (k.x + k.w / 2)) / k.w, (y - (k.y + k.h / 2)) / k.h, TouchCalibration.TAP_RATE)
+        lastTapChar = c; lastTapX = x; lastTapY = y; lastTapAt = now; deletedTap = false
+        onCalibrated?.invoke()
+    }
+
     private fun dp(v: Float) = v * resources.displayMetrics.density
     private fun sp(v: Float) = v * resources.displayMetrics.scaledDensity
 
@@ -222,7 +284,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
             }
             y += rh
         }
-        centersCache = null; letterW = 0f
+        centersCache = null; letterW = 0f; targets = null
         grid = KeyGrid(rows)
     }
     private var grid: KeyGrid? = null
@@ -651,7 +713,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     private fun startPointer(e: MotionEvent, index: Int) {
         pointerId = e.getPointerId(index)
         downX = e.getX(index); downY = e.getY(index)
-        val k = keyAt(downX, downY) ?: return
+        val k0 = keyAt(downX, downY) ?: return
+        val k = resolveTap(downX, downY, k0)
         pressed = k; cursorMode = false; deleteSwipe = false; repeated = false; consumed = false; gliding = false
         origKey = k; origX = downX; origY = downY; swipedUp = false
         popupKey = null
@@ -743,8 +806,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 swipedUp -> swipeChar(k)?.let { listener.onText(it) }
                 cursorMode -> {}
                 deleteSwipe -> listener.onDeleteWord()
-                k.type == KType.DELETE -> if (!repeated) listener.onSpecial(k)
-                k.type == KType.CHAR -> listener.onText(labelFor(k))
+                k.type == KType.DELETE -> { if (!repeated) listener.onSpecial(k); deletedTap = lastTapChar != null && !repeated }
+                k.type == KType.CHAR -> { if (k === origKey) learnTap(k, origX, origY) else lastTapChar = null; listener.onText(labelFor(k)) }
                 else -> listener.onSpecial(k)
             }
         }

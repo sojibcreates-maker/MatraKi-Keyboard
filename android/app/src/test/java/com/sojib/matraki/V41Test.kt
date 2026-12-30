@@ -230,6 +230,6 @@ class V41Test {
         assertTrue("shader made once per width", rgb.contains("if (sh == null || rgbW != w"))
         val ime = src("MatraKiIME.kt")
         for (id in listOf("\"qr\" ->", "\"find\" ->", "\"secret\" ->", "\"more\" ->", "\"resize\" ->")) assertTrue(id, ime.contains(id))
-        assertTrue(src("Panels.kt").contains("toolIds.map { ToolIcons.res(it) to it }"))
+        assertTrue(src("Panels.kt").contains("ids.map { ToolIcons.res(it) to it }"))
     }
 }

@@ -44,6 +44,17 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     @Volatile private var userDirty = false
     @Volatile private var bgDirty = false
     private val bgFile get() = userFile.removeSuffix(".txt") + "_bg.txt"
+    /**
+     * v4.3 time decay: the day (days since 1970) each learned word was last typed, in its own side file
+     * (user_xx_seen.txt) so the word file's format is unchanged (older versions and backups read it as before).
+     * Words learned before v4.3 get today's date the first time they are loaded, so nothing fades at once. Nothing is
+     * ever deleted by the decay: a word unused for months only ranks lower, and typing it again brings it back.
+     */
+    private val seen: MutableMap<String, Int> = ConcurrentHashMap()
+    @Volatile private var seenDirty = false
+    private val seenFile get() = userFile.removeSuffix(".txt") + "_seen.txt"
+    /** Today as days since 1970 (a test can set the clock). */
+    var today: () -> Int = { (System.currentTimeMillis() / 86_400_000L).toInt() }
     var loadMs = 0L; private set
     var bigramMs = 0L; private set
     val size: Int get() = freq.size
@@ -280,7 +291,11 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
 
     fun contains(w: String) = findWord(w) >= 0 || (user[w] ?: 0) > 0
     private fun f(i: Int): Float { val u = user; return if (u.isEmpty()) freq[i] else freq[i] + userBoost(words[i]) }
-    private fun userBoost(w: String): Float { val u = user[w] ?: return 0f; if (u < 0) return -60f; if (u == 0) return 0f; return 2.5f + ln(u.toFloat()) * 1.5f }
+    private fun userBoost(w: String): Float {
+        val u = user[w] ?: return 0f; if (u < 0) return -60f; if (u == 0) return 0f
+        val d = seen[w]
+        return (2.5f + ln(u.toFloat()) * 1.5f) * (if (d == null) 1f else UserDecay.factor(today() - d))
+    }
     fun forget(w: String) {
         if (!ready) return
         user[w] = -1; userDirty = true
@@ -454,6 +469,7 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         // while the word list is still loading, load() iterates `user`; changing it then would break loading
         if (!ready || w.length < 2 || w.length > 30) return
         user[w] = maxOf(user[w] ?: 0, 0) + 1; userDirty = true
+        val t = today(); if (seen[w] != t) { seen[w] = t; seenDirty = true }
         if (prev.length in 1..30 && prev != w) {
             val k = prev + "\u0001" + w
             userBg[k] = (userBg[k] ?: 0) + 1; bgDirty = true
@@ -466,11 +482,16 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     }
 
     /** True when learned words are waiting to be written (v3.13 debounced save). */
-    val dirty: Boolean get() = userDirty || bgDirty
+    val dirty: Boolean get() = userDirty || bgDirty || seenDirty
 
     private fun loadUser() {
         val f = File(dir, userFile)
         if (f.exists()) f.forEachLine { val t = it.indexOf('\t'); if (t > 0) user[it.substring(0, t)] = it.substring(t + 1).trim().toIntOrNull() ?: 1 }
+        // v4.3: last-typed days; learned words without one (from before v4.3, or a restored backup) start today
+        val sf = File(dir, seenFile)
+        if (sf.exists()) sf.forEachLine { val t = it.lastIndexOf('\t'); if (t > 0) it.substring(t + 1).trim().toIntOrNull()?.let { d -> seen[it.substring(0, t)] = d } }
+        val now = today()
+        for ((w, u) in user) if (u > 0 && seen[w] == null) { seen[w] = now; seenDirty = true }
         val g = File(dir, bgFile)
         if (g.exists()) g.forEachLine { val t = it.lastIndexOf('\t'); if (t > 0) userBg[it.substring(0, t).replace('\t', '\u0001')] = it.substring(t + 1).trim().toIntOrNull() ?: 1 }
     }
@@ -480,11 +501,12 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         try {
             if (userDirty) { userDirty = false; writeAtomic(File(dir, userFile), user.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
             if (bgDirty) { bgDirty = false; writeAtomic(File(dir, bgFile), userBg.entries.joinToString("\n") { "${it.key.replace('\u0001', '\t')}\t${it.value}" }) }
+            if (seenDirty) { seenDirty = false; writeAtomic(File(dir, seenFile), seen.entries.filter { (user[it.key] ?: 0) > 0 }.joinToString("\n") { "${it.key}\t${it.value}" }) }
         } catch (_: Exception) {}
     }
 
-    fun reloadUser() { user.clear(); userBg.clear(); loadUser(); userDirty = false; bgDirty = false; dropCache() }
-    fun clearUser() { user.clear(); userBg.clear(); userDirty = true; bgDirty = true; saveUser(); dropCache() }
+    fun reloadUser() { user.clear(); userBg.clear(); seen.clear(); loadUser(); userDirty = false; bgDirty = false; dropCache() }
+    fun clearUser() { user.clear(); userBg.clear(); seen.clear(); userDirty = true; bgDirty = true; seenDirty = true; saveUser(); dropCache() }
 
     /** Fixed-size best-K by score (no list of every match, no full sort). */
     private class TopK(val k: Int) {
@@ -580,9 +602,23 @@ class PhoneticMemory(private val ctx: Context) {
     val isDirty get() = dirty
     fun load() { val f = File(ctx.filesDir, "phonetic_memory.txt"); if (f.exists()) f.forEachLine { val p = it.split('\t'); if (p.size == 2) map[p[0]] = p[1] } }
     fun get(roman: String) = map[roman.lowercase()]
+    /** v4.3: remembered Roman spellings that start with [p] (for «স্মার্ট টাচ»). */
+    fun withPrefix(p: String, limit: Int): List<String> { val out = ArrayList<String>(); for (k in map.keys) { if (k.length > p.length && k.startsWith(p)) { out.add(k); if (out.size >= limit) break } }; return out }
     fun put(roman: String, word: String) { if (roman.length in 1..30) { map[roman.lowercase()] = word; dirty = true } }
     @Synchronized fun save() { if (!dirty) return; try { dirty = false; WordDict.writeAtomic(File(ctx.filesDir, "phonetic_memory.txt"), map.entries.joinToString("\n") { "${it.key}\t${it.value}" }) } catch (_: Exception) {} }
     fun clear() { map.clear(); dirty = true; save() }
     fun reload() { map.clear(); load(); dirty = false }
     fun forgetWord(w: String) { if (map.values.remove(w)) dirty = true }
+}
+
+/**
+ * v4.3 learned-word time decay: how much of a learned word's ranking boost is kept after [idleDays] without typing
+ * it. Full for a month, then halving every 90 days, never below 35 % (an old favourite still beats a random word).
+ */
+object UserDecay {
+    fun factor(idleDays: Int): Float {
+        if (idleDays <= 30) return 1f
+        val f = Math.pow(0.5, (idleDays - 30) / 90.0).toFloat()
+        return maxOf(0.35f, f)
+    }
 }

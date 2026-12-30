@@ -77,7 +77,64 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private var privAuto = false
     /** v3.21 «প্রাইভেট মোড»: the user's switch, or by itself in private fields ([PrivateMode]) */
     private val privateOn get() = PrivateMode.active(prefs.incognito, prefs.privateAuto, privAuto)
-    private val noLearn get() = restricted || noSuggestField || privateOn
+    private val noLearn get() = restricted || noSuggestField || privateOn || privAuto || !policy.learn
+    /** v4.3 what this field allows ([FieldPolicy]): suggestions are shown in «no suggestions» fields, but never auto-change text. */
+    private var policy = FieldPolicy.FULL
+
+    // ---- v4.3 «আনডু / রিডু» ([UndoHistory]): MatraKi's own history, works in any app; never in password fields
+    private val undoHist = UndoHistory()
+    private val undoEd = object : UndoEditor {
+        override fun textBeforeCursor(n: Int): String = currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+        override fun selectedText(): String = currentInputConnection?.getSelectedText(0)?.toString() ?: ""
+        override fun replaceBefore(deleteCount: Int, insert: String) {
+            val ic = currentInputConnection ?: return
+            ic.beginBatchEdit(); ic.finishComposingText()
+            if (deleteCount > 0) ic.deleteSurroundingText(deleteCount, 0)
+            if (insert.isNotEmpty()) ic.commitText(insert, 1)
+            ic.endBatchEdit()
+        }
+    }
+    private val undoOn get() = !passwordField && currentInputConnection != null
+    private fun uhBefore(k: UndoHistory.Kind) { if (k != UndoHistory.Kind.OTHER && undoOn) runCatching { undoHist.before(k, undoEd, android.os.SystemClock.uptimeMillis()) } }
+    private fun uhAfter() { if (undoOn) runCatching { undoHist.after(undoEd) } }
+    private inline fun withUndo(k: UndoHistory.Kind, body: () -> Unit) { uhBefore(k); try { body() } finally { uhAfter() } }
+    private val queryOpen get() = emojiQuery != null || clipQuery != null || barQ != null
+    /** Toolbar undo / redo (and «কার্সর ও এডিট»): our history first, else the app's own undo. */
+    private fun doUndo(redo: Boolean) {
+        val ic = currentInputConnection ?: return
+        if (composing) { cancelSugg(); roman.clear(); clearWord(); smart.clear(); ic.finishComposingText() }
+        undo = null; dropOffer()
+        val ok = undoOn && runCatching { if (redo) undoHist.redo(undoEd) else undoHist.undo(undoEd) }.getOrDefault(false)
+        if (!ok) {
+            val done = runCatching { ic.performContextMenuAction(if (redo) android.R.id.redo else android.R.id.undo) }.getOrDefault(false)
+            if (!done) CursorActions.key(if (redo) "redo" else "undo", false)?.let { k ->
+                val t = android.os.SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, k.code, 0, k.meta)); ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, k.code, 0, k.meta))
+            }
+        }
+        afterNonWord()
+    }
+
+    // ---- v4.3 «স্মার্ট টাচ»: next-letter odds for the word being typed (TouchResolver)
+    private var ncKey = ""; private var ncVal: NextChars? = null
+    private fun nextCharsNow(): NextChars? {
+        if (restricted || layer != 0 || !prefs.touchCorrection) return null
+        val key: String; val compute: () -> NextChars?
+        when (mode) {
+            Mode.ENGLISH -> { val p = word.toString().lowercase(); if (p.isEmpty()) return null; key = "e$p"
+                compute = { val d = en; if (d == null || !d.ready) null else NextChars.fromWords(p, d.complete(p, 16).map { it.word to it.score }) } }
+            Mode.PHONETIC -> { val p = roman.toString().lowercase(); if (p.isEmpty() || privateOn) return null; key = "p$p"
+                compute = { mem?.withPrefix(p, 24)?.let { l -> NextChars.fromWords(p, l.map { it to 0f }) } } }
+            Mode.PROBHAT, Mode.BORNO, Mode.JATIYA, Mode.AVRO_EASY, Mode.UNIJOY, Mode.INSCRIPT -> { val p = word.toString(); if (p.isEmpty()) return null; key = "b$p"
+                compute = { val d = bn; if (d == null || !d.ready) null else NextChars.fromWords(p, d.complete(p, 16).map { it.word to it.score }, caseFold = false) } }
+            else -> return null
+        }
+        if (key == ncKey) return ncVal
+        val v = runCatching { compute() }.getOrNull()
+        ncKey = key; ncVal = v
+        return v
+    }
+    private var calDirty = false
 
     override fun onCreate() {
         super.onCreate()
@@ -125,7 +182,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             try {
                 // v4.0: nothing copied from a password field, and nothing the copying app marked sensitive
                 // (Android 13+ ClipDescription.EXTRA_IS_SENSITIVE: password managers, banking codes)
-                if (privateOn || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener
+                if (privateOn || privAuto || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener
                 if (ClipGuard.sensitive(cm?.primaryClipDescription?.extras)) return@OnPrimaryClipChangedListener
                 val clip = cm?.primaryClip ?: return@OnPrimaryClipChangedListener
                 if (ClipGuard.sensitive(clip.description?.extras)) return@OnPrimaryClipChangedListener
@@ -197,7 +254,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val barH = Ui.dp(this, 46f)
         bar = CandidateBar(this, theme, barH, { i, w -> pickCandidate(CandPick.index(candWords, i, w), w) }, { id -> onTool(id) }, { i, w -> CandPick.index(candWords, i, w).let { j -> if (j >= 0) removeSuggestion(j) } }, prefs.showLogo)
         bar!!.incognito = privateOn; bar!!.fancyOn = prefs.fancy != 0
-        bar!!.toolIds = prefs.toolbar; bar!!.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; bar!!.animScale = animScale(); bar!!.showTools()
+        bar!!.toolIds = prefs.toolbar; bar!!.undoButton = prefs.undoButton; bar!!.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; bar!!.animScale = animScale(); bar!!.showTools()
         r.addView(bar, LinearLayout.LayoutParams(-1, barH))
         content = FrameLayout(this)
         kb = KeyboardView(this, this).also { it.theme = theme; it.banglaFace = Ui.bangla; configureKb(it) }
@@ -262,7 +319,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         v.animMs = KeyAnim.duration(sc)
         // v4.1 key shape, popup shape, RGB-wave letters; toolbar shortcuts and its animated rim
         v.keyShape = prefs.keyShape; v.popupShape = prefs.popupShape; v.rgbLabels = prefs.rgbLabels; v.animScale = sc
-        bar?.let { b -> b.toolIds = prefs.toolbar; b.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; b.animScale = sc }
+        bar?.let { b -> b.toolIds = prefs.toolbar; b.undoButton = prefs.undoButton; b.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; b.animScale = sc }
+        // v4.3 TalkBack names, «স্মার্ট টাচ» and its learned tap offsets
+        v.a11yEnglish = prefs.uiEnglish
+        v.touchCorrection = prefs.touchCorrection
+        if (v.nextChars == null) {
+            v.nextChars = { nextCharsNow() }
+            v.calibration.decode(prefs.touchCal)
+            v.onCalibrated = { calDirty = true }
+        }
         v.commitLook()
     }
     /** The phone's animator duration scale (Developer options › «অ্যানিমেশন স্কেল»); 0 turns MatraKi's animations off. */
@@ -354,9 +419,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun onTool(id: String) {
         when (id) {
             "emoji" -> showEmoji()
-            "clip" -> safePanel("clip") { ClipPanel(this, theme, panelHeight(), prefs, { t -> currentInputConnection?.commitText(t, 1) }, { showKeyboard() }, { startClipSearch() }) }
+            "clip" -> safePanel("clip") { ClipPanel(this, theme, panelHeight(), prefs, { t -> withUndo(UndoHistory.Kind.INSERT) { currentInputConnection?.commitText(t, 1) } }, { showKeyboard() }, { startClipSearch() }) }
             "voice", "mic" -> startVoice()
             "mode" -> { commitComposing(false); cycleMode() }
+            "undo" -> doUndo(false)
+            "redo" -> doUndo(true)
             "select", "cursor" -> openCursorBar()
             "onehand" -> { prefs.oneHand = if (prefs.oneHand == 0) 2 else 0; kb?.oneHand = prefs.oneHand }
             "incognito" -> {
@@ -787,7 +854,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     private fun showEmoji() = safePanel("emoji") {
-        EmojiPanel(this, theme, panelHeight(), prefs, { e -> currentInputConnection?.commitText(e, 1); if (!noLearn && e.isNotBlank() && !e.contains(' ')) prefs.countEmoji(e) },
+        EmojiPanel(this, theme, panelHeight(), prefs, { e -> withUndo(UndoHistory.Kind.INSERT) { currentInputConnection?.commitText(e, 1) }; if (!noLearn && e.isNotBlank() && !e.contains(' ')) prefs.countEmoji(e) },
             { sendKey(KeyEvent.KEYCODE_DEL) }, { showKeyboard() }, { startEmojiSearch() })
     }
 
@@ -799,6 +866,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
 
     private fun cursorAction(a: String) {
         val ic = currentInputConnection ?: return
+        if (a == "undo" || a == "redo") { doUndo(a == "redo"); return }
+        if (a == "paste" || a == "cut") { if (composing) commitComposing(false); uhBefore(UndoHistory.Kind.INSERT); cursorAction0(a, ic); uhAfter(); return }
+        cursorAction0(a, ic)
+    }
+    private fun cursorAction0(a: String, ic: android.view.inputmethod.InputConnection) {
         if (composing) commitComposing(false)
         when (a) {
             "select" -> { selecting = !selecting; return }
@@ -1333,6 +1405,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         roman.clear(); clearWord(); smart.clear(); undo = null; lastWord = ""; fromGlide = false
+        undoHist.clear(); ncKey = ""; ncVal = null
         // a voice result may come back while the keyboard view stays hidden: commit it into the refocused field
         val v = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
         val pw = PrivateMode.isPassword(attribute?.inputType ?: 0)
@@ -1354,6 +1427,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         noSuggestField = cls == InputType.TYPE_CLASS_TEXT && (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
         emojiQuery = null; clipQuery = null; barQ = null; selecting = false; otp = null; pickList = null
         privAuto = PrivateMode.fieldAsks(info.inputType, info.imeOptions)
+        policy = FieldPolicy.of(info.inputType, info.imeOptions)
+        if (!restarting) undoHist.clear()
         bar?.incognito = privateOn; bar?.fancyOn = prefs.fancy != 0
         var forceEnglish = false
         when (cls) {
@@ -1368,13 +1443,14 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                     variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
             }
         }
+        kb?.learnTouch = !noLearn
         mode = if (forceEnglish) Mode.ENGLISH else runCatching { Mode.valueOf(if (prefs.startMode != "LAST" && !restarting) prefs.startMode else prefs.mode) }.getOrDefault(Mode.PHONETIC)
         kb?.enterLabel = enterLabel(info)
         shift = 0; updateAutoCap()
         val c = content; if (c != null && (c.childCount == 0 || c.getChildAt(0) !== kbBox)) { c.removeAllViews(); c.addView(kbBox); refreshStrip() }
         applyLayout()
         bar?.showTools()
-        if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload() }
+        if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload(); kb?.calibration?.decode(prefs.touchCal); calDirty = false }
         if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
         // v4.2 «আমার তথ্য»: an empty e-mail / phone / address / name field offers the saved ones of that kind
         offerChip = null; offerText = null; xchips = emptyList()
@@ -1423,6 +1499,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null; barQ = null; secretPass = null; selecting = false
         cancelSugg(); wordCtx = null; xCtx = null
         super.onFinishInputView(finishingInput); saveLearning()
+        if (calDirty) { calDirty = false; kb?.let { prefs.touchCal = it.calibration.encode() } }
     }
     override fun onFinishInput() {
         if (composing) currentInputConnection?.finishComposingText()
@@ -1488,6 +1565,16 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun isBangla(s: String) = s.isNotEmpty() && s.all { it in '\u0980'..'\u09FF' || it == '\u200C' || it == '\u200D' } && s.none { it in '০'..'৯' } && s != "।"
 
     override fun onText(text: String) {
+        val k = when {
+            queryOpen -> UndoHistory.Kind.OTHER
+            text.length == 1 && (text[0].isLetterOrDigit() || text[0] in '\u0980'..'\u09FF') && text != "।" -> UndoHistory.Kind.TYPE
+            isBangla(text) -> UndoHistory.Kind.TYPE
+            else -> UndoHistory.Kind.WORD_END
+        }
+        withUndo(k) { onText0(text) }
+    }
+
+    private fun onText0(text: String) {
         keyT0 = System.nanoTime()
         undo = null; dropOffer()
         val ic = currentInputConnection ?: return
@@ -1620,6 +1707,15 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun afterNonWord() { xchips = emptyList(); cancelSugg(); wordCtx = null; xCtx = null; lastWord = ""; predictions = false; fromGlide = false; bar?.showTools(); updateAutoCap() }
 
     override fun onSpecial(k: Key) {
+        val kind = if (queryOpen) UndoHistory.Kind.OTHER else when (k.type) {
+            KType.DELETE -> UndoHistory.Kind.DELETE
+            KType.SPACE, KType.PUNCT, KType.ENTER -> UndoHistory.Kind.WORD_END
+            else -> UndoHistory.Kind.OTHER
+        }
+        if (kind == UndoHistory.Kind.OTHER) onSpecial0(k) else withUndo(kind) { onSpecial0(k) }
+    }
+
+    private fun onSpecial0(k: Key) {
         dropOffer()
         val ic = currentInputConnection
         barQ?.let { q ->
@@ -1761,7 +1857,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         updateAutoCap()
     }
 
-    override fun onDeleteWord() {
+    override fun onDeleteWord() = withUndo(UndoHistory.Kind.DELETE) { onDeleteWord0() }
+    private fun onDeleteWord0() {
         val ic = currentInputConnection ?: return
         if (composing) { clearComposing(); return }
         val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return
@@ -1808,7 +1905,9 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     // ---------------------------------------------------------------- gesture typing
-    override fun onGesture(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float) {
+    override fun onGesture(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float) =
+        withUndo(UndoHistory.Kind.INSERT) { onGesture0(xs, ys, n, centers, keyW) }
+    private fun onGesture0(xs: FloatArray, ys: FloatArray, n: Int, centers: Map<Char, Pair<Float, Float>>, keyW: Float) {
         val dec = if (mode == Mode.ENGLISH) enGlide else bnGlide
         if (dec != null && !dec.ready) { Thread { dec.load() }.start(); toast(L("গ্লাইড তৈরি হচ্ছে, আবার টানুন", "Glide is getting ready, swipe again")); return }
         val res = dec?.decode(xs, ys, n, centers, keyW, 6) ?: emptyList()
@@ -1992,6 +2091,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }
         candWords = s.list; defaultIdx = s.def; predictions = false
         bar?.showCandidates(s.list, s.def, if (xchips.isEmpty()) null else xKinds(xchips.size, s.list.size))
+        uhAfter()
         markRendered()
     }
 
@@ -2049,8 +2149,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val special = SmartTools.phoneticSpecial(r)
         val remembered = if (privateOn) null else mem?.get(r)
         val dict = if (prefs.phoneticDict) bn?.phonetic(raw, 9) ?: emptyList() else emptyList()
+        // v4.3 «no suggestions» fields: words are offered, but the plain spelling stays unless one is tapped
+        val autoPick = policy.dictionaryDefault
         when {
             special != null -> { def = special; list.add(special) }
+            !autoPick -> { remembered?.let { list.add(it) } }
             remembered != null -> { def = remembered; list.add(remembered) }
             dict.isNotEmpty() && dict[0].dist <= 1.0f -> {
                 // v3.11: among the close matches, the previous word's bigrams / learned pairs break the tie
@@ -2058,7 +2161,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
                     else dict.filter { it.dist <= 1.0f }.maxByOrNull { it.score + (bn?.context(prevW, it.word) ?: 0f) }?.word ?: dict[0].word
             }
         }
-        if (prefs.spellFix) SmartTools.spelling[def]?.let { def = it }
+        if (prefs.spellFix && autoPick) SmartTools.spelling[def]?.let { def = it }
         if (def !in list) list.add(0, def)
         // next-word predictions that start with what is being typed (v3.11)
         if (prevW.isNotEmpty() && raw.isNotEmpty()) bn?.next(prevW, 24)?.filter { it.length > raw.length && it.startsWith(raw) }?.take(2)?.forEach { if (it !in list) list.add(it) }
@@ -2105,7 +2208,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         lastEdit = System.currentTimeMillis(); currentInputConnection?.setComposingText(t, 1)
         ensureEn()
         val prev = lastWord.lowercase()
-        val autoOk = prefs.autoCorrect && !inLinkContext()
+        val autoOk = prefs.autoCorrect && policy.autoCorrect && !inLinkContext()
         schedule(false) { useAi, stale -> englishSugg(t, prev, autoOk, ctx, useAi, stale) }
     }
 
@@ -2146,8 +2249,10 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun probhatSugg(t: String, prev: String, ctx: List<String>, useAi: Boolean, stale: () -> Boolean): Sugg {
         val list = ArrayList<String>()
         val fix = if (prefs.spellFix) SmartTools.spelling[t] else null
-        if (fix != null) list.add(fix)
+        // v4.3: the spelling fix is the auto-pick only where the field allows changing the text
+        if (fix != null && policy.dictionaryDefault) list.add(fix)
         list.add(t)
+        if (fix != null && !policy.dictionaryDefault) list.add(fix)
         val d = bn
         if (d != null && d.ready && t.isNotEmpty()) {
             val comps = d.complete(t, 16)
@@ -2177,7 +2282,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         finishWord(chosen, suffix, originalForUndo = if (mode == Mode.ENGLISH && chosen != word.toString()) word.toString() else null)
     }
 
-    private fun pickCandidate(i: Int, tapped: String? = null) {
+    private fun pickCandidate(i: Int, tapped: String? = null) = withUndo(UndoHistory.Kind.INSERT) { pickCandidate0(i, tapped) }
+    private fun pickCandidate0(i: Int, tapped: String? = null) {
         // v4.0: the strip changed under the finger and the tapped word is gone: commit what the user saw
         if (i < 0) { if (tapped != null && composing && !predictions && smart.isEmpty() && barQ == null && clipQuery == null && emojiQuery == null && pickList == null && spellList == null) finishWord(tapped, " ", null); return }
         val w = candWords.getOrNull(i) ?: return
