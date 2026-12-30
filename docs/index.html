@@ -652,6 +652,129 @@ display:flex; flex-direction:column; justify-content:space-between; font:inherit
 .studio-tags{display:flex; gap:6px; flex-wrap:wrap; margin-top:12px}
 .st-tag{font:400 12.5px var(--mono); color:var(--muted); background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:4px 10px; cursor:pointer}
 .st-tag:hover{color:var(--accent); border-color:var(--accent)}
+.osk-tools{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin-top:12px;max-width:1040px;margin-left:auto;margin-right:auto}
+.osk-tools .kb-cands{margin-top:0;flex:1 1 260px;min-width:0}
+.osk-chips{display:flex;gap:6px;flex-wrap:wrap}
+.osk-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line-2);background:#fff;color:var(--ink-2);
+font:400 13.5px "Tiro Bangla","Inter",sans-serif;cursor:pointer;font-synthesis:none;white-space:nowrap}
+.osk-chip b{font:600 12.5px var(--mono);color:var(--vi)}
+.osk-chip svg{width:16px;height:16px;color:var(--vi)}
+.osk-chip:hover{border-color:var(--vi);color:var(--vi-2)}
+.osk-chip.on{background:var(--vi);border-color:var(--vi);color:#fff}.osk-chip.on svg,.osk-chip.on b{color:#fff}
+.osk{--hh:34px;position:relative;max-width:1040px;margin:12px auto 0;padding:0 8px 6px;border-radius:14px;color:var(--t-text);
+font-synthesis:none;user-select:none;-webkit-user-select:none;box-shadow:0 22px 44px -26px rgba(60,12,40,.45),0 2px 6px -3px rgba(60,12,40,.18)}
+.osk-bg{position:absolute;inset:0;width:100%;height:100%;border-radius:14px;pointer-events:none;z-index:0}
+.osk-head{position:relative;z-index:2;height:var(--hh);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:4px}
+.osk-title{font:400 calc(var(--hh)*.5)/1 "Tiro Bangla",serif;color:var(--t-head);white-space:nowrap;padding-top:2px}
+.osk-hr{display:flex;align-items:center;gap:calc(var(--hh)*.15);min-width:0}
+.osk-lay{position:relative;display:inline-flex;align-items:center;min-width:0}
+.osk-lay select{appearance:none;-webkit-appearance:none;height:calc(var(--hh)*.82);max-width:46vw;border:0;border-radius:999px;background:var(--chip);color:var(--t-text);
+padding:0 calc(var(--hh)*.8) 0 calc(var(--hh)*.38);font:400 calc(var(--hh)*.46)/1 "Tiro Bangla","Inter",sans-serif;cursor:pointer;font-synthesis:none}
+.osk-lay select:hover{background:var(--chip-hover)}
+.osk-lay select:focus-visible,.osk-hb:focus-visible,.ok:focus-visible{outline:2px solid var(--t-accent);outline-offset:2px}
+.osk-lay select option{color:#14122B;background:#fff}
+.osk-lay svg{position:absolute;right:calc(var(--hh)*.22);width:calc(var(--hh)*.5);height:calc(var(--hh)*.5);pointer-events:none;color:var(--t-text)}
+.osk-hb{width:calc(var(--hh)*.82);height:calc(var(--hh)*.82);border:0;border-radius:50%;background:var(--chip);color:var(--t-text);display:grid;place-items:center;cursor:pointer;padding:0}
+.osk-hb svg{width:calc(var(--hh)*.6);height:calc(var(--hh)*.6)}
+.osk-hb:hover{background:var(--chip-hover)}
+.osk-hb.on{background:var(--t-accent);color:var(--t-onAccent)}
+.osk-x{background:transparent;color:var(--t-head)}
+.osk-x svg{width:calc(var(--hh)*.56);height:calc(var(--hh)*.56)}
+.osk-x:hover{background:rgba(229,72,77,.8);color:#fff}
+.osk-x .up{display:none}.osk.min .osk-x .x{display:none}.osk.min .osk-x .up{display:inline}
+.osk.min .osk-board{display:none}.osk.min{padding-bottom:0}
+.osk-board{position:relative;z-index:1;container-type:inline-size}
+.osk-row{display:flex;gap:.6cqw;height:5.4cqw}
+.osk-row+.osk-row{margin-top:.6cqw}
+.ok{--sh:var(--key);flex:var(--u) 1 0;min-width:0;height:100%;position:relative;container-type:size;border:0;padding:0;margin:0;background:none;cursor:pointer;
+color:var(--t-text);font:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ok>*{--m:min(100cqw,100cqh);--c:calc(var(--m)*.26);--rr:calc(var(--m)*.17);position:absolute;pointer-events:none}
+.osk[data-shape="pill"] .ok>*{--rr:calc(var(--m)*.5)}
+.osk[data-shape="flat"] .ok>*{--rr:calc(var(--m)*.06)}
+.osk[data-shape="cut"] .ok>*{--rr:calc(var(--m)*.09)}
+.osk:not([data-shape="cut"]) .ok>*{--c:0px}
+.ks,.kf{inset:0;border-radius:var(--rr)}
+.ks{background:var(--t-shadow);transform:translateY(2.5cqh);box-shadow:0 2.5cqh 0 var(--shadow-half)}
+.kf{background:linear-gradient(var(--face-top,var(--key-top)),var(--face,var(--key)));box-shadow:inset 0 0 0 1px var(--t-border)}
+.osk[data-shape="cut"] .ks,.osk[data-shape="cut"] .kf{border-top-right-radius:0;clip-path:polygon(0 0,calc(100% - var(--c)) 0,100% var(--c),100% 100%,0 100%)}
+.osk[data-shape="cut"] .ks{clip-path:polygon(0 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% + 5cqh),0 calc(100% + 5cqh))}
+.kd{display:none}
+.osk[data-shape="cut"] .kd{display:block;top:0;right:0;width:var(--c);height:var(--c);background:var(--face-fold,var(--key-fold));clip-path:polygon(0 0,0 92%,100% 100%)}
+.osk[data-shape="flat"] .ks{display:none}
+.osk[data-shape="flat"] .kf{background:var(--face,var(--key))}
+.ok:not(.k-char):not(.k-space){--face:var(--alt);--face-top:var(--alt-top);--face-fold:var(--alt-fold)}
+.osk .ok.k-enter,.osk .ok.k-lang{--face:var(--acc);--face-top:var(--acc-top);--face-fold:var(--acc-fold);color:var(--t-onAccent)}
+.osk .ok.on{--face:var(--acc);--face-top:var(--acc-top);--face-fold:var(--acc-fold);color:var(--t-onAccent)}
+.osk .ok.pressed{--face:var(--acc);--face-top:var(--acc);--face-fold:var(--acc-down);color:var(--t-onAccent)}
+.osk .ok.k-enter.pressed,.osk .ok.k-lang.pressed{--face:var(--acc-down);--face-top:var(--acc-down)}
+.ok.pressed>*:not(.ks){transform:translateY(2.5cqh)}
+.ok.pressed .ks{transform:translateY(3.7cqh);box-shadow:none}
+.ok:hover .kf::after{content:"";position:absolute;inset:0;border-radius:inherit;background:rgba(0,0,0,.05)}
+.osk.dark .ok:hover .kf::after{background:rgba(255,255,255,.08)}
+.kb{inset:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1;padding:0 4cqw}
+.kb.bn{font:400 66cqh/1 "Tiro Bangla","Inter",sans-serif;padding-top:6cqh}
+.kb.lat{font:400 40cqh/1 "Inter",sans-serif}
+.kb.lat.sm{font-size:22cqh}
+.kb.low{top:14cqh;bottom:2cqh}
+.kb.dim{opacity:.32}
+.kc{top:5cqh;height:32cqh;right:calc(var(--c)*.55 + 4cqw);max-width:42cqw;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap;color:var(--t-sub);line-height:1}
+.kc.bn{font:400 31cqh/1 "Tiro Bangla","Inter",sans-serif;padding-top:3cqh}
+.kc.lat{font:400 23cqh/1 "Inter",sans-serif}
+.ok.on .kc,.ok.pressed .kc{color:inherit}
+.kh{left:7cqw;bottom:7cqh;font:400 17cqh/1 "Inter",sans-serif;color:var(--t-sub);opacity:.6}
+.ok.pressed .kh{color:inherit}
+.ki{inset:0;display:grid;place-items:center}
+.ki svg{width:min(50cqh,60cqw);height:min(50cqh,60cqw)}
+.kl{inset:0 30cqh 4cqh;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;color:var(--t-sub);font:400 30cqh/1 "Tiro Bangla","Inter",sans-serif;padding-top:2cqh}
+.ok.pressed .kl{color:inherit}
+.kbar{left:50%;bottom:12cqh;width:min(10cqw,120cqh);height:max(1.5px,5cqh);transform:translateX(-50%);border-radius:9px;background:var(--t-accent);opacity:.78}
+.ok.pressed .kbar{opacity:0}
+.kg{inset:0;display:flex;align-items:center;justify-content:center;gap:12cqh}
+.kg svg{width:42cqh;height:42cqh;flex:none}
+.kg .kt.bn{font:400 27cqh/1 "Tiro Bangla",sans-serif;padding-top:3cqh}
+.kg .kt.lat{font:400 24cqh/1 "Inter",sans-serif}
+@container (max-width:70px){.kg .kt{display:none}}
+.ka{inset:0;display:grid;place-items:center;font:400 24cqh/1 "Inter",sans-serif}
+.ok.off .ka{opacity:.27}
+.osk-pop{position:absolute;z-index:5;top:var(--hh);right:8px;width:min(460px,calc(100% - 16px));max-height:min(420px,70vh);overflow:auto;background:#fff;color:#14122B;
+border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 24px 50px -20px rgba(20,18,43,.45)}
+.pp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.pp-lbl{font:400 13.5px "Tiro Bangla",serif;color:var(--muted)}
+.pp-shapes{display:flex;gap:6px;flex-wrap:wrap}
+.pp-shape{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line-2);background:#fff;font:400 13px "Tiro Bangla",serif;color:var(--ink-2);cursor:pointer}
+.pp-shape.sel{background:var(--vi);border-color:var(--vi);color:#fff}
+.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.pp-tile{position:relative;display:flex;flex-direction:column;gap:5px;padding:0;border:0;background:none;cursor:pointer;text-align:center}
+.pp-tile canvas{width:100%;height:54px;border-radius:9px;display:block;box-shadow:0 0 0 1px rgba(20,18,43,.08)}
+.pp-tile.sel canvas{box-shadow:0 0 0 2px var(--vi)}
+.pp-tile:hover canvas{box-shadow:0 0 0 2px var(--line-2)}
+.pp-tile.sel:hover canvas{box-shadow:0 0 0 2px var(--vi)}
+.pp-keys{position:absolute;left:0;right:0;top:15px;display:flex;justify-content:center;gap:4px}
+.pp-keys i{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;font:normal 400 13px/1 "Tiro Bangla","Inter",sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.pp-name{font:400 12.5px "Tiro Bangla",serif;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-tile.sel .pp-name{color:var(--vi-2)}
+@media (max-width:640px){
+.osk{--hh:30px;margin:10px -8px 0;padding:0 4px 4px;border-radius:12px}
+.osk-bg{border-radius:12px}
+.osk-row{height:44px;gap:3px}
+.osk-row+.osk-row{margin-top:5px}
+.ok{flex-grow:var(--um,var(--u))}
+.ok.opt{display:none}
+.osk:not(.is-fixed) .ok.fx{display:none}
+.kh{display:none}
+.kb.bn{font-size:min(66cqh,80cqw)}
+.kc.bn{font-size:min(31cqh,42cqw)}
+.kl{inset:0 12cqh 4cqh}
+.osk-tools{gap:8px}
+.osk-tools .kb-cands{flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-height:36px}
+.osk-tools .kb-cands::-webkit-scrollbar{display:none}
+.osk-tools .kb-cand{flex:none}
+.osk-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.osk-chips::-webkit-scrollbar{display:none}
+.osk-chip{height:30px;padding:0 10px;font-size:13px;flex:none}
+.osk-lay select{max-width:42vw}
+}
+@media (max-width:380px){.osk-chip span{display:none}.osk-chip{padding:0 10px}}
 @media (max-width:760px){
 .wrap{padding:0 20px}
 .nav{top:10px;padding:0 12px;margin-top:10px}
@@ -941,15 +1064,6 @@ h2 br{display:none}
         <span class="studio-meta">Harper ব্যাকরণ সক্রিয় · শর্টকাট: <code>Space</code> · <code>=</code> · <code>!</code></span>
       </div>
       <div class="studio-ctrls">
-        <label for="layoutSelect" class="sr">Keyboard layout</label>
-        <select id="layoutSelect" class="layout-select">
-          <option value="phonetic">Avro Phonetic (AI)</option>
-          <option value="probhat">Probhat</option>
-          <option value="national">National (Jatiya)</option>
-          <option value="munir">Munir Optima</option>
-          <option value="borno">Borno</option>
-          <option value="avro_easy">Avro Easy</option>
-        </select>
         <button id="voiceBtn" class="demo-btn" type="button" onclick="toggleWebVoice()">🎤 ভয়েস টাইপিং</button>
         <button id="demoToggleBtn" class="demo-btn" type="button" onclick="toggleAutoDemo()">▶ অটো ডেমো চালান</button>
       </div>
@@ -964,8 +1078,42 @@ h2 br{display:none}
         <div id="liveOutput" class="studio-output" aria-live="polite">...</div>
       </div>
     </div>
-    <div id="liveCands" class="kb-cands" aria-live="polite"></div>
-    <div id="liveKeyboard" class="kb-chassis" role="group" aria-label="Interactive Bangla Phonetic Keyboard"></div>
+    <div class="osk-tools">
+      <div id="liveCands" class="kb-cands" aria-live="polite"></div>
+      <div class="osk-chips" role="toolbar" aria-label="স্মার্ট টুলস">
+        <button type="button" class="osk-chip" data-act="ins" data-ins="!" title="স্নিপেট — যেমন !salam"><b>!</b><span>স্নিপেট</span></button>
+        <button type="button" class="osk-chip" data-act="ins" data-ins="@" title="তারিখ — যেমন @today"><b>@</b><span>তারিখ</span></button>
+        <button type="button" class="osk-chip" data-act="ins" data-ins="=" title="হিসাব — যেমন =500*15%"><b>=</b><span>হিসাব</span></button>
+        <button type="button" class="osk-chip" data-act="voice" title="ভয়েস টাইপিং"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg><span>ভয়েস</span></button>
+        <button type="button" class="osk-chip" data-act="clear" title="সব মুছুন"><b>✕</b><span>মুছুন</span></button>
+      </div>
+    </div>
+    <div id="liveKeyboard" class="osk" data-theme="rose" data-shape="cut" role="group" aria-label="মাত্রা-কী অন-স্ক্রিন কীবোর্ড">
+      <canvas class="osk-bg" aria-hidden="true"></canvas>
+      <div class="osk-head">
+        <span class="osk-title">মাত্রা-কী</span>
+        <div class="osk-hr">
+          <label class="osk-lay"><span class="sr">Keyboard layout</span>
+            <select id="layoutSelect">
+              <option value="phonetic">ফোনেটিক · AI</option>
+              <option value="probhat">প্রভাত</option>
+              <option value="national">জাতীয়</option>
+              <option value="munir">মুনীর অপটিমা</option>
+              <option value="borno">বর্ণ</option>
+              <option value="avro_easy">অভ্র ইজি</option>
+              <option value="bijoy">বিজয়</option>
+              <option value="unijoy">ইউনিজয়</option>
+              <option value="inscript">ইনস্ক্রিপ্ট</option>
+            </select>
+            <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M30 42 50 62 70 42" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </label>
+          <button type="button" class="osk-hb" id="oskPal" aria-label="থিম বদলান" aria-expanded="false" aria-controls="oskPop"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7"><path d="M88 50a38 34 0 1 1-76 0a38 34 0 1 1 76 0Z"/><circle cx="66" cy="64" r="8"/></g><g fill="currentColor"><circle cx="32" cy="42" r="5.5"/><circle cx="48" cy="31" r="5.5"/><circle cx="66" cy="40" r="5.5"/><circle cx="34" cy="62" r="5.5"/></g></svg></button>
+          <button type="button" class="osk-hb osk-x" id="oskClose" aria-label="কীবোর্ড লুকান" aria-expanded="true"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="x" d="M28 28 72 72M28 72 72 28" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round"/><path class="up" d="M30 58 50 38 70 58" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="osk-board" id="oskBoard"></div>
+      <div class="osk-pop" id="oskPop" hidden></div>
+    </div>
     <div class="studio-tags">
       <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('ami banglay gan gai')">ami banglay gan gai</span>
       <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('shuvo sokal kemon achen?')">shuvo sokal</span>
@@ -1266,11 +1414,179 @@ h2 br{display:none}
 
 </script>
 <script>
-// Interactive Live Studio Converter + Onyx Virtual Keyboard
+/* generated by osk_gen.py from OskTheme.h: id, bn, en, group, bgTop, bgMid, bgBottom, key, keyAlt, text, sub, accent, onAccent, border, shadow, head, pattern, shape */
+const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Light", "light", 4294046711, 0, 4293126125, 4294967295, 4292205540, 4279310375, 4284179570, 4280250347, 4294967295, 520821547, 940251947, 4280232247, "none", "rounded"], ["paper", "কাগজ", "Paper", "light", 4294373601, 0, 4293516740, 4294966258, 4293187256, 4281016599, 4285751112, 4287257131, 4294967295, 710558756, 811222052, 4282068512, "paper", "rounded"], ["site", "মাত্রা-কী নীল", "MatraKi Indigo", "light", 4294374907, 0, 4293914104, 4294967295, 4293190132, 4279505451, 4285229192, 4283118537, 4294967295, 605295147, 773067307, 4279505451, "none", "rounded"], ["mint", "পুদিনা", "Mint", "light", 4293129966, 0, 4291357403, 4294967295, 4289978572, 4279188782, 4282019675, 4278943586, 4294967295, 571424046, 806305070, 4279188782, "dots", "pill"], ["sky", "আকাশ", "Sky", "light", 4293193980, 0, 4290763253, 4076863487, 3872580856, 4278920517, 4282803594, 4280510660, 4294967295, 571155781, 856368453, 4278920517, "clouds", "rounded"], ["lavender", "ল্যাভেন্ডার", "Lavender", "light", 4293847291, 0, 4292464371, 4294967295, 4292069361, 4280949582, 4284436360, 4284760271, 4294967295, 573184846, 808065870, 4280949582, "none", "pill"], ["onyx", "গাঢ় অনিক্স", "Dark Onyx", "dark", 4280295974, 0, 4279638043, 4281348920, 4282204487, 4294112502, 4289179061, 4282220272, 4294967295, 654311423, 1711276032, 4293322987, "none", "rounded"], ["amoled", "অ্যামোলেড কালো", "AMOLED Black", "dark", 4278190080, 0, 4278190080, 4279374354, 4280229663, 4294967295, 4288453788, 4278239912, 4278196758, 620756991, 0, 4293980400, "none", "flat"], ["midnight", "মধ্যরাতের নীল", "Midnight Blue", "dark", 4279377981, 0, 4278850344, 4279970896, 4280563810, 4293455615, 4288129228, 4294948167, 4280226816, 817483007, 1711276032, 4292666879, "lines", "rounded"], ["graphite", "গ্রাফাইট", "Graphite", "dark", 4282072643, 0, 4281085747, 4283125589, 4284112742, 4294375158, 4291086542, 4294933061, 4280224515, 822083583, 1493172224, 4293980400, "none", "cut"], ["sunset", "গোধূলি", "Sunset Gradient", "colourful", 4294943324, 4294925950, 4287384528, 3875536895, 3019898879, 4281995312, 4286199648, 4290910299, 4294967295, 1090519039, 1077547056, 4281995312, "sun", "rounded"], ["neon", "নিয়ন সাইবার", "Neon Cyber", "colourful", 4278914078, 0, 4279568940, 4279572282, 4280164432, 4293524479, 4286571519, 4294912982, 4279894038, 3003180543, 2147542527, 4286575615, "grid", "cut"], ["retro", "পুরনো টাইপরাইটার", "Retro Typewriter", "colourful", 4293780427, 0, 4292660650, 4281215784, 4283056184, 4294372824, 4291672463, 4289935663, 4294967295, 4287396444, 1711276032, 4282003234, "typewriter", "pill"], ["candy", "ক্যান্ডি", "Candy", "colourful", 4294959600, 0, 4292733951, 4294967295, 4294955238, 4282064714, 4286467730, 4292226166, 4294967295, 651570294, 819342454, 4282064714, "dots", "pill"], ["rose", "গোলাপ বাগান", "Rose Garden", "photo", 4294830063, 0, 4294430684, 3959422975, 3355443199, 4284092206, 4287247704, 4290910299, 4294967295, 1086462043, 813699136, 4284092206, "roses", "cut"], ["ocean", "সমুদ্র", "Ocean", "photo", 4279136422, 4278869135, 4278464338, 3641125445, 3641391708, 4294967295, 4289321200, 4281263813, 4278199839, 1308622847, 1711276032, 4294967295, "waves", "rounded"], ["forest", "সবুজ বন", "Forest", "photo", 4282150982, 0, 4279711778, 3641649688, 3642640940, 4293982190, 4290107054, 4288402266, 4279246854, 1087829448, 1711276032, 4293982190, "leaves", "rounded"], ["starry", "তারার রাত", "Starry Night", "photo", 4280949598, 4279899202, 4278913572, 3642759762, 3643679848, 4294967295, 4291279093, 4294955366, 4280949248, 1086830837, 1711276032, 4294176511, "stars", "rounded"]];
+  /* ── OSK background art: a port of the desktop app's OskPaint.cpp (procedural, no image files) ── */
+  function oskRgba(v, aMul) {
+    const a = ((v >>> 24) & 255) / 255 * (aMul == null ? 1 : aMul);
+    return 'rgba(' + ((v >>> 16) & 255) + ',' + ((v >>> 8) & 255) + ',' + (v & 255) + ',' + a.toFixed(3) + ')';
+  }
+  function OskRng(seed) { this.s = seed >>> 0; }
+  OskRng.prototype.next = function () { this.s = (Math.imul(this.s, 1664525) + 1013904223) >>> 0; return (this.s >>> 8) / 16777216; };
+  OskRng.prototype.range = function (a, b) { return a + (b - a) * this.next(); };
+  const OSK_PATTERNS = ['none', 'paper', 'roses', 'clouds', 'waves', 'leaves', 'stars', 'grid', 'typewriter', 'dots', 'sun', 'lines'];
+  const DEG = Math.PI / 180;
+  function oskEllipse(g, cx, cy, rx, ry) { g.moveTo(cx + rx, cy); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); }
+  function oskRose(g, cx, cy, R, rot) {
+    g.save(); g.translate(cx, cy); g.rotate(rot * DEG);
+    for (let i = 0; i < 2; i++) {             // leaves
+      g.save(); g.rotate((i === 0 ? 35 : 205) * DEG);
+      g.beginPath(); g.moveTo(R * 0.55, 0);
+      g.quadraticCurveTo(R * 1.1, -R * 0.42, R * 1.65, 0); g.quadraticCurveTo(R * 1.1, R * 0.42, R * 0.55, 0);
+      const lg = g.createLinearGradient(R * 0.55, 0, R * 1.65, 0);
+      lg.addColorStop(0, 'rgba(110,158,90,' + (190 / 255) + ')'); lg.addColorStop(1, 'rgba(156,196,126,' + (150 / 255) + ')');
+      g.fillStyle = lg; g.fill();
+      g.strokeStyle = 'rgba(78,122,62,' + (120 / 255) + ')'; g.lineWidth = Math.max(0.6, R * 0.02);
+      g.beginPath(); g.moveTo(R * 0.6, 0); g.lineTo(R * 1.55, 0); g.stroke();
+      g.restore();
+    }
+    const outer = '#F48FB1', mid = '#E05A8A', deep = '#B01E5A';
+    for (let layer = 0; layer < 4; layer++) {    // petals, outside in
+      const lr = R * (1.0 - layer * 0.22), petals = 5 - (layer > 1 ? 1 : 0);
+      for (let p = 0; p < petals; p++) {
+        g.save(); g.rotate((p * 360 / petals + layer * 31) * DEG);
+        g.beginPath(); g.moveTo(0, 0);
+        g.bezierCurveTo(lr * 0.55, -lr * 0.55, lr * 1.05, -lr * 0.25, lr * 0.95, lr * 0.15);
+        g.bezierCurveTo(lr * 0.85, lr * 0.55, lr * 0.3, lr * 0.5, 0, 0);
+        const rg = g.createRadialGradient(0, 0, 0, 0, 0, lr);
+        rg.addColorStop(0, layer >= 2 ? deep : mid); rg.addColorStop(1, layer === 0 ? outer : mid);
+        g.fillStyle = rg; g.fill();
+        g.strokeStyle = 'rgba(255,255,255,' + (60 / 255) + ')'; g.lineWidth = Math.max(0.5, R * 0.015); g.stroke();
+        g.restore();
+      }
+    }
+    g.strokeStyle = 'rgba(138,16,69,' + (150 / 255) + ')'; g.lineWidth = Math.max(0.6, R * 0.035); g.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {                // centre swirl (Qt arcs run counter-clockwise)
+      const rr = R * (0.12 + k * 0.08), a0 = k * 70;
+      g.beginPath(); g.arc(0, 0, rr, -a0 * DEG, -(a0 + 220) * DEG, true); g.stroke();
+    }
+    g.restore();
+  }
+  function oskCloud(g, cx, cy, s, alpha) {
+    g.beginPath();
+    oskEllipse(g, cx - s * 0.9, cy + s * 0.1, s * 0.55, s * 0.4); oskEllipse(g, cx - s * 0.3, cy - s * 0.2, s * 0.6, s * 0.55);
+    oskEllipse(g, cx + s * 0.4, cy - s * 0.05, s * 0.55, s * 0.45); oskEllipse(g, cx + s * 0.95, cy + s * 0.15, s * 0.45, s * 0.33);
+    g.fillStyle = 'rgba(255,255,255,' + (alpha / 255) + ')'; g.fill();
+  }
+  function oskRadial(g, x, y, r, c0, c1, W, H, stops) {
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    if (stops) stops.forEach(s => rg.addColorStop(s[0], s[1])); else { rg.addColorStop(0, c0); rg.addColorStop(1, c1); }
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+  function oskPattern(g, W, H, t) {
+    const m = Math.min(W, H), pat = t.pattern, rng = new OskRng(0x5EED + OSK_PATTERNS.indexOf(pat) * 977);
+    const dot = (x, y, rx, ry, c) => { g.beginPath(); oskEllipse(g, x, y, rx, ry == null ? rx : ry); g.fillStyle = c; g.fill(); };
+    const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+    switch (pat) {
+      case 'paper':
+        for (let i = 0; i < Math.floor(W * H / 220); i++) { const a = rng.range(6, 22) | 0, d = rng.range(0.6, 1.6); dot(rng.next() * W, rng.next() * H, d, d, 'rgba(90,68,36,' + a / 255 + ')'); }
+        g.strokeStyle = 'rgba(90,68,36,' + 14 / 255 + ')'; g.lineWidth = 1;
+        for (let i = 0; i < 18; i++) { const y = rng.next() * H, x = rng.next() * W; line(x, y, x + rng.range(20, 70), y + rng.range(-3, 3)); }
+        break;
+      case 'roses':
+        for (let i = 0; i < 26; i++) {
+          g.save(); g.translate(rng.next() * W, rng.next() * H); g.rotate(rng.range(0, 360) * DEG);
+          const s = m * rng.range(0.025, 0.05);
+          dot(0, 0, s, s * 0.55, 'rgba(240,122,160,' + ((rng.range(70, 130) | 0) / 255) + ')');
+          g.restore();
+        }
+        oskRose(g, W * 0.93, H * 0.10, m * 0.30, 10); oskRose(g, W * 0.03, H * 0.95, m * 0.34, -40);
+        oskRose(g, W * 0.64, H * 0.93, m * 0.17, 70); oskRose(g, W * 0.33, H * 0.02, m * 0.12, 20);
+        break;
+      case 'clouds':
+        for (let i = 0; i < 7; i++) { const x = rng.next() * W, y = rng.range(0.1, 0.95) * H; oskCloud(g, x, y, m * rng.range(0.10, 0.2), rng.range(90, 170) | 0); }
+        break;
+      case 'waves':
+        oskRadial(g, W * 0.15, 0, m * 1.2, 'rgba(255,255,255,' + 70 / 255 + ')', 'rgba(255,255,255,0)', W, H);
+        for (let band = 0; band < 7; band++) {
+          const y0 = H * (0.25 + band * 0.12), amp = m * rng.range(0.02, 0.05), len = W / rng.range(1.5, 3.5), ph = rng.range(0, 6.28);
+          g.beginPath(); g.moveTo(0, H);
+          for (let x = 0; x <= W + 4; x += 4) g.lineTo(x, y0 + amp * Math.sin(ph + x / len * 6.283));
+          g.lineTo(W, H); g.closePath(); g.fillStyle = 'rgba(255,255,255,' + (10 + band * 3) / 255 + ')'; g.fill();
+        }
+        break;
+      case 'leaves':
+        for (let i = 0; i < 34; i++) {
+          g.save(); g.translate(rng.next() * W, rng.next() * H); g.rotate(rng.range(0, 360) * DEG);
+          const s = m * rng.range(0.08, 0.2);
+          g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(s * 0.5, -s * 0.32, s, 0); g.quadraticCurveTo(s * 0.5, s * 0.32, 0, 0);
+          g.fillStyle = rng.next() > 0.5 ? 'rgba(139,195,74,' + 70 / 255 + ')' : 'rgba(27,94,32,' + 110 / 255 + ')'; g.fill();
+          g.strokeStyle = 'rgba(255,255,255,' + 30 / 255 + ')'; g.lineWidth = 1; line(0, 0, s * 0.9, 0);
+          g.restore();
+        }
+        break;
+      case 'stars': {
+        [[0.25, 0.3], [0.78, 0.7]].forEach(c => oskRadial(g, W * c[0], H * c[1], m * 0.8, 'rgba(176,106,232,' + 70 / 255 + ')', 'rgba(176,106,232,0)', W, H));
+        for (let i = 0; i < Math.floor(W * H / 900) + 40; i++) { const d = rng.range(0.4, 1.5), a = rng.range(60, 230) | 0; dot(rng.next() * W, rng.next() * H, d, d, 'rgba(255,255,255,' + a / 255 + ')'); }
+        const mx = W * 0.9, my = H * 0.14, mr = m * 0.09;
+        g.save(); g.beginPath(); oskEllipse(g, mx, my, mr, mr); g.clip();
+        g.beginPath(); g.rect(0, 0, W, H); oskEllipse(g, mx + mr * 0.45, my - mr * 0.25, mr * 0.9, mr * 0.9);
+        g.fillStyle = 'rgba(255,241,193,' + 230 / 255 + ')'; g.fill('evenodd'); g.restore();
+        break;
+      }
+      case 'grid': {
+        g.strokeStyle = 'rgba(0,229,255,' + 26 / 255 + ')'; g.lineWidth = 1;
+        const step = Math.max(14, m / 9);
+        for (let x = 0; x < W; x += step) line(x, 0, x, H);
+        for (let y = 0; y < H; y += step) line(0, y, W, y);
+        oskRadial(g, W * 0.8, H, m * 1.1, 'rgba(255,43,214,' + 80 / 255 + ')', 'rgba(255,43,214,0)', W, H);
+        oskRadial(g, W * 0.1, 0, m * 0.9, 'rgba(0,229,255,' + 60 / 255 + ')', 'rgba(0,229,255,0)', W, H);
+        break;
+      }
+      case 'typewriter':
+        g.strokeStyle = 'rgba(140,122,92,' + 34 / 255 + ')'; g.lineWidth = 1;
+        for (let y = 14; y < H; y += 16) line(0, y, W, y);
+        g.strokeStyle = 'rgba(192,64,48,' + 70 / 255 + ')'; g.lineWidth = 1.4; line(W * 0.045, 0, W * 0.045, H);
+        for (let i = 0; i < Math.floor(W * H / 400); i++) { const a = rng.range(6, 20) | 0; dot(rng.next() * W, rng.next() * H, 0.8, 0.8, 'rgba(80,60,30,' + a / 255 + ')'); }
+        break;
+      case 'dots': {
+        const step = Math.max(18, m / 7);
+        let row = 0;
+        for (let y = 0; y < H + step; y += step * 0.8, row++)
+          for (let x = (row % 2) * step / 2; x < W + step; x += step)
+            dot(x, y, step * 0.16, step * 0.16, oskRgba((((t.accent & 0xFFFFFF) | ((row % 3 === 0 ? 22 : 14) << 24)) >>> 0)));
+        break;
+      }
+      case 'sun': {
+        const cx = W * 0.82, cy = H * 0.78;
+        oskRadial(g, cx, cy, m * 0.9, 0, 0, W, H, [[0, 'rgba(255,230,154,' + 170 / 255 + ')'], [0.25, 'rgba(255,208,128,' + 90 / 255 + ')'], [1, 'rgba(255,208,128,0)']]);
+        dot(cx, cy, m * 0.16, m * 0.16, 'rgba(255,243,200,' + 120 / 255 + ')');
+        break;
+      }
+      case 'lines':
+        g.strokeStyle = 'rgba(255,255,255,' + 10 / 255 + ')'; g.lineWidth = 1;
+        for (let x = -H; x < W; x += 12) line(x, H, x + H, 0);
+        oskRadial(g, W / 2, 0, W * 0.6, 'rgba(76,141,255,' + 45 / 255 + ')', 'rgba(76,141,255,0)', W, H);
+        break;
+    }
+  }
+  /* Window background (gradient + art), clipped to the rounded window, with its rim — as backgroundPixmap(). */
+  function oskPaintBackground(canvas, t, radius) {
+    const W = canvas.clientWidth, H = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!W || !H) return;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    g.save(); g.beginPath(); g.roundRect(0.5, 0.5, W - 1, H - 1, radius); g.clip();
+    const lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, oskRgba(t.bgTop)); if (t.bgMid) lg.addColorStop(0.5, oskRgba(t.bgMid)); lg.addColorStop(1, oskRgba(t.bgBottom));
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    oskPattern(g, W, H, t);
+    g.restore();
+    const ra = Math.min(255, ((t.border >>> 24) & 255) + 30);
+    g.strokeStyle = oskRgba(((t.border & 0xFFFFFF) | (ra << 24)) >>> 0); g.lineWidth = 1;
+    g.beginPath(); g.roundRect(0.5, 0.5, W - 1, H - 1, radius); g.stroke();
+  }
+// Interactive Live Studio Converter + the desktop app's on-screen keyboard (OSK), rebuilt for the web (2026-12-30)
   const liveInput = document.getElementById('liveInput');
   const liveOutput = document.getElementById('liveOutput');
   const liveCands = document.getElementById('liveCands');
   const liveKeyboardEl = document.getElementById('liveKeyboard');
+  const oskBoard = document.getElementById('oskBoard');
+  const oskCanvas = liveKeyboardEl.querySelector('.osk-bg');
+  const oskPop = document.getElementById('oskPop');
+  const oskPalBtn = document.getElementById('oskPal');
+  const oskCloseBtn = document.getElementById('oskClose');
   const demoToggleBtn = document.getElementById('demoToggleBtn');
   const layoutSelect = document.getElementById('layoutSelect');
   const modeLabel = document.getElementById('modeLabel');
@@ -1287,195 +1603,374 @@ h2 br{display:none}
     '@today': new Date().toLocaleDateString('bn-BD', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
   };
 
-  /* opt:true keys are hidden on narrow phones so every row fits the screen width */
+  /* Avro Phonetic letter for each key — the app's OskLayouts::phoneticBangla() table */
+  const PH = { a:'আ',b:'ব',c:'চ',d:'দ',e:'এ',f:'ফ',g:'গ',h:'হ',i:'ই',j:'জ',k:'ক',l:'ল',m:'ম',n:'ন',o:'অ',p:'প',q:'ক',r:'র',s:'স',t:'ত',
+    u:'উ',v:'ভ',w:'ও',x:'ক্স',y:'য়',z:'য', A:'আ',B:'ব',C:'চ',D:'ড',E:'এ',F:'ফ',G:'গ',H:'হ',I:'ঈ',J:'জ',K:'ক',L:'ল',M:'ম',N:'ণ',
+    O:'ও',P:'প',Q:'ক',R:'ড়',S:'শ',T:'ট',U:'ঊ',V:'ভ',W:'ও',X:'ক্স',Y:'য়',Z:'য', 0:'০',1:'১',2:'২',3:'৩',4:'৪',5:'৫',6:'৬',7:'৭',8:'৮',9:'৯',
+    '.':'।','$':'৳','^':'ঁ',':':'ঃ','`':'\u200c' };
+  const LAYOUT_BN = { phonetic: 'ফোনেটিক' };
+
+  /* The app's key grid (KeyboardView::build): 15 units per row. opt = hidden on phones, fx = on phones only in fixed layouts,
+     um = width on phones. */
+  const C = (k, s, x) => Object.assign({ t: 'char', k: k, s: s, u: 1 }, x || {});
   const KB_ROWS = [
-    [
-      { k: '`', s: '~', bn: '`', opt: true }, { k: '1', s: '!', bn: '১' }, { k: '2', s: '@', bn: '২' },
-      { k: '3', s: '#', bn: '৩' }, { k: '4', s: '$', bn: '৪' }, { k: '5', s: '%', bn: '৫' },
-      { k: '6', s: '^', bn: '৬' }, { k: '7', s: '&', bn: '৭' }, { k: '8', s: '*', bn: '৮' },
-      { k: '9', s: '(', bn: '৯' }, { k: '0', s: ')', bn: '০' }, { k: '-', s: '_', bn: '-', opt: true },
-      { k: '=', s: '+', bn: '=' }, { k: 'Backspace', icon: '⌫', label: 'Back', cls: 'fn wide', aria: 'Backspace' }
-    ],
-    [
-      { k: 'q', s: 'Q', bn: 'ক্ব', sbn: 'ঙ' }, { k: 'w', s: 'W', bn: 'ও', sbn: 'ঊ' },
-      { k: 'e', s: 'E', bn: 'এ', sbn: 'ঐ' }, { k: 'r', s: 'R', bn: 'র', sbn: 'ঋ' },
-      { k: 't', s: 'T', bn: 'ত', sbn: 'ট' }, { k: 'y', s: 'Y', bn: 'য়', sbn: 'য' },
-      { k: 'u', s: 'U', bn: 'উ', sbn: 'ঊ' }, { k: 'i', s: 'I', bn: 'ই', sbn: 'ঈ' },
-      { k: 'o', s: 'O', bn: 'অ', sbn: 'ও' }, { k: 'p', s: 'P', bn: 'প', sbn: 'ফ' },
-      { k: '[', s: '{', bn: '[', opt: true }, { k: ']', s: '}', bn: ']', opt: true }
-    ],
-    [
-      { k: 'a', s: 'A', bn: 'আ', sbn: 'া' }, { k: 's', s: 'S', bn: 'স', sbn: 'শ' },
-      { k: 'd', s: 'D', bn: 'দ', sbn: 'ড' }, { k: 'f', s: 'F', bn: 'ফ', sbn: 'ফ' },
-      { k: 'g', s: 'G', bn: 'গ', sbn: 'ঘ' }, { k: 'h', s: 'H', bn: 'হ', sbn: 'ঃ' },
-      { k: 'j', s: 'J', bn: 'জ', sbn: 'ঝ' }, { k: 'k', s: 'K', bn: 'ক', sbn: 'খ' },
-      { k: 'l', s: 'L', bn: 'ল', sbn: 'ল' }, { k: ';', s: ':', bn: ';', opt: true },
-      { k: "'", s: '"', bn: "'", opt: true }, { k: 'Enter', icon: '↵', label: 'Enter', cls: 'fn wide', aria: 'Enter' }
-    ],
-    [
-      { k: 'Shift', icon: '⇧', label: 'Shift', cls: 'fn wide', id: 'shiftL', aria: 'Shift' },
-      { k: 'z', s: 'Z', bn: 'য', sbn: 'ঝ' }, { k: 'x', s: 'X', bn: 'ক্স', sbn: 'ক্ষ' },
-      { k: 'c', s: 'C', bn: 'চ', sbn: 'ছ' }, { k: 'v', s: 'V', bn: 'ভ', sbn: 'ভ' },
-      { k: 'b', s: 'B', bn: 'ব', sbn: 'ভ' }, { k: 'n', s: 'N', bn: 'ন', sbn: 'ণ' },
-      { k: 'm', s: 'M', bn: 'ম', sbn: 'ম' }, { k: ',', s: '<', bn: ',' },
-      { k: '.', s: '>', bn: '।' }, { k: '/', s: '?', bn: '/', opt: true },
-      { k: 'Shift', icon: '⇧', label: 'Shift', cls: 'fn wide', id: 'shiftR', aria: 'Shift' }
-    ],
-    [
-      { k: '!', icon: '!', label: 'স্নিপেট', cls: 'fn', aria: 'Snippet !' },
-      { k: '@', icon: '@', label: 'তারিখ', cls: 'fn', aria: 'Date @' },
-      { k: ' ', label: 'Space', cls: 'space', aria: 'Space' },
-      { k: 'Voice', icon: '🎤', label: 'ভয়েস', cls: 'fn', aria: 'Voice Typing' },
-      { k: '=', icon: '=', label: 'হিসাব', cls: 'fn', aria: 'Calculate =' },
-      { k: 'Clear', icon: '✕', label: 'Clear', cls: 'fn', aria: 'Clear' }
-    ]
+    [C('`', '~', { opt: 1 }), C('1', '!'), C('2', '@'), C('3', '#'), C('4', '$'), C('5', '%'), C('6', '^'), C('7', '&'), C('8', '*'),
+     C('9', '('), C('0', ')'), C('-', '_', { opt: 1 }), C('=', '+', { opt: 1 }), { t: 'back', u: 2, um: 1.5, aria: 'Backspace' }],
+    [{ t: 'tab', u: 1.5, opt: 1, aria: 'Tab' }, C('q', 'Q'), C('w', 'W'), C('e', 'E'), C('r', 'R'), C('t', 'T'), C('y', 'Y'), C('u', 'U'),
+     C('i', 'I'), C('o', 'O'), C('p', 'P'), C('[', '{', { fx: 1 }), C(']', '}', { fx: 1 }), C('\\', '|', { u: 1.5, opt: 1 })],
+    [{ t: 'caps', u: 1.8, opt: 1, aria: 'Caps Lock' }, C('a', 'A'), C('s', 'S'), C('d', 'D'), C('f', 'F'), C('g', 'G'), C('h', 'H'),
+     C('j', 'J'), C('k', 'K'), C('l', 'L'), C(';', ':', { fx: 1 }), C("'", '"', { fx: 1 }), { t: 'enter', u: 2.2, um: 1.6, aria: 'Enter' }],
+    [{ t: 'shift', u: 2.3, um: 1.5, aria: 'Shift' }, C('z', 'Z'), C('x', 'X'), C('c', 'C'), C('v', 'V'), C('b', 'B'), C('n', 'N'),
+     C('m', 'M'), C(',', '<'), C('.', '>'), C('/', '?', { fx: 1 }), { t: 'shift', u: 2.7, opt: 1, aria: 'Shift' }],
+    [{ t: 'lang', u: 2.2, um: 1.8, aria: 'বাংলা / English' }, { t: 'altgr', u: 1.6, opt: 1, aria: 'AltGr' },
+     { t: 'space', u: 8, um: 5, aria: 'Space' }, { t: 'left', u: 1.6, um: 1.2, aria: 'Left' }, { t: 'right', u: 1.6, um: 1.2, aria: 'Right' }]
   ];
 
-  let isShift = false;
-  let kbLayout = 'phonetic';   // 'phonetic' or a key of MatraKiLiveEngine.FIXED_LAYOUTS
+  /* Icons as in OskPaint::icon(), on a 100-unit box */
+  const ICO = {
+    back: '<polygon points="6,50 32,22 94,22 94,78 32,78"/><path d="M48 38 72 62M48 62 72 38"/>',
+    shift: '<polygon points="50,12 88,49 67,49 67,86 33,86 33,49 12,49"/>',
+    shiftOn: '<polygon fill="currentColor" points="50,12 88,49 67,49 67,86 33,86 33,49 12,49"/>',
+    caps: '<polygon points="50,8 88,37 67,37 67,66 33,66 33,37 12,37"/><path d="M33 86H67"/>',
+    tab: '<path d="M12 50H76M76 50 58 33M76 50 58 67M88 28V72"/>',
+    enter: '<path d="M86 20V58H16M16 58 34 40M16 58 34 76"/>',
+    globe: '<g stroke-width="6.5"><circle cx="50" cy="50" r="38"/><ellipse cx="50" cy="50" rx="16" ry="38"/><path d="M12 50H88M17 31H83M17 69H83"/></g>',
+    left: '<path d="M78 50H22M22 50 42 30M22 50 42 70"/>',
+    right: '<path d="M22 50H78M78 50 58 30M78 50 58 70"/>'
+  };
+  const svg = (name) => '<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round">' + ICO[name] + '</svg>';
+
+  let isShift = false, isCaps = false, isAltGr = false, physShift = false, physAltGr = false, isBangla = true;
+  let kbLayout = 'phonetic';   // 'phonetic' or a key of window.MATRAKI_OSK_LAYOUTS
   const keyElements = new Map();
+  const keyDefs = [];
 
   function fixedMap() {
-    if (kbLayout === 'phonetic' || !window.MatraKiLiveEngine || !window.MatraKiLiveEngine.FIXED_LAYOUTS) return null;
-    return window.MatraKiLiveEngine.FIXED_LAYOUTS[kbLayout] || null;
+    if (kbLayout === 'phonetic' || !window.MATRAKI_OSK_LAYOUTS) return null;
+    return window.MATRAKI_OSK_LAYOUTS[kbLayout] || null;
   }
-  function layoutName() {
-    const fm = fixedMap();
-    return fm ? fm.name : 'বাংলা ফনেটিক';
-  }
-  /* For fixed layouts: the Bangla character a raw key produces (falls back to the raw char) */
-  function fixedChar(ch) {
+  function layoutBn() { const fm = fixedMap(); return fm ? fm.bn : LAYOUT_BN.phonetic; }
+  /* For fixed layouts: the Bangla a raw key char produces (AltGr when it is on); raw char when the layout has nothing */
+  function fixedChar(ch, alt) {
     const fm = fixedMap();
     if (!fm) return ch;
-    if (fm.shift && Object.prototype.hasOwnProperty.call(fm.shift, ch)) return fm.shift[ch];
-    if (fm.normal && Object.prototype.hasOwnProperty.call(fm.normal, ch)) return fm.normal[ch];
-    return ch;
+    if (alt) return fm.a[ch] || '';
+    return Object.prototype.hasOwnProperty.call(fm.n, ch) ? fm.n[ch] : ch;
+  }
+  const MARK = /^[\u0981-\u0983\u09BC\u09BE-\u09CD\u09D7\u09E2\u09E3]/;
+  const hasBn = (s) => /[\u0980-\u09FF\u0964\u0965\u25CC]/.test(s);
+  /* OskLayouts::visible(): names for ZWNJ / ZWJ; vowel signs sit on a dotted circle like in the app */
+  function visible(v) {
+    if (!v) return '';
+    if (v === '\u200c') return 'ZWNJ';
+    if (v === '\u200d') return 'ZWJ';
+    v = v.replace(/[\u200c\u200d]/g, '');
+    return MARK.test(v) ? '\u25CC' + v : v;
+  }
+  const isLetter = (def) => /^[a-z]$/.test(def.k);
+  function keyShift(def) { const sh = isShift || physShift; return isLetter(def) ? sh !== isCaps : sh; }
+  function altOn() { return (isAltGr || physAltGr) && !!fixedMap() && isBangla; }
+
+  /* Legends of a key: OskLayouts::glyphs(); phonetic shows the Bangla big and the Shift Bangla top-right */
+  function glyphs(def) {
+    const sh = keyShift(def), cur = sh ? def.s : def.k, other = sh ? def.k : def.s, letter = isLetter(def);
+    const g = { big: '', corner: '', hint: '', empty: false };
+    const fm = fixedMap();
+    if (!isBangla) { g.big = cur; if (!letter) g.corner = other; return g; }
+    if (!fm) {
+      const bn = PH[cur], ob = PH[other];
+      if (bn && bn !== '\u200c') {
+        g.big = visible(bn);
+        if (ob && ob !== bn && ob !== '\u200c') g.corner = visible(ob);
+        else if (!letter) g.corner = other;
+        if (letter) g.hint = cur;
+      } else {
+        g.big = cur;
+        g.corner = ob && ob !== '\u200c' ? visible(ob) : (letter ? '' : other);
+      }
+      return g;
+    }
+    const alt = altOn();
+    g.big = visible(alt ? fm.a[cur] : fm.n[cur]);
+    g.corner = visible(alt ? fm.a[other] : fm.n[other]);
+    if (alt && !g.big) { g.big = visible(fm.n[cur]); g.empty = true; }
+    if (g.corner === g.big || g.corner.startsWith('ZW')) g.corner = '';
+    return g;
   }
 
-  function renderKeyboard() {
-    keyElements.clear();
-    const fm = fixedMap();
-    const wrap = document.createElement('div');
-    wrap.className = 'kb-rows';
+  function regKey(name, el) {
+    const k = name.toLowerCase();
+    if (!keyElements.has(k)) keyElements.set(k, []);
+    keyElements.get(k).push(el);
+  }
+  function buildKeyboard() {
+    keyElements.clear(); keyDefs.length = 0;
+    const frag = document.createDocumentFragment();
     KB_ROWS.forEach(row => {
       const rowEl = document.createElement('div');
-      rowEl.className = 'kb-row';
+      rowEl.className = 'osk-row';
       row.forEach(def => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'kb-key' + (def.cls ? ' ' + def.cls : '') + (def.opt ? ' opt' : '');
-        if (def.k === 'Shift' && isShift) btn.classList.add('shift-on');
-        btn.dataset.key = def.k;
-        if (def.s) btn.dataset.shift = def.s;
-        if (def.aria) btn.setAttribute('aria-label', def.aria);
-
-        if (def.cls && def.cls.includes('space')) {
-          btn.innerHTML = `<span class="tx">${def.label}</span><span class="sub">${fm ? fm.name : 'মাত্রা-কী বাংলা ফনেটিক'}</span>`;
-        } else if (def.cls && def.cls.includes('fn')) {
-          btn.innerHTML = `<span class="ic" aria-hidden="true">${def.icon}</span><span class="tx">${def.label}</span>`;
-        } else {
-          const topLbl = isShift && def.s ? def.s : def.k.toUpperCase();
-          let bnLbl;
-          if (fm) {
-            const raw = isShift && def.s ? def.s : def.k;
-            bnLbl = fixedChar(raw);
-          } else {
-            bnLbl = isShift && def.sbn ? def.sbn : (def.bn || '');
-          }
-          btn.innerHTML = `<span class="en">${topLbl}</span><span class="bn">${bnLbl}</span>`;
-        }
-
-        btn.addEventListener('click', () => {
-          stopAutoDemo();
-          handleVirtualKey(def);
-        });
-
-        rowEl.appendChild(btn);
-        const mapKey = def.k.toLowerCase();
-        if (!keyElements.has(mapKey)) keyElements.set(mapKey, []);
-        keyElements.get(mapKey).push(btn);
-        if (def.s) {
-          const sk = def.s.toLowerCase();
-          if (!keyElements.has(sk)) keyElements.set(sk, []);
-          keyElements.get(sk).push(btn);
-        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ok k-' + def.t + (def.opt ? ' opt' : '') + (def.fx ? ' fx' : '');
+        b.style.setProperty('--u', def.u);
+        if (def.um) b.style.setProperty('--um', def.um);
+        if (def.aria) b.setAttribute('aria-label', def.aria);
+        let inner = '<i class="ks"></i><i class="kf"></i><i class="kd"></i>';
+        if (def.t === 'char') inner += '<span class="kb"></span><span class="kc"></span><span class="kh"></span>';
+        else if (def.t === 'space') inner += '<span class="kl"></span><i class="kbar"></i>';
+        else if (def.t === 'lang') inner += '<span class="kg">' + svg('globe') + '<span class="kt"></span></span>';
+        else if (def.t === 'altgr') inner += '<span class="ka">AltGr</span>';
+        else inner += '<span class="ki"></span>';
+        b.innerHTML = inner;
+        b.addEventListener('click', () => { stopAutoDemo(); handleVirtualKey(def); });
+        def.el = b; keyDefs.push(def);
+        if (def.t === 'char') { regKey(def.k, b); if (def.s) regKey(def.s, b); }
+        else regKey({ back: 'backspace', tab: 'tab', caps: 'capslock', enter: 'enter', shift: 'shift', lang: 'lang', altgr: 'altgraph', space: ' ', left: 'arrowleft', right: 'arrowright' }[def.t], b);
+        rowEl.appendChild(b);
       });
-      wrap.appendChild(rowEl);
+      frag.appendChild(rowEl);
     });
-    liveKeyboardEl.innerHTML = '';
-    liveKeyboardEl.appendChild(wrap);
-  }
-
-  function updateShiftLabels() {
+    oskBoard.innerHTML = '';
+    oskBoard.appendChild(frag);
     renderKeyboard();
   }
+
+  /* Update every legend for the current layout / Shift / Caps / AltGr state */
+  function renderKeyboard() {
+    if (!keyDefs.length) return buildKeyboard();
+    const fixed = !!fixedMap();
+    liveKeyboardEl.classList.toggle('is-fixed', fixed && isBangla);
+    keyDefs.forEach(def => {
+      const b = def.el;
+      if (def.t === 'char') {
+        const g = glyphs(def);
+        const kb = b.querySelector('.kb'), kc = b.querySelector('.kc'), kh = b.querySelector('.kh');
+        kb.textContent = g.big; kc.textContent = g.corner; kh.textContent = g.hint;
+        kb.className = 'kb' + (hasBn(g.big) ? ' bn' : (g.big.length > 2 ? ' lat sm' : ' lat')) + (g.empty ? ' dim' : '') + (g.corner ? ' low' : '');
+        kc.className = 'kc' + (hasBn(g.corner) ? ' bn' : ' lat');
+        kb.style.fontSize = ''; kc.style.fontSize = '';
+        b.title = '';
+      } else if (def.t === 'space') {
+        b.querySelector('.kl').textContent = 'মাত্রা-কী · ' + (isBangla ? layoutBn() : 'English');
+      } else if (def.t === 'lang') {
+        const kt = b.querySelector('.kt');
+        kt.textContent = isBangla ? 'বাংলা' : 'English';
+        kt.className = 'kt' + (isBangla ? ' bn' : ' lat');
+      } else if (def.t === 'altgr') {
+        b.classList.toggle('off', !(fixed && isBangla));
+        b.classList.toggle('on', altOn());
+      } else if (def.t === 'shift') {
+        const on = isShift || physShift;
+        b.classList.toggle('on', on);
+        b.querySelector('.ki').innerHTML = svg(on ? 'shiftOn' : 'shift');
+      } else if (def.t === 'caps') {
+        b.classList.toggle('on', isCaps);
+        b.querySelector('.ki').innerHTML = svg('caps');
+      } else {
+        const ki = b.querySelector('.ki');
+        if (!ki.firstChild) ki.innerHTML = svg(def.t);
+      }
+    });
+    fitLegends();
+  }
+
+  /* OskPaint::glyphCentered(): shrink a legend that is wider than its key */
+  let fitRaf = 0;
+  function fitLegends() {
+    cancelAnimationFrame(fitRaf);
+    fitRaf = requestAnimationFrame(() => {
+      keyDefs.forEach(def => {
+        if (def.t !== 'char' || !def.el.offsetWidth) return;
+        const w = def.el.clientWidth, h = def.el.clientHeight;
+        [[def.el.querySelector('.kb'), 0.86, 0.9], [def.el.querySelector('.kc'), 0.42, 0.34]].forEach(([el, fw, fh]) => {
+          if (!el || !el.textContent) return;
+          el.style.fontSize = '';
+          const r = el.scrollWidth, maxW = w * fw;
+          if (r > maxW) el.style.fontSize = (parseFloat(getComputedStyle(el).fontSize) * maxW / r).toFixed(2) + 'px';
+        });
+      });
+    });
+  }
+
+  /* ── themes: the app's OskTheme registry ── */
+  const THEMES = OSK_THEMES.map(a => ({ id: a[0], bn: a[1], en: a[2], group: a[3], bgTop: a[4], bgMid: a[5], bgBottom: a[6], key: a[7], keyAlt: a[8],
+    text: a[9], sub: a[10], accent: a[11], onAccent: a[12], border: a[13], shadow: a[14], head: a[15], pattern: a[16], shape: a[17] }));
+  const SHAPES = [['', 'থিমের মতো'], ['rounded', 'গোল কোণ'], ['pill', 'পিল'], ['cut', 'কাটা কোণ'], ['flat', 'সমতল']];
+  let theme = THEMES.find(t => t.id === 'rose'), shapeOverride = '';
+  try {
+    const st = JSON.parse(localStorage.getItem('mk-osk') || '{}');
+    theme = THEMES.find(t => t.id === st.theme) || theme;
+    if (SHAPES.some(s => s[0] === st.shape)) shapeOverride = st.shape;
+  } catch (e) {}
+  /* QColor::lighter()/darker() work in HSV value */
+  function shade(v, factor) {
+    const r = ((v >>> 16) & 255) / 255, g = ((v >>> 8) & 255) / 255, b = (v & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    let s = mx ? d / mx * 255 : 0, val = mx * 255 * factor;
+    if (val > 255) { s = Math.max(0, s - (val - 255)); val = 255; }
+    const V = val / 255, S = s / 255, c = V * S, x = c * (1 - Math.abs(((h % 6) + 6) % 6 % 2 - 1)), m = V - c;
+    const hh = ((h % 6) + 6) % 6;
+    const [r1, g1, b1] = hh < 1 ? [c, x, 0] : hh < 2 ? [x, c, 0] : hh < 3 ? [0, c, x] : hh < 4 ? [0, x, c] : hh < 5 ? [x, 0, c] : [c, 0, x];
+    return [r1, g1, b1].map(q => Math.round((q + m) * 255));
+  }
+  function rgbaOf(rgb, a) { return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')'; }
+  function faceVars(v, prefix, st) {
+    const a = ((v >>> 24) & 255) / 255, light = lightness(v) > 128;
+    st.setProperty('--' + prefix, oskRgba(v));
+    st.setProperty('--' + prefix + '-top', rgbaOf(shade(v, light ? 1.02 : 1.12), a));
+    st.setProperty('--' + prefix + '-fold', rgbaOf(shade(v, light ? 1 / 1.10 : 1.30), Math.max(a, 160 / 255)));
+  }
+  function lightness(v) { const r = (v >>> 16) & 255, g = (v >>> 8) & 255, b = v & 255; return (Math.max(r, g, b) + Math.min(r, g, b)) / 2; }
+  function applyTheme() {
+    const t = theme, st = liveKeyboardEl.style;
+    liveKeyboardEl.dataset.theme = t.id;
+    liveKeyboardEl.dataset.shape = shapeOverride || t.shape;
+    faceVars(t.key, 'key', st); faceVars(t.keyAlt, 'alt', st); faceVars((t.accent | 0xFF000000) >>> 0, 'acc', st);
+    st.setProperty('--acc-down', rgbaOf(shade(t.accent, 1 / 1.18), 1));
+    ['text', 'sub', 'onAccent', 'border', 'shadow', 'head', 'accent'].forEach(k => st.setProperty('--t-' + k, oskRgba(t[k])));
+    st.setProperty('--shadow-half', oskRgba(((t.shadow & 0xFFFFFF) | ((((t.shadow >>> 24) & 255) >> 1) << 24)) >>> 0));
+    const chip = (t.key & 0xFFFFFF) >>> 0;
+    st.setProperty('--chip', oskRgba((chip | (170 << 24)) >>> 0));
+    st.setProperty('--chip-hover', oskRgba((chip | (230 << 24)) >>> 0));
+    liveKeyboardEl.classList.toggle('dark', lightness(t.key) < 128 || ((t.key >>> 24) & 255) < 200 && lightness(t.bgTop) < 128);
+    paintBg();
+    if (!oskPop.hidden) renderPicker();
+  }
+  function paintBg() { oskPaintBackground(oskCanvas, theme, 14); }
+  function saveTheme() { try { localStorage.setItem('mk-osk', JSON.stringify({ theme: theme.id, shape: shapeOverride })); } catch (e) {} }
+
+  function renderPicker() {
+    let h = '<div class="pp-row"><span class="pp-lbl">কী-র আকার</span><div class="pp-shapes">' +
+      SHAPES.map(s => '<button type="button" class="pp-shape' + (s[0] === shapeOverride ? ' sel' : '') + '" data-shape="' + s[0] + '">' + s[1] + '</button>').join('') +
+      '</div></div><div class="pp-grid">';
+    THEMES.forEach(t => {
+      h += '<button type="button" class="pp-tile' + (t.id === theme.id ? ' sel' : '') + '" data-theme="' + t.id + '" aria-label="' + t.en + '"><canvas></canvas>' +
+        '<span class="pp-keys"><i style="background:' + oskRgba(t.key) + ';color:' + oskRgba(t.text) + '">ক</i><i style="background:' + oskRgba(t.key) + ';color:' + oskRgba(t.text) + '">খ</i>' +
+        '<i style="background:' + oskRgba((t.accent | 0xFF000000) >>> 0) + ';color:' + oskRgba(t.onAccent) + '">↵</i></span><span class="pp-name">' + t.bn + '</span></button>';
+    });
+    oskPop.innerHTML = h + '</div>';
+    oskPop.querySelectorAll('.pp-tile').forEach(tile => {
+      const t = THEMES.find(x => x.id === tile.dataset.theme);
+      oskPaintBackground(tile.querySelector('canvas'), t, 8);
+      tile.addEventListener('click', () => { theme = t; saveTheme(); applyTheme(); });
+    });
+    oskPop.querySelectorAll('.pp-shape').forEach(b => b.addEventListener('click', () => { shapeOverride = b.dataset.shape; saveTheme(); applyTheme(); renderKeyboard(); }));
+  }
+  function togglePicker(open) {
+    const want = open == null ? oskPop.hidden : open;
+    oskPop.hidden = !want;
+    oskPalBtn.setAttribute('aria-expanded', want ? 'true' : 'false');
+    oskPalBtn.classList.toggle('on', want);
+    if (want) renderPicker();
+  }
+  oskPalBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePicker(); });
+  oskPop.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', (e) => { if (!oskPop.hidden && !oskPop.contains(e.target) && e.target !== oskPalBtn) togglePicker(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !oskPop.hidden) togglePicker(false); });
+  oskCloseBtn.addEventListener('click', () => {
+    const min = !liveKeyboardEl.classList.contains('min');
+    liveKeyboardEl.classList.toggle('min', min);
+    oskCloseBtn.setAttribute('aria-label', min ? 'কীবোর্ড দেখান' : 'কীবোর্ড লুকান');
+    oskCloseBtn.setAttribute('aria-expanded', min ? 'false' : 'true');
+    togglePicker(false);
+    requestAnimationFrame(paintBg);
+    if (!min) fitLegends();
+  });
+  if ('ResizeObserver' in window) {
+    let rw = 0;
+    new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width), hh = Math.round(es[0].contentRect.height); if (w * 10000 + hh !== rw) { rw = w * 10000 + hh; paintBg(); fitLegends(); } }).observe(liveKeyboardEl);
+  }
+  document.querySelectorAll('.osk-chip').forEach(c => c.addEventListener('click', () => {
+    stopAutoDemo();
+    const act = c.dataset.act;
+    if (act === 'voice') return toggleWebVoice();
+    if (act === 'clear') { liveInput.value = ''; liveInput.dispatchEvent(new Event('input')); return; }
+    insertText(c.dataset.ins || '');
+  }));
+
+  function updateShiftLabels() { renderKeyboard(); }
 
   function setLayout(name) {
-    const fm = (name !== 'phonetic' && window.MatraKiLiveEngine && window.MatraKiLiveEngine.FIXED_LAYOUTS)
-      ? window.MatraKiLiveEngine.FIXED_LAYOUTS[name] : null;
+    const fm = (name !== 'phonetic' && window.MATRAKI_OSK_LAYOUTS) ? window.MATRAKI_OSK_LAYOUTS[name] : null;
     kbLayout = fm ? name : 'phonetic';
+    isAltGr = false;
+    if (!isBangla) isBangla = true;
     if (layoutSelect && layoutSelect.value !== kbLayout) layoutSelect.value = kbLayout;
-    if (modeLabel) modeLabel.textContent = fm ? (fm.name + ' (Fixed Layout)') : 'বাংলা ফনেটিক (AI Mode)';
+    updateModeLabel();
     renderKeyboard();
     liveInput.dispatchEvent(new Event('input'));
+  }
+  function sizeLayoutPill() {
+    if (!layoutSelect) return;
+    const o = layoutSelect.options[layoutSelect.selectedIndex];
+    const probe = document.createElement('span');
+    const cs = getComputedStyle(layoutSelect);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font + ';font-synthesis:none';
+    probe.textContent = o ? o.text : '';
+    document.body.appendChild(probe);
+    layoutSelect.style.width = Math.ceil(probe.getBoundingClientRect().width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2) + 'px';
+    probe.remove();
+  }
+  function updateModeLabel() {
+    sizeLayoutPill();
+    const fm = fixedMap();
+    if (modeLabel) modeLabel.textContent = !isBangla ? 'English (ইংরেজি)' : fm ? (fm.name + ' (Fixed Layout)') : 'বাংলা ফনেটিক (AI Mode)';
   }
 
   function flashKey(ch, withShift) {
     if (!ch) return;
     const lookup = ch === ' ' ? ' ' : ch.toLowerCase();
     const btns = keyElements.get(lookup);
-    if (btns) {
-      btns.forEach(b => {
-        b.classList.add('pressed');
-        setTimeout(() => b.classList.remove('pressed'), 140);
-      });
-    }
-    if (withShift) {
-      const shifts = keyElements.get('shift');
-      if (shifts) {
-        shifts.forEach(s => {
-          s.classList.add('pressed');
-          setTimeout(() => s.classList.remove('pressed'), 140);
-        });
-      }
-    }
+    const lit = (b) => { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 140); };
+    if (btns) btns.forEach(lit);
+    if (withShift) (keyElements.get('shift') || []).forEach(lit);
+  }
+
+  /* typing goes in at the caret, like the app's OSK sends keys to the focused field */
+  function insertText(s) {
+    if (!s) return;
+    const v = liveInput.value, a = liveInput.selectionStart == null ? v.length : liveInput.selectionStart, b = liveInput.selectionEnd == null ? a : liveInput.selectionEnd;
+    liveInput.value = v.slice(0, a) + s + v.slice(b);
+    liveInput.selectionStart = liveInput.selectionEnd = a + s.length;
+    liveInput.dispatchEvent(new Event('input'));
+  }
+  function backspace() {
+    const v = liveInput.value; let a = liveInput.selectionStart == null ? v.length : liveInput.selectionStart; const b = liveInput.selectionEnd == null ? a : liveInput.selectionEnd;
+    if (a === b) { const head = Array.from(v.slice(0, a)); head.pop(); a = head.join('').length; }
+    liveInput.value = v.slice(0, a) + v.slice(b);
+    liveInput.selectionStart = liveInput.selectionEnd = a;
+    liveInput.dispatchEvent(new Event('input'));
+  }
+  function moveCaret(dir) {
+    const v = liveInput.value; let p = liveInput.selectionStart == null ? v.length : liveInput.selectionStart;
+    if (dir < 0 && p > 0) p -= (p > 1 && /[\uDC00-\uDFFF]/.test(v[p - 1]) ? 2 : 1);
+    if (dir > 0 && p < v.length) p += (/[\uD800-\uDBFF]/.test(v[p]) ? 2 : 1);
+    if (window.matchMedia && window.matchMedia('(pointer:fine)').matches) liveInput.focus({ preventScroll: true });
+    liveInput.selectionStart = liveInput.selectionEnd = p;
   }
 
   function handleVirtualKey(def) {
-    flashKey(def.k, false);
-    if (def.k === 'Shift') {
-      isShift = !isShift;
-      updateShiftLabels();
-      return;
+    def.el.classList.add('pressed'); setTimeout(() => def.el.classList.remove('pressed'), 140);
+    switch (def.t) {
+      case 'shift': isShift = !isShift; return renderKeyboard();
+      case 'caps': isCaps = !isCaps; return renderKeyboard();
+      case 'altgr': if (fixedMap() && isBangla) { isAltGr = !isAltGr; renderKeyboard(); } return;
+      case 'lang': isBangla = !isBangla; isAltGr = false; updateModeLabel(); renderKeyboard(); liveInput.dispatchEvent(new Event('input')); return;
+      case 'back': return backspace();
+      case 'enter': return insertText('\n');
+      case 'tab': return insertText('\t');
+      case 'space': return insertText(' ');
+      case 'left': return moveCaret(-1);
+      case 'right': return moveCaret(1);
     }
-    if (def.k === 'Voice') {
-      toggleWebVoice();
-      return;
-    }
-    if (def.k === 'Clear') {
-      liveInput.value = '';
-      liveInput.dispatchEvent(new Event('input'));
-      return;
-    }
-    if (def.k === 'Backspace') {
-      liveInput.value = Array.from(liveInput.value).slice(0, -1).join('');
-      liveInput.dispatchEvent(new Event('input'));
-      return;
-    }
-    if (def.k === 'Enter') {
-      liveInput.value += '\n';
-      liveInput.dispatchEvent(new Event('input'));
-      return;
-    }
-    let ch = (isShift && def.s) ? def.s : def.k;
-    // in a fixed layout, letter/number keys type Bangla directly (bottom-row helper keys stay literal)
-    if (fixedMap() && !(def.cls && def.cls.includes('fn'))) ch = fixedChar(ch);
-    liveInput.value += ch;
-    if (isShift) {
-      isShift = false;
-      updateShiftLabels();
-    }
-    liveInput.dispatchEvent(new Event('input'));
+    const sh = keyShift(def);
+    let ch = sh ? def.s : def.k;
+    if (fixedMap() && isBangla) ch = fixedChar(ch, altOn());
+    insertText(ch);
+    if (isShift || isAltGr) { isShift = false; isAltGr = false; renderKeyboard(); }
   }
 
   function splitPunct(token) {
@@ -1540,6 +2035,11 @@ h2 br{display:none}
   liveInput.addEventListener('input', function() {
     const rawVal = this.value;
     const val = rawVal.trim();
+    if (!isBangla) {   // English (language key off): text stays as typed
+      if (liveCands) liveCands.innerHTML = '';
+      liveOutput.textContent = val ? rawVal : '...';
+      return;
+    }
     if (!val) {
       liveOutput.textContent = '...';
       if (liveCands) liveCands.innerHTML = '';
@@ -1597,24 +2097,31 @@ h2 br{display:none}
     }
   });
 
+  const PHYS = { Backspace: 'backspace', Tab: 'tab', CapsLock: 'capslock', Enter: 'enter', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright', AltGraph: 'altgraph' };
   liveInput.addEventListener('keydown', (e) => {
     stopAutoDemo();
-    flashKey(e.key, e.shiftKey);
+    const altG = !!(e.getModifierState && e.getModifierState('AltGraph'));
+    if (e.key === 'Shift' && !physShift) { physShift = true; renderKeyboard(); }
+    if (altG !== physAltGr) { physAltGr = altG; renderKeyboard(); }
+    flashKey(PHYS[e.key] || e.key, e.shiftKey);
     // Fixed layout: translate physical keystrokes to Bangla (except when a command like = ! @ is being typed)
     const fm = fixedMap();
-    if (fm && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+    if (fm && isBangla && e.key.length === 1 && ((!e.ctrlKey && !e.metaKey && !e.altKey) || altG) && !e.isComposing) {
       const v = liveInput.value.trim();
       const isCmd = v.startsWith('=') || v.startsWith('!') || v.startsWith('@') || v.startsWith(':');
-      const mapped = fixedChar(e.key);
+      const mapped = fixedChar(e.key, altG);
       if (!isCmd && mapped !== e.key) {
         e.preventDefault();
-        const s = liveInput.selectionStart, en = liveInput.selectionEnd;
-        liveInput.value = liveInput.value.slice(0, s) + mapped + liveInput.value.slice(en);
-        liveInput.selectionStart = liveInput.selectionEnd = s + mapped.length;
-        liveInput.dispatchEvent(new Event('input'));
+        insertText(mapped);
       }
     }
   });
+  liveInput.addEventListener('keyup', (e) => {
+    const altG = !!(e.getModifierState && e.getModifierState('AltGraph'));
+    if ((e.key === 'Shift' || !e.shiftKey) && physShift) { physShift = false; renderKeyboard(); }
+    if (altG !== physAltGr) { physAltGr = altG; renderKeyboard(); }
+  });
+  liveInput.addEventListener('blur', () => { if (physShift || physAltGr) { physShift = physAltGr = false; renderKeyboard(); } });
   liveInput.addEventListener('focus', () => { stopAutoDemo(); loadEngine(); });
 
   if (layoutSelect) layoutSelect.addEventListener('change', () => { stopAutoDemo(); const v = layoutSelect.value; loadEngine(() => setLayout(v)); });
@@ -1627,7 +2134,7 @@ h2 br{display:none}
   function testSnippet(text) {
     stopAutoDemo();
     if (engineState !== 2) { loadEngine(() => testSnippet(text)); return; }
-    if (kbLayout !== 'phonetic') setLayout('phonetic');
+    if (kbLayout !== 'phonetic' || !isBangla) setLayout('phonetic');
     liveInput.value = text;
     liveInput.dispatchEvent(new Event('input'));
   }
@@ -1686,7 +2193,7 @@ h2 br{display:none}
 
   function startAutoDemo() {
     if (demoRunning) return;
-    if (kbLayout !== 'phonetic') setLayout('phonetic');
+    if (kbLayout !== 'phonetic' || !isBangla) setLayout('phonetic');
     demoRunning = true;
     phraseIdx = 0;
     charIdx = 0;
@@ -1706,8 +2213,7 @@ h2 br{display:none}
   let voiceActive = false;
 
   function setVoiceKeyActive(on) {
-    const btns = keyElements.get('voice');
-    if (btns) btns.forEach(b => b.classList.toggle('shift-on', on));
+    document.querySelectorAll('.osk-chip[data-act="voice"]').forEach(b => b.classList.toggle('on', on));
   }
 
   function toggleWebVoice() {
@@ -1777,12 +2283,15 @@ h2 br{display:none}
     if (engineState === 1) return;
     engineState = 1;
     const add = (src, next) => { const s = document.createElement('script'); s.src = src; s.onload = next; s.onerror = next; document.body.appendChild(s); };
-    add('matraki-data.js', () => add('matraki-live-engine.js', () => {
-      engineState = 2; renderKeyboard(); liveInput.dispatchEvent(new Event('input'));
+    add('assets/osk-layouts.js', () => add('matraki-data.js', () => add('matraki-live-engine.js', () => {
+      engineState = 2; renderKeyboard(); updateModeLabel(); liveInput.dispatchEvent(new Event('input'));
       while (engineQueue.length) engineQueue.shift()();
-    }));
+    })));
   }
-  renderKeyboard();
+  buildKeyboard();
+  applyTheme();
+  updateModeLabel();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { sizeLayoutPill(); fitLegends(); });
   const studioEl = document.getElementById('studio');
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if ('IntersectionObserver' in window) {
