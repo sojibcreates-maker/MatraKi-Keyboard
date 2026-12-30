@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: ${{ vars.IOS_RUNNER || 'macos-14' }}
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
