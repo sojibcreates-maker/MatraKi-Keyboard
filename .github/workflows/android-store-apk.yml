@@ -1,0 +1,65 @@
+# Builds a universal "store" APK (no self-updater, no REQUEST_INSTALL_PACKAGES) from the
+# store AAB attached to an android-v* release, signed with the same matraki-release key.
+# Third-party stores (Uptodown, APKPure, Aptoide, ...) want an APK, not an AAB.
+name: android-store-apk
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. android-v4.3"
+        required: true
+      upload:
+        description: "Attach the store APK to the release"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+jobs:
+  store-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download AAB
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*-store.aab' -D in
+          ls -l in
+      - name: Build universal APK
+        env:
+          KS_B64: ${{ secrets.MATRAKI_KEYSTORE_B64 }}
+          SP: ${{ secrets.MATRAKI_STORE_PASSWORD }}
+          KA: ${{ secrets.MATRAKI_KEY_ALIAS }}
+          KP: ${{ secrets.MATRAKI_KEY_PASSWORD }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -e
+          curl -sSL -o bundletool.jar https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.p12"
+          AAB=$(ls in/*.aab | head -1)
+          VER=${TAG#android-v}
+          java -jar bundletool.jar build-apks --bundle="$AAB" --output=u.apks --mode=universal \
+            --ks="$RUNNER_TEMP/ks.p12" --ks-pass="pass:$SP" --ks-key-alias="$KA" --key-pass="pass:$KP"
+          unzip -o u.apks universal.apk
+          mkdir -p out; mv universal.apk "out/MatraKi-Keyboard-v${VER}-store.apk"
+          rm -f "$RUNNER_TEMP/ks.p12"
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "out/MatraKi-Keyboard-v${VER}-store.apk" | tee cert.txt
+          grep -qi 'd76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00' cert.txt || { echo "::error::wrong signing cert"; exit 1; }
+          "$BT/aapt2" dump badging "out/MatraKi-Keyboard-v${VER}-store.apk" | grep -E "^package|uses-permission" | tee badging.txt
+          if grep -q REQUEST_INSTALL_PACKAGES badging.txt; then echo "::warning::store APK still requests REQUEST_INSTALL_PACKAGES"; fi
+          cd out; sha256sum *.apk | tee "MatraKi-Keyboard-v${VER}-store.apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-apk
+          path: out/
+      - name: Attach to release
+        if: ${{ inputs.upload }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" out/* --clobber
