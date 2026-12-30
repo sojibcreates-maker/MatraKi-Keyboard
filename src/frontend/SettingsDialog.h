@@ -70,6 +70,8 @@ signals:
   void showShortcutsRequested();
   /* "এখন চেক করুন" (1.5.0 update card). */
   void checkUpdatesRequested();
+  /* 1.6.2: «টপবার» row → Settings › টপবার. */
+  void topBarSettingsRequested();
   /* 1.6.0: a tool window changed something the toolbar shows (look,
      restored backup, new layout, online switches). */
   void advancedChanged();

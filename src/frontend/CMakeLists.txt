@@ -46,6 +46,8 @@ set(SRC_GUI TopBar.cpp
         OnScreenKeyboard.cpp
         OskLayouts.cpp
         OskPaint.cpp
+        TopBarView.cpp
+        TopBarSettings.cpp
         LayoutEditorDialog.cpp
         images.qrc
         sounds.qrc)
@@ -138,4 +140,9 @@ if(MATRAKI_BUILD_TESTS)
     add_executable(osk-test tests/OskTest.cpp OskLayouts.cpp LayoutJson.cpp)
     target_link_libraries(osk-test Qt5::Core Qt5::Gui)
     add_test(NAME osk COMMAND osk-test ${CMAKE_SOURCE_DIR}/data)
+    # 1.6.2: floating top bar settings (save / load, per display scale,
+    # repairs, migration) and its themes from the OSK registry.
+    add_executable(topbar-test tests/TopBarTest.cpp)
+    target_link_libraries(topbar-test Qt5::Core Qt5::Gui)
+    add_test(NAME topbar COMMAND topbar-test)
 endif()

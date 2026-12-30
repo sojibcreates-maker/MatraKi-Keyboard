@@ -73,6 +73,11 @@
 #include <QLabel>
 #include <QPainter>
 #include <QThread>
+#include <QComboBox>
+#include <QAbstractItemView>
+#include "TopBarConfig.h"
+#include "TopBarSettings.h"
+#include "OskPaint.h"
 
 namespace {
 
@@ -954,6 +959,234 @@ void renderV161Shots(const QString &dirPath) {
   Appearance::setOskShape(keepShape);
 }
 
+/* 1.6.2 top bar review (MATRAKI_V162_SHOTS=<dir>): sizes, themes, modes,
+   labels, docked / auto-hide, Settings › টপবার, the right-click menu, the
+   realigned «আরও সুবিধা» card and the dark dropdowns / spin boxes. */
+void renderV162Shots(const QString &dirPath) {
+  QDir dir(dirPath);
+  if (!dir.exists()) dir.mkpath(".");
+  TopBar *bar = new TopBar();
+  bar->show();
+  auto settle = []() {
+    for (int i = 0; i < 8; ++i) {
+      QApplication::processEvents();
+      QThread::msleep(15);
+    }
+  };
+  auto save = [&](QWidget *w, const QString &name) {
+    w->show();
+    settle();
+    w->grab().save(dir.filePath(name + QStringLiteral(".png")));
+  };
+  /* A sheet: label + bar picture rows on a backdrop like a desktop. */
+  auto sheet = [&](const QString &name, bool dark, const QList<QPair<QString, QPixmap>> &rows) {
+    const qreal dpr = rows.isEmpty() ? 1.0 : rows.first().second.devicePixelRatio();
+    int W = 360, H = 16;
+    for (const auto &r : rows) {
+      W = qMax(W, int(r.second.width() / dpr) + 48);
+      H += int(r.second.height() / dpr) + 40;
+    }
+    QPixmap out(QSize(qRound(W * dpr), qRound(H * dpr)));
+    out.setDevicePixelRatio(dpr);
+    out.fill(dark ? QColor(QStringLiteral("#1B1D21")) : QColor(QStringLiteral("#E9EDF2")));
+    QPainter g(&out);
+    g.setRenderHint(QPainter::Antialiasing);
+    int y = 12;
+    for (const auto &r : rows) {
+      g.setPen(dark ? QColor(QStringLiteral("#AEB4BC")) : QColor(QStringLiteral("#4A5260")));
+      QFont f = OskPaint::tiro(13);
+      g.setFont(f);
+      g.drawText(QRect(24, y, W - 48, 20), Qt::AlignLeft | Qt::AlignVCenter, r.first);
+      y += 24;
+      g.drawPixmap(24, y, r.second);
+      y += int(r.second.height() / dpr) + 16;
+    }
+    g.end();
+    out.save(dir.filePath(name + QStringLiteral(".png")));
+  };
+  const TopBarConfig::Config keep = bar->topBarConfig();
+  auto shot = [&](TopBarConfig::Config c, qreal expand) {
+    bar->previewApplyConfig(c);
+    bar->previewSetExpanded(expand > 0.5);
+    settle();
+    return bar->grab();
+  };
+  for (const QString mode : {QStringLiteral("light"), QStringLiteral("dark")}) {
+    gSettings->setThemeMode(mode);
+    ThemeManager::instance().setModeString(mode);
+    const bool dark = mode == QLatin1String("dark");
+    settle();
+    /* sizes */
+    QList<QPair<QString, QPixmap>> rows;
+    for (const TopBarConfig::SizePreset &s : TopBarConfig::sizes()) {
+      TopBarConfig::Config c;
+      c.size = QString::fromLatin1(s.id);
+      rows << qMakePair(QStringLiteral("%1 · %2 px — এমনিতে").arg(QString::fromUtf8(s.bn)).arg(s.height), shot(c, 0));
+      rows << qMakePair(QStringLiteral("%1 — মাউস আনলে").arg(QString::fromUtf8(s.bn)), shot(c, 1));
+    }
+    sheet(QStringLiteral("bar-sizes-") + mode, dark, rows);
+    /* themes (expanded, default size) */
+    rows.clear();
+    for (const QString &id : TopBarConfig::specialThemes()) {
+      TopBarConfig::Config c;
+      c.theme = id;
+      rows << qMakePair(TopBarConfig::themeLabel(id), shot(c, 1));
+    }
+    for (const OskTheme::Theme &t : OskTheme::all()) {
+      TopBarConfig::Config c;
+      c.theme = QString::fromLatin1(t.id);
+      rows << qMakePair(QStringLiteral("%1 (%2)").arg(QString::fromUtf8(t.bn), QString::fromLatin1(t.en)), shot(c, 1));
+    }
+    sheet(QStringLiteral("bar-themes-") + mode, dark, rows);
+    /* modes / labels / indicators */
+    rows.clear();
+    {
+      TopBarConfig::Config c;
+      c.mode = QStringLiteral("full");
+      rows << qMakePair(QStringLiteral("সবসময় পুরো খোলা"), shot(c, 1));
+      c.labels = true;
+      rows << qMakePair(QStringLiteral("আইকন + লেখা"), shot(c, 1));
+      c.size = QStringLiteral("cat");
+      c.theme = QStringLiteral("ocean");
+      rows << qMakePair(QStringLiteral("আইকন + লেখা · বিড়াল · সমুদ্র"), shot(c, 1));
+      c = TopBarConfig::Config();
+      c.mode = QStringLiteral("full");
+      c.showLayoutName = false;
+      c.indicator = QStringLiteral("short");
+      rows << qMakePair(QStringLiteral("লেআউটের নাম ছাড়া · চিহ্ন: বাং / EN"), shot(c, 1));
+      c.indicator = QStringLiteral("letter");
+      rows << qMakePair(QStringLiteral("চিহ্ন: অ / A"), shot(c, 1));
+      c.indicator = QStringLiteral("dot");
+      rows << qMakePair(QStringLiteral("চিহ্ন: রঙের ফোঁটা"), shot(c, 1));
+      c = TopBarConfig::Config();
+      c.radius = 24;
+      c.spacing = 8;
+      c.accent = QStringLiteral("#E8590C");
+      c.size = QStringLiteral("deer");
+      rows << qMakePair(QStringLiteral("হরিণ · পুরো গোল · ফাঁক ৮ · নিজের রং"), shot(c, 1));
+      c = TopBarConfig::Config();
+      c.radius = 0;
+      c.items = TopBarConfig::parseItems(QStringLiteral("menu:pin,mode:pin,voice:pin,osk:pin,clip:hover,settings:hover,layout:hide,pause:hide,notes:hide,close:hide"));
+      rows << qMakePair(QStringLiteral("নিজের ক্রম: মেনু · ভাষা · মাইক · কীবোর্ড (চৌকো কোণ) — এমনিতে"), shot(c, 0));
+      rows << qMakePair(QStringLiteral("নিজের ক্রম — মাউস আনলে"), shot(c, 1));
+    }
+    sheet(QStringLiteral("bar-modes-") + mode, dark, rows);
+    /* vertical (docked left / right) + auto-hide strip */
+    rows.clear();
+    {
+      TopBarConfig::Config c;
+      c.dock = QStringLiteral("left");
+      c.mode = QStringLiteral("full");
+      const QPixmap v1 = shot(c, 1);
+      c.labels = true;
+      const QPixmap v2 = shot(c, 1);
+      c.labels = false;
+      c.theme = QStringLiteral("starry");
+      c.size = QStringLiteral("cat");
+      const QPixmap v3 = shot(c, 1);
+      const qreal dpr = v1.devicePixelRatio();
+      const int W = int((v1.width() + v2.width() + v3.width()) / dpr) + 60;
+      const int H = int(qMax(v1.height(), qMax(v2.height(), v3.height())) / dpr);
+      QPixmap row(QSize(qRound(W * dpr), qRound(H * dpr)));
+      row.setDevicePixelRatio(dpr);
+      row.fill(Qt::transparent);
+      QPainter g(&row);
+      int x = 0;
+      for (const QPixmap &p : {v1, v2, v3}) {
+        g.drawPixmap(x, 0, p);
+        x += int(p.width() / dpr) + 30;
+      }
+      g.end();
+      rows << qMakePair(QStringLiteral("বাঁ / ডান কিনারায় (খাড়া): আইকন · আইকন + লেখা · তারার রাত"), row);
+      /* auto-hide: what stays on the screen edge */
+      c = TopBarConfig::Config();
+      c.mode = QStringLiteral("autohide");
+      c.dock = QStringLiteral("top");
+      const QPixmap full = shot(c, 1);
+      const int peek = 4;
+      QPixmap strip(QSize(qRound((full.width() / dpr + 120) * dpr), qRound(40 * dpr)));
+      strip.setDevicePixelRatio(dpr);
+      strip.fill(dark ? QColor(QStringLiteral("#2A2D33")) : QColor(QStringLiteral("#FFFFFF")));
+      QPainter s(&strip);
+      s.drawPixmap(60, peek - int(full.height() / dpr), full);
+      s.setPen(dark ? QColor(QStringLiteral("#AEB4BC")) : QColor(QStringLiteral("#4A5260")));
+      s.setFont(OskPaint::tiro(12));
+      s.drawText(QRect(0, 10, int(full.width() / dpr) + 120, 26), Qt::AlignCenter, QStringLiteral("↑ স্ক্রিনের উপরের কিনারা — মাউস আনলে নেমে আসে"));
+      s.end();
+      rows << qMakePair(QStringLiteral("অটো-হাইড (উপরে আটকানো): লুকানো অবস্থায় শুধু সরু দাগ"), strip);
+      rows << qMakePair(QStringLiteral("অটো-হাইড — মাউস আনলে"), full);
+    }
+    sheet(QStringLiteral("bar-dock-") + mode, dark, rows);
+
+    /* right-click menu (+ theme submenu) */
+    bar->previewApplyConfig(TopBarConfig::Config());
+    bar->previewSetExpanded(false);
+    settle();
+    QTimer::singleShot(350, [&, mode]() {
+      QMenu *m = bar->previewBarMenuWidget();
+      if (!m) return;
+      m->grab().save(dir.filePath(QStringLiteral("menu-") + mode + QStringLiteral(".png")));
+      for (QAction *a : m->actions()) {
+        if (a->menu() && a->text() == QStringLiteral("থিম")) {
+          m->setActiveAction(a);
+          a->menu()->popup(m->mapToGlobal(m->actionGeometry(a).topRight()));
+          QTimer::singleShot(300, [&, a, m, mode]() {
+            a->menu()->grab().save(dir.filePath(QStringLiteral("menu-themes-") + mode + QStringLiteral(".png")));
+            a->menu()->close();
+            m->close();
+          });
+          return;
+        }
+      }
+      m->close();
+    });
+    bar->previewBarMenu(QPoint(200, 120));
+    settle();
+
+    /* Settings › টপবার */
+    {
+      TopBarConfig::Config c;
+      TopBarSettingsDialog d(c);
+      d.resize(780, 860);
+      save(&d, QStringLiteral("settings-topbar-") + mode);
+      for (const QString sec : {QStringLiteral("buttons"), QStringLiteral("mode"), QStringLiteral("look"), QStringLiteral("themes")}) {
+        d.previewScrollTo(sec);
+        save(&d, QStringLiteral("settings-topbar-%1-").arg(sec) + mode);
+      }
+      /* a dropdown open (dark contrast check) */
+      if (QComboBox *cb = d.findChildren<QComboBox *>().value(1)) {
+        d.previewScrollTo(QStringLiteral("mode"));
+        settle();
+        cb->showPopup();
+        settle();
+        if (cb->view() && cb->view()->window()) cb->view()->window()->grab().save(dir.filePath(QStringLiteral("dropdown-open-") + mode + QStringLiteral(".png")));
+        cb->hidePopup();
+      }
+      d.hide();
+    }
+    /* Settings main window (the realigned «আরও সুবিধা» card) */
+    {
+      SettingsDialog sd;
+      sd.updateSettings();
+      sd.resize(1000, 900);
+      save(&sd, QStringLiteral("settings-main-") + mode);
+      for (QLabel *l : sd.findChildren<QLabel *>()) {
+        if (l->text() == QStringLiteral("আরও সুবিধা (১.৬)") && l->parentWidget()) {
+          l->parentWidget()->grab().save(dir.filePath(QStringLiteral("settings-more-card-") + mode + QStringLiteral(".png")));
+        }
+      }
+      sd.hide();
+    }
+    /* Appearance: dropdown + spin boxes in the theme colours */
+    {
+      AppearanceDialog ad;
+      save(&ad, QStringLiteral("appearance-") + mode);
+      ad.hide();
+    }
+  }
+  bar->previewApplyConfig(keep);
+}
+
 void renderPopupShot(const QString &file) {
   if (!gSettings) gSettings = new Settings();
   const QString savedTheme = gSettings->getThemeMode();
@@ -1129,6 +1362,12 @@ int main(int argc, char *argv[]) {
   if (!v161Dir.isEmpty()) {
     ScreenFit::install();
     renderV161Shots(v161Dir);
+    return 0;
+  }
+  const QString v162Dir = qEnvironmentVariable("MATRAKI_V162_SHOTS");
+  if (!v162Dir.isEmpty()) {
+    ScreenFit::install();
+    renderV162Shots(v162Dir);
     return 0;
   }
   const QString storeDir = qEnvironmentVariable("MATRAKI_STORE_SHOTS");

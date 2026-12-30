@@ -92,6 +92,14 @@
 #include <QJsonDocument>
 #include <QFile>
 #include "OnScreenKeyboard.h"
+#include "TopBarConfig.h"
+#include "TopBarView.h"
+#include "TopBarSettings.h"
+#include "OskPaint.h"
+#include <QContextMenuEvent>
+#include <QLabel>
+#include <QPainterPath>
+#include <functional>
 #include "CandidatePopup.h"
 #include "AdvancedDialogs.h"
 #include "LayoutEditorDialog.h"
@@ -282,6 +290,11 @@ void TopBar::SetupTopBar() {
     const int y = qBound(geo.top() + 10, pos.y(), qMax(geo.top() + 10, geo.bottom() - this->height() - 10));
     move(x, y);
   }
+  /* 1.6.2: docked / auto-hide placement starts from here. */
+  this->setWindowFlag(Qt::WindowStaysOnTopHint, cfg_.onTop);
+  homePos_ = pos();
+  if (cfg_.dock != QLatin1String("float")) placeBar(gSettings->getTopBarWindowPosition() == QPoint(0, 0));
+  if (cfg_.mode == QLatin1String("autohide") && collapseTimer_) collapseTimer_->start();
 }
 
 /* ------------------------------------------------------------------ */
@@ -384,6 +397,8 @@ void TopBar::applyTheme() {
                     .arg(bg.name(), darkBg ? QStringLiteral("#30363D") : QStringLiteral("#D6D9DE"),
                          darkBg ? QStringLiteral("#E6EDF3") : QStringLiteral("#1A1A1A"));
   }
+  /* 1.6.2: the painted bar view draws its own background. */
+  barStyle += QStringLiteral("#centralwidget { background: transparent; border: none; }");
   this->setStyleSheet(barStyle);
 
   /* Brand mark on the leading button. Icons are rendered at exactly the
@@ -448,164 +463,109 @@ void TopBar::updateBarScale() {
   barScale_ = 1.0 / barDpr_;
 }
 
-void TopBar::applyMetrics() {
-  /* 1.6.0 compact bar (26 px high at 100 %): mic · language pill ·
-     [layout · pause · clipboard · on-screen keyboard · notepad · settings ·
-     close, revealed on hover] · menu. Metrics are physical-pixel designs
-     divided by the display scale, so the bar keeps its small size at
-     100–200 % (see updateBarScale). */
-  const qreal k = barScale_;
-  auto S = [k](int v) { return qMax(1, qRound(v * k)); };
-  auto fix = [&](QWidget *w, int width, int height) {
-    if (w) w->setFixedSize(S(width), S(height));
-  };
-  const int btnW = 26, btnH = 20, iconPx = 16;
+int TopBar::dpiPercent() const { return qRound(barDpr_ * 100); }
 
-  if (QBoxLayout *root = qobject_cast<QBoxLayout *>(centralWidget()->layout())) {
-    root->setContentsMargins(S(4), S(3), S(4), S(3));
-    root->setSpacing(S(3));
-  }
-  if (toolsBox && toolsBox->layout()) {
-    toolsBox->layout()->setContentsMargins(S(2), 0, S(2), 0);
-    toolsBox->layout()->setSpacing(S(2));
-  }
-  const bool brand = gSettings && gSettings->getShowBrandText();
-  ui->lblBrand->setVisible(brand);
-  ui->lblBrandSub->setVisible(false);
-  if (ui->brandTextLayout) ui->brandTextLayout->setContentsMargins(S(2), 0, S(2), 0);
-  ui->lblBrand->setMinimumWidth(0);
-  ui->lblBrandSub->setMinimumWidth(0);
-
-  fix(ui->buttonIcon, 24, btnH);
-  ui->buttonIcon->setIconSize(QSize(S(17), S(17)));
-
-  ui->separator1->setVisible(false);
-  ui->separator2->setVisible(false);
-  ui->buttonViewLayout->setVisible(false);
-
-  QPushButton *buttons[] = {ui->buttonVoice, ui->buttonSettings, ui->buttonShutdown, btnPause, btnClip, btnOsk, btnNotes};
-  for (QPushButton *b : buttons) {
-    if (!b) continue;
-    fix(b, btnW, btnH);
-    b->setIconSize(QSize(S(iconPx), S(iconPx)));
-  }
-  ui->buttonShutdown->setIconSize(QSize(S(14), S(14)));
-
-  /* Layout chip (inside the hover tools): current layout name + chevron. */
-  QFont chipFont = ui->buttonSetLayout->font();
-  chipFont.setPixelSize(S(11));
-  chipFont.setWeight(QFont::Normal);
-  ui->buttonSetLayout->setFont(chipFont);
-  ui->buttonSetLayout->setLayoutDirection(Qt::RightToLeft);  // chevron on the right
-  ui->buttonSetLayout->setIconSize(QSize(S(9), S(9)));
-  const QFontMetrics fm(chipFont);
+void TopBar::syncBarState() {
+  if (!bar_) return;
+  BarState s;
+  s.bangla = modeBangla_;
+  s.paused = paused_;
+  s.voiceActive = directVoice && directVoice->isActive();
+  s.pulse = voicePulseOn;
+  s.brandText = gSettings && gSettings->getShowBrandText();
+  s.modeAvailable = buttonMode != nullptr && modeAvailable_;
   QString name = gSettings ? gSettings->getLayoutName() : QString();
   if (name.isEmpty()) name = QStringLiteral("Avro Phonetic");
-  const QString shown = fm.elidedText(name, Qt::ElideRight, S(92));
-  ui->buttonSetLayout->setText(shown);
-  ui->buttonSetLayout->setToolTip(QStringLiteral("কীবোর্ড লেআউট: %1").arg(name));
-  const int chipW = fm.horizontalAdvance(shown) + S(8) + S(24);
-  ui->buttonSetLayout->setFixedSize(chipW, S(btnH));
+  s.layoutName = name;
+  s.shortcut = FeatureSettings::languageToggleLabel();
+  BarModel &m = bar_->model();
+  m.setState(s);
+  m.setConfig(cfg_);
+  m.setDark(ThemeManager::instance().palette().dark);
+  m.setOskTheme(Appearance::oskTheme());
+  m.setScale(barScale_, barDpr_);
+}
 
-  /* Language pill «বাংলা / English». */
-  int modeW = 0;
-  if (buttonMode && !buttonMode->isHidden()) {
-    buttonMode->setFixedSize(S(64), S(btnH));
-    modeW = S(64) + S(2);
-    updateModeUi(modeBangla_);
-  }
-
-  /* Widths: the collapsed part and the hover tools. */
-  int toolsW = S(2) * 2 + chipW;
-  for (QPushButton *b : {btnPause, btnClip, btnOsk, btnNotes, ui->buttonSettings, ui->buttonShutdown}) {
-    if (b) toolsW += S(2) + S(btnW);
-  }
-  toolsW_ = toolsW;
-  int w = S(4) + S(btnW) + S(3) + modeW + S(1) + S(24) + S(4);
-  if (brand) w += QFontMetrics(ui->lblBrand->font()).horizontalAdvance(QStringLiteral("MatraKi")) + S(8) + S(2);
-  collapsedW_ = w;
+void TopBar::applyMetrics() {
+  /* 1.6.2: the bar is one painted view (TopBarView); its size comes from
+     the size preset (22–48 px at 100 %) divided by the display scale, so
+     it keeps the same physical size at 100–200 % (see updateBarScale). */
+  ui->lblBrand->setVisible(false);
+  ui->lblBrandSub->setVisible(false);
+  syncBarState();
   setExpandProgress(compactMode_ ? expand_ : 1.0);
 }
 
 void TopBar::setupCompactBar() {
-  compactMode_ = Appearance::topBarMode() == QLatin1String("compact");
+  cfg_ = TopBarConfig::load(VoiceSettings::store(), dpiPercent());
+  compactMode_ = cfg_.mode == QLatin1String("compact");
+#ifndef _WIN32
+  modeAvailable_ = !qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS") || !qEnvironmentVariableIsEmpty("MATRAKI_V160_SHOTS") ||
+                   !qEnvironmentVariableIsEmpty("MATRAKI_V162_SHOTS");
+#endif
   auto *root = qobject_cast<QBoxLayout *>(ui->centralwidget->layout());
   if (!root) return;
-  auto makeBtn = [this](const QString &name, const QString &tip) {
-    auto *b = new QPushButton(ui->centralwidget);
-    b->setObjectName(name);
-    b->setCursor(Qt::PointingHandCursor);
-    b->setFocusPolicy(Qt::NoFocus);
-    b->setToolTip(tip);
-    b->setFlat(true);
-    return b;
-  };
-  btnPause = makeBtn(QStringLiteral("buttonPause"), QStringLiteral("মাত্রা-কী সাময়িক বন্ধ / চালু (সব কী সরাসরি যাবে)"));
-  btnClip = makeBtn(QStringLiteral("buttonClip"), QStringLiteral("ক্লিপবোর্ড ইতিহাস"));
-  btnOsk = makeBtn(QStringLiteral("buttonOsk"), QStringLiteral("অন-স্ক্রিন কীবোর্ড"));
-  btnNotes = makeBtn(QStringLiteral("buttonNotes"), QStringLiteral("ভয়েস নোটপ্যাড"));
-  connect(btnPause, &QPushButton::clicked, this, &TopBar::togglePause);
-  connect(btnClip, &QPushButton::clicked, this, [this]() { QTimer::singleShot(60, this, &TopBar::openClipboardHistory); });
-  connect(btnOsk, &QPushButton::clicked, this, &TopBar::toggleOnScreenKeyboard);
-  connect(btnNotes, &QPushButton::clicked, this, &TopBar::openVoiceTyping);
-
-  toolsBox = new QWidget(ui->centralwidget);
-  toolsBox->setObjectName(QStringLiteral("toolsBox"));
-  auto *tl = new QHBoxLayout(toolsBox);
-  tl->setContentsMargins(0, 0, 0, 0);
-  tl->setSpacing(2);
-  tl->setSizeConstraint(QLayout::SetNoConstraint);
-
-  /* New order of the bar. */
-  QList<QWidget *> keepHidden = {ui->separator1, ui->separator2, ui->buttonViewLayout};
-  for (QWidget *w : {static_cast<QWidget *>(ui->buttonIcon), static_cast<QWidget *>(ui->buttonSetLayout), static_cast<QWidget *>(ui->buttonViewLayout),
-                     static_cast<QWidget *>(ui->buttonVoice), static_cast<QWidget *>(ui->buttonSettings), static_cast<QWidget *>(ui->separator1),
-                     static_cast<QWidget *>(ui->separator2), static_cast<QWidget *>(ui->buttonShutdown), static_cast<QWidget *>(buttonMode)}) {
-    if (w) root->removeWidget(w);
+  /* The old child buttons stay (hidden) for their auto-connected slots;
+     the painted view replaces them. */
+  for (QWidget *w : ui->centralwidget->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+    root->removeWidget(w);
+    w->setVisible(false);
   }
   root->removeItem(ui->brandTextLayout);
-  for (QWidget *w : keepHidden) w->setVisible(false);
-  root->addWidget(ui->buttonVoice);
-  if (buttonMode) root->addWidget(buttonMode);
-  tl->addWidget(ui->buttonSetLayout);
-  tl->addWidget(btnPause);
-  tl->addWidget(btnClip);
-  tl->addWidget(btnOsk);
-  tl->addWidget(btnNotes);
-  tl->addWidget(ui->buttonSettings);
-  tl->addWidget(ui->buttonShutdown);
-  tl->addStretch(1);
-  root->addWidget(toolsBox);
-  root->addWidget(ui->buttonIcon);
-  root->addLayout(ui->brandTextLayout);
-  ui->buttonIcon->setToolTip(QStringLiteral("মেনু — টেনে টুলবার সরান"));
-  /* The pill's right-click opens the layout list. */
-  if (buttonMode) {
-    buttonMode->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(buttonMode, &QWidget::customContextMenuRequested, this, [this]() { on_buttonSetLayout_clicked(); });
-  }
+  root->setContentsMargins(0, 0, 0, 0);
+  root->setSpacing(0);
+  bar_ = new BarView(ui->centralwidget);
+  bar_->setObjectName(QStringLiteral("barView"));
+  root->addWidget(bar_);
+  bar_->installEventFilter(this);
+  connect(bar_, &BarView::clicked, this, &TopBar::barClicked);
 
   expandAnim_ = new QVariantAnimation(this);
   expandAnim_->setDuration(180);
   expandAnim_->setEasingCurve(QEasingCurve::OutCubic);
   connect(expandAnim_, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) { setExpandProgress(v.toReal()); });
+  hideAnim_ = new QVariantAnimation(this);
+  hideAnim_->setEasingCurve(QEasingCurve::OutCubic);
+  connect(hideAnim_, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) { setHiddenProgress(v.toReal()); });
   collapseTimer_ = new QTimer(this);
   collapseTimer_->setSingleShot(true);
-  collapseTimer_->setInterval(1000);
+  collapseTimer_->setInterval(cfg_.closeDelay);
   connect(collapseTimer_, &QTimer::timeout, this, &TopBar::maybeCollapse);
+  openTimer_ = new QTimer(this);
+  openTimer_->setSingleShot(true);
+  connect(openTimer_, &QTimer::timeout, this, [this]() {
+    if (!geometry().contains(QCursor::pos())) return;
+    if (cfg_.mode == QLatin1String("autohide")) animateHidden(false);
+    animateExpand(true);
+  });
+  setWindowOpacity(cfg_.opacity / 100.0);
+}
+
+void TopBar::barClicked(const QString &id) {
+  if (id == QLatin1String("voice")) toggleVoice();
+  else if (id == QLatin1String("mode")) toggleLanguage();
+  else if (id == QLatin1String("layout")) on_buttonSetLayout_clicked();
+  else if (id == QLatin1String("pause")) togglePause();
+  else if (id == QLatin1String("clip")) QTimer::singleShot(60, this, &TopBar::openClipboardHistory);
+  else if (id == QLatin1String("osk")) toggleOnScreenKeyboard();
+  else if (id == QLatin1String("notes")) openVoiceTyping();
+  else if (id == QLatin1String("settings")) on_buttonSettings_clicked();
+  else if (id == QLatin1String("close")) on_buttonShutdown_clicked();
 }
 
 void TopBar::setExpandProgress(qreal p) {
   if (!compactMode_) p = 1.0;
   expand_ = qBound<qreal>(0.0, p, 1.0);
-  const int toolsNow = qRound(toolsW_ * expand_);
-  if (toolsBox) {
-    toolsBox->setFixedWidth(toolsNow);
-    toolsBox->setVisible(toolsNow > 0);
+  if (!bar_) return;
+  bar_->model().setExpand(expand_);
+  bar_->refresh();
+  const QSize want = bar_->size();
+  if (size() != want || minimumSize() != want || maximumSize() != want) {
+    setFixedSize(want);
+    /* Docked bars stay centred on their edge (and a right / bottom dock
+       grows inwards). */
+    if (cfg_.dock != QLatin1String("float") && isVisible() && !canMoveTopbar) placeBar(false);
   }
-  const int spacing = (toolsBox && toolsNow > 0) ? qMax(1, qRound(3 * barScale_)) : 0;
-  const QSize want(collapsedW_ + toolsNow + spacing, qMax(1, qRound(26 * barScale_)));
-  if (size() != want || minimumSize() != want || maximumSize() != want) setFixedSize(want);
 }
 
 void TopBar::animateExpand(bool open) {
@@ -620,35 +580,142 @@ void TopBar::animateExpand(bool open) {
 }
 
 bool TopBar::menuOpen() const {
-  return (layoutMenu && layoutMenu->isVisible()) || (iconMenu && iconMenu->isVisible());
+  return (layoutMenu && layoutMenu->isVisible()) || (iconMenu && iconMenu->isVisible()) || (barMenu_ && barMenu_->isVisible());
 }
 
 void TopBar::maybeCollapse() {
-  if (!compactMode_) return;
   if (menuOpen() || canMoveTopbar || geometry().contains(QCursor::pos())) {
     collapseTimer_->start();
     return;
   }
-  animateExpand(false);
+  if (cfg_.mode == QLatin1String("autohide")) animateHidden(true);
+  if (compactMode_) animateExpand(false);
 }
 
 void TopBar::enterEvent(QEvent *event) {
   QMainWindow::enterEvent(event);
   if (collapseTimer_) collapseTimer_->stop();
+  if (openTimer_ && cfg_.openDelay > 0) {
+    openTimer_->start(cfg_.openDelay);
+    return;
+  }
+  if (cfg_.mode == QLatin1String("autohide")) animateHidden(false);
   animateExpand(true);
 }
 
 void TopBar::leaveEvent(QEvent *event) {
   QMainWindow::leaveEvent(event);
-  if (collapseTimer_ && compactMode_) collapseTimer_->start();
+  if (openTimer_) openTimer_->stop();
+  if (collapseTimer_ && (compactMode_ || cfg_.mode == QLatin1String("autohide"))) collapseTimer_->start();
+}
+
+/* ---- 1.6.2 placement: floating, docked to an edge, auto-hide ------- */
+
+QRect TopBar::screenRect() const {
+  QScreen *scr = windowHandle() ? windowHandle()->screen() : nullptr;
+  if (QScreen *at = QGuiApplication::screenAt(QRect(homePos_, size()).center())) scr = at;
+  if (!scr) scr = QGuiApplication::primaryScreen();
+  return scr ? scr->availableGeometry() : QRect(0, 0, 1280, 720);
+}
+
+QString TopBar::hideEdge() const {
+  if (cfg_.dock != QLatin1String("float")) return cfg_.dock;
+  const QRect geo = screenRect();
+  const QRect r(homePos_, size());
+  const int dt = r.top() - geo.top(), db = geo.bottom() - r.bottom(), dl = r.left() - geo.left(), dr = geo.right() - r.right();
+  const int m = qMin(qMin(dt, db), qMin(dl, dr));
+  if (m == dt) return QStringLiteral("top");
+  if (m == db) return QStringLiteral("bottom");
+  if (m == dl) return QStringLiteral("left");
+  return QStringLiteral("right");
+}
+
+void TopBar::placeBar(bool center) {
+  const QRect geo = screenRect();
+  const int gap = qMax(1, qRound(2 * barScale_));
+  QPoint p = homePos_;
+  const QSize s = size();
+  const QString d = cfg_.dock;
+  if (d == QLatin1String("top") || d == QLatin1String("bottom")) {
+    int x = center ? geo.center().x() - s.width() / 2 : homePos_.x();
+    if (!center && dockAnchor_ > 0) x = qRound(geo.left() + dockAnchor_ * geo.width() - s.width() / 2.0);
+    p.setX(qBound(geo.left(), x, qMax(geo.left(), geo.right() + 1 - s.width())));
+    p.setY(d == QLatin1String("top") ? geo.top() + gap : geo.bottom() + 1 - s.height() - gap);
+  } else if (d == QLatin1String("left") || d == QLatin1String("right")) {
+    int y = center ? geo.center().y() - s.height() / 2 : homePos_.y();
+    if (!center && dockAnchor_ > 0) y = qRound(geo.top() + dockAnchor_ * geo.height() - s.height() / 2.0);
+    p.setY(qBound(geo.top(), y, qMax(geo.top(), geo.bottom() + 1 - s.height())));
+    p.setX(d == QLatin1String("left") ? geo.left() + gap : geo.right() + 1 - s.width() - gap);
+  } else {
+    p.setX(qBound(geo.left(), p.x(), qMax(geo.left(), geo.right() + 1 - s.width())));
+    p.setY(qBound(geo.top(), p.y(), qMax(geo.top(), geo.bottom() + 1 - s.height())));
+  }
+  if (d == QLatin1String("top") || d == QLatin1String("bottom"))
+    dockAnchor_ = (p.x() + s.width() / 2.0 - geo.left()) / qMax(1, geo.width());
+  else if (d != QLatin1String("float"))
+    dockAnchor_ = (p.y() + s.height() / 2.0 - geo.top()) / qMax(1, geo.height());
+  homePos_ = p;
+  setHiddenProgress(hidden_);
+}
+
+void TopBar::setHiddenProgress(qreal h) {
+  hidden_ = qBound<qreal>(0.0, h, 1.0);
+  QPoint p = homePos_;
+  if (hidden_ > 0) {
+    const QRect geo = screenRect();
+    const int peek = qMax(3, qRound(4 * barScale_));
+    const QString e = hideEdge();
+    QPoint away = p;
+    if (e == QLatin1String("top")) away.setY(geo.top() - height() + peek);
+    else if (e == QLatin1String("bottom")) away.setY(geo.bottom() + 1 - peek);
+    else if (e == QLatin1String("left")) away.setX(geo.left() - width() + peek);
+    else away.setX(geo.right() + 1 - peek);
+    p = QPoint(qRound(p.x() + (away.x() - p.x()) * hidden_), qRound(p.y() + (away.y() - p.y()) * hidden_));
+  }
+  if (pos() != p) move(p);
+}
+
+void TopBar::animateHidden(bool hide) {
+  if (!hideAnim_) return;
+  const qreal target = hide ? 1.0 : 0.0;
+  if (qFuzzyCompare(hidden_ + 1.0, target + 1.0) && hideAnim_->state() != QAbstractAnimation::Running) return;
+  hideAnim_->stop();
+  hideAnim_->setStartValue(hidden_);
+  hideAnim_->setEndValue(target);
+  hideAnim_->setDuration(hide ? 260 : 160);
+  hideAnim_->start();
+}
+
+void TopBar::applyTopBarConfig(const TopBarConfig::Config &c, bool persist) {
+  const TopBarConfig::Config old = cfg_;
+  cfg_ = c;
+  if (persist) TopBarConfig::save(VoiceSettings::store(), cfg_, dpiPercent());
+  compactMode_ = cfg_.mode == QLatin1String("compact");
+  if (collapseTimer_) collapseTimer_->setInterval(cfg_.closeDelay);
+  setWindowOpacity(cfg_.opacity / 100.0);
+  if (old.onTop != cfg_.onTop) {
+    const bool vis = isVisible();
+    setWindowFlag(Qt::WindowStaysOnTopHint, cfg_.onTop);
+    if (vis) show();
+  }
+  if (compactMode_) expand_ = geometry().contains(QCursor::pos()) ? 1.0 : 0.0;
+  if (cfg_.mode != QLatin1String("autohide") && hidden_ > 0) {
+    if (hideAnim_) hideAnim_->stop();
+    hidden_ = 0;
+  }
+  applyMetrics();
+  if (old.dock != cfg_.dock) {
+    dockAnchor_ = -1;
+    placeBar(true);
+  } else if (old.size != cfg_.size || old.items != cfg_.items || old.labels != cfg_.labels) {
+    placeBar(false);
+  }
+  if (cfg_.mode == QLatin1String("autohide") && !geometry().contains(QCursor::pos()) && collapseTimer_) collapseTimer_->start();
+  if (persist) gSettings->setTopBarWindowPosition(homePos_);
 }
 
 void TopBar::reloadTopBarMode() {
-  compactMode_ = Appearance::topBarMode() == QLatin1String("compact");
-  if (compactMode_) {
-    expand_ = geometry().contains(QCursor::pos()) ? 1.0 : 0.0;
-  }
-  applyMetrics();
+  applyTopBarConfig(TopBarConfig::load(VoiceSettings::store(), dpiPercent()), false);
 }
 
 void TopBar::showEvent(QShowEvent *event) {
@@ -656,12 +723,232 @@ void TopBar::showEvent(QShowEvent *event) {
   if (!screenHooked_ && windowHandle()) {
     screenHooked_ = true;
     /* Moving the bar to a monitor with another scale factor re-applies
-       the compact metrics for that monitor. */
-    connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen *) { applyTheme(); });
+       the metrics for that monitor, with the size remembered for it. */
+    connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen *) {
+      const qreal before = barDpr_;
+      updateBarScale();
+      if (!qFuzzyCompare(before, barDpr_)) cfg_.size = TopBarConfig::load(VoiceSettings::store(), dpiPercent()).size;
+      applyTheme();
+    });
   }
   const qreal before = barDpr_;
   updateBarScale();
-  if (!qFuzzyCompare(before, barDpr_)) applyTheme();
+  if (!qFuzzyCompare(before, barDpr_)) {
+    cfg_.size = TopBarConfig::load(VoiceSettings::store(), dpiPercent()).size;
+    applyTheme();
+  }
+}
+
+/* ---- right-click menu: size, theme, mode --------------------------- */
+
+namespace {
+/* Five mini bars in a row, one per size preset (QWidgetAction). */
+class SizeChips : public QWidget {
+public:
+  SizeChips(const TopBarConfig::Config &cfg, bool dark, std::function<void(const QString &)> pick, QWidget *parent)
+      : QWidget(parent), cfg_(cfg), dark_(dark), pick_(std::move(pick)) {
+    setMouseTracking(true);
+    setMinimumSize(5 * 80 + 16, 84);
+  }
+
+protected:
+  QRectF cell(int i) const { return QRectF(8 + i * 80, 4, 76, 76); }
+  void paintEvent(QPaintEvent *) override {
+    QPainter g(this);
+    g.setRenderHint(QPainter::Antialiasing);
+    const MatraKiPalette p = ThemeManager::instance().palette();
+    for (int i = 0; i < TopBarConfig::sizes().size(); ++i) {
+      const TopBarConfig::SizePreset &s = TopBarConfig::sizes().at(i);
+      const QRectF r = cell(i);
+      const bool cur = cfg_.size == QLatin1String(s.id);
+      g.setPen(QPen(QColor(cur ? p.accent : p.border), cur ? 2 : 1));
+      g.setBrush(cur ? QColor(p.accentSoft) : i == hover_ ? QColor(p.surfaceAlt) : QColor(Qt::transparent));
+      g.drawRoundedRect(r.adjusted(1, 1, -1, -1), 8, 8);
+      /* the mini bar (mic · logo) at this preset's height, same scale for
+         every card so the sizes compare */
+      BarModel m;
+      TopBarConfig::Config c = cfg_;
+      c.size = QString::fromLatin1(s.id);
+      c.mode = QStringLiteral("full");
+      c.dock = QStringLiteral("float");
+      c.labels = false;
+      c.items = {{QStringLiteral("voice"), TopBarConfig::Show::Pinned}, {QStringLiteral("menu"), TopBarConfig::Show::Pinned}};
+      m.setConfig(c);
+      m.setDark(dark_);
+      m.setOskTheme(Appearance::oskTheme());
+      m.setScale(0.66, devicePixelRatioF());
+      const QPixmap pm = m.render();
+      const QSizeF ps = QSizeF(pm.size()) / pm.devicePixelRatio();
+      g.drawPixmap(QPointF(r.center().x() - ps.width() / 2, r.top() + 6 + (34 - ps.height()) / 2), pm);
+      g.setPen(QColor(p.text));
+      g.setFont(OskPaint::tiro(13));
+      g.drawText(QRectF(r.left(), r.top() + 41, r.width(), 18), Qt::AlignCenter, QString::fromUtf8(s.bn));
+      g.setPen(QColor(p.textMuted));
+      g.setFont(OskPaint::ui(10));
+      g.drawText(QRectF(r.left(), r.top() + 58, r.width(), 14), Qt::AlignCenter, QStringLiteral("%1 px").arg(s.height));
+    }
+  }
+  int at(const QPoint &pt) const {
+    for (int i = 0; i < TopBarConfig::sizes().size(); ++i)
+      if (cell(i).contains(pt)) return i;
+    return -1;
+  }
+  void mouseMoveEvent(QMouseEvent *e) override {
+    const int h = at(e->pos());
+    if (h != hover_) {
+      hover_ = h;
+      update();
+      if (h >= 0) {
+        const TopBarConfig::SizePreset &s = TopBarConfig::sizes().at(h);
+        setToolTip(QStringLiteral("%1 (%2, %3 px)").arg(QString::fromUtf8(s.bn), QString::fromLatin1(s.en)).arg(s.height));
+      }
+    }
+  }
+  void leaveEvent(QEvent *) override {
+    hover_ = -1;
+    update();
+  }
+  void mouseReleaseEvent(QMouseEvent *e) override {
+    const int i = at(e->pos());
+    if (i >= 0) pick_(QString::fromLatin1(TopBarConfig::sizes().at(i).id));
+  }
+
+private:
+  TopBarConfig::Config cfg_;
+  bool dark_;
+  std::function<void(const QString &)> pick_;
+  int hover_ = -1;
+};
+}  // namespace
+
+QIcon TopBar::themeSwatch(const QString &id) const {
+  const MatraKiPalette p = ThemeManager::instance().palette();
+  const OskTheme::Theme *t = TopBarConfig::resolveTheme(id, Appearance::oskTheme(), p.dark);
+  const qreal dpr = qMax<qreal>(1.0, devicePixelRatioF());
+  QPixmap pm(QSize(16, 16) * dpr);
+  pm.setDevicePixelRatio(dpr);
+  pm.fill(Qt::transparent);
+  QPainter g(&pm);
+  g.setRenderHint(QPainter::Antialiasing);
+  QPainterPath clip;
+  clip.addRoundedRect(QRectF(0.5, 0.5, 15, 15), 4, 4);
+  if (t) OskPaint::background(g, QRectF(0, 0, 16, 16), *t, clip);
+  else g.fillPath(clip, QColor(p.surface));
+  g.setPen(QPen(t ? QColor::fromRgba(t->border | 0x60000000) : QColor(p.border), 1));
+  g.drawPath(clip);
+  const QColor acc = t ? QColor::fromRgba(t->accent) : QColor(p.accent);
+  g.setPen(Qt::NoPen);
+  g.setBrush(acc);
+  g.drawRoundedRect(QRectF(3.5, 9, 9, 4), 2, 2);
+  return QIcon(pm);
+}
+
+void TopBar::showBarMenu(const QPoint &global) {
+  delete barMenu_;
+  barMenu_ = new QMenu(this);
+  barMenu_->setStyleSheet(ThemeManager::instance().popupMenuStyle());
+  barMenu_->setAttribute(Qt::WA_TranslucentBackground);
+  auto set = [this](std::function<void(TopBarConfig::Config &)> f) {
+    TopBarConfig::Config c = cfg_;
+    f(c);
+    applyTopBarConfig(c, true);
+  };
+  QWidgetAction *title = new QWidgetAction(barMenu_);
+  QLabel *tl = new QLabel(QStringLiteral("টপবারের আকার"), barMenu_);
+  tl->setContentsMargins(14, 6, 14, 0);
+  tl->setStyleSheet(QStringLiteral("color:%1; font-size:12px; background:transparent;").arg(ThemeManager::instance().palette().textMuted));
+  title->setDefaultWidget(tl);
+  barMenu_->addAction(title);
+  QWidgetAction *chips = new QWidgetAction(barMenu_);
+  chips->setDefaultWidget(new SizeChips(cfg_, ThemeManager::instance().palette().dark, [this, set](const QString &id) {
+    set([id](TopBarConfig::Config &c) { c.size = id; });
+    if (barMenu_) barMenu_->close();
+  }, barMenu_));
+  barMenu_->addAction(chips);
+  barMenu_->addSeparator();
+
+  QMenu *theme = barMenu_->addMenu(QStringLiteral("থিম"));
+  theme->setStyleSheet(ThemeManager::instance().popupMenuStyle());
+  auto *tg = new QActionGroup(theme);
+  auto addTheme = [&](const QString &id) {
+    QAction *a = theme->addAction(themeSwatch(id), TopBarConfig::themeLabel(id));
+    a->setCheckable(true);
+    a->setChecked(cfg_.theme == id);
+    tg->addAction(a);
+    connect(a, &QAction::triggered, this, [set, id]() { set([id](TopBarConfig::Config &c) { c.theme = id; }); });
+  };
+  for (const QString &id : TopBarConfig::specialThemes()) addTheme(id);
+  OskTheme::Group last = OskTheme::Group::Photo;
+  bool firstGroup = true;
+  for (const OskTheme::Theme &t : OskTheme::all()) {
+    if (firstGroup || t.group != last) {
+      theme->addSection(QString::fromUtf8(OskTheme::groupName(t.group)));
+      last = t.group;
+      firstGroup = false;
+    }
+    addTheme(QString::fromLatin1(t.id));
+  }
+
+  QMenu *mode = barMenu_->addMenu(QStringLiteral("মোড ও অবস্থান"));
+  mode->setStyleSheet(ThemeManager::instance().popupMenuStyle());
+  auto *mg = new QActionGroup(mode);
+  for (const QString &m : TopBarConfig::modes()) {
+    QAction *a = mode->addAction(TopBarConfig::modeLabel(m));
+    a->setCheckable(true);
+    a->setChecked(cfg_.mode == m);
+    mg->addAction(a);
+    connect(a, &QAction::triggered, this, [set, m]() { set([m](TopBarConfig::Config &c) { c.mode = m; }); });
+  }
+  mode->addSeparator();
+  auto *dg = new QActionGroup(mode);
+  for (const QString &d : TopBarConfig::docks()) {
+    QAction *a = mode->addAction(TopBarConfig::dockLabel(d));
+    a->setCheckable(true);
+    a->setChecked(cfg_.dock == d);
+    dg->addAction(a);
+    connect(a, &QAction::triggered, this, [set, d]() { set([d](TopBarConfig::Config &c) { c.dock = d; }); });
+  }
+
+  barMenu_->addSeparator();
+  QAction *labels = barMenu_->addAction(QStringLiteral("আইকনের পাশে লেখা"));
+  labels->setCheckable(true);
+  labels->setChecked(cfg_.labels);
+  connect(labels, &QAction::toggled, this, [set](bool on) { set([on](TopBarConfig::Config &c) { c.labels = on; }); });
+  QAction *lock = barMenu_->addAction(QStringLiteral("অবস্থান লক"));
+  lock->setCheckable(true);
+  lock->setChecked(cfg_.locked);
+  connect(lock, &QAction::toggled, this, [set](bool on) { set([on](TopBarConfig::Config &c) { c.locked = on; }); });
+  QAction *top = barMenu_->addAction(QStringLiteral("সবসময় সবার উপরে"));
+  top->setCheckable(true);
+  top->setChecked(cfg_.onTop);
+  connect(top, &QAction::toggled, this, [set](bool on) { set([on](TopBarConfig::Config &c) { c.onTop = on; }); });
+  barMenu_->addSeparator();
+  QAction *more = barMenu_->addAction(QIcon(MatraKiIcons::pixmap(MatraKiIcons::Settings, QColor(ThemeManager::instance().palette().icon), 16)),
+                                      QStringLiteral("টপবার সেটিংস…"));
+  connect(more, &QAction::triggered, this, &TopBar::openTopBarSettings);
+  if (collapseTimer_) collapseTimer_->stop();
+  barMenu_->exec(global);
+  if (collapseTimer_ && (compactMode_ || cfg_.mode == QLatin1String("autohide"))) collapseTimer_->start();
+}
+
+void TopBar::contextMenuEvent(QContextMenuEvent *event) {
+  const QString id = bar_ ? bar_->itemAt(bar_->mapFromGlobal(event->globalPos())) : QString();
+  if (id == QLatin1String("mode") || id == QLatin1String("layout")) {
+    on_buttonSetLayout_clicked();
+  } else {
+    showBarMenu(event->globalPos());
+  }
+  event->accept();
+}
+
+void TopBar::openTopBarSettings() {
+  auto *d = new TopBarSettingsDialog(cfg_, nullptr);
+  d->setAttribute(Qt::WA_DeleteOnClose);
+  connect(d, &TopBarSettingsDialog::previewChanged, this, [this](const TopBarConfig::Config &c) { applyTopBarConfig(c, false); });
+  connect(d, &TopBarSettingsDialog::saved, this, [this](const TopBarConfig::Config &c) { applyTopBarConfig(c, true); });
+  connect(d, &TopBarSettingsDialog::cancelled, this, [this](const TopBarConfig::Config &c) { applyTopBarConfig(c, false); });
+  d->setDpiPercent(dpiPercent());
+  showDialog(d);
 }
 
 void TopBar::refreshMenuIcons() {
@@ -1027,6 +1314,8 @@ void TopBar::setVoiceActive(bool active) {
 }
 
 void TopBar::styleVoiceButton() {
+  syncBarState();
+  if (bar_) bar_->update();
   const MatraKiPalette p = ThemeManager::instance().palette();
   const bool active = directVoice && directVoice->isActive();
   const qreal k = barScale_;
@@ -1382,6 +1671,8 @@ QIcon TopBar::trayIconFor(bool bangla) const {
 
 void TopBar::updateModeUi(bool bangla) {
   modeBangla_ = bangla;
+  syncBarState();
+  if (bar_) bar_->update();
   if (buttonMode) {
     const MatraKiPalette p = ThemeManager::instance().palette();
     const Appearance::Style st = Appearance::load();
@@ -1558,95 +1849,83 @@ void TopBar::trayMenuRestore_clicked() {
 void TopBar::on_buttonIcon_clicked() {
   // Check if this is not a position change event. If it is, then ignore it.
   if (!positionChanged) {
-    QPoint point = ui->buttonIcon->mapToGlobal(QPoint(0, ui->buttonIcon->height() + 4));
+    const QRect r = bar_ ? bar_->itemRect(QStringLiteral("menu")) : QRect();
+    QPoint point = bar_ && r.isValid() ? bar_->mapToGlobal(QPoint(r.left(), r.bottom() + 4))
+                                       : ui->buttonIcon->mapToGlobal(QPoint(0, ui->buttonIcon->height() + 4));
+    if (collapseTimer_) collapseTimer_->stop();
     iconMenu->exec(point);
-    if (collapseTimer_ && compactMode_) collapseTimer_->start();
+    if (collapseTimer_ && (compactMode_ || cfg_.mode == QLatin1String("autohide"))) collapseTimer_->start();
   }
 }
 
 void TopBar::closeEvent(QCloseEvent *event) {
-  gSettings->setTopBarWindowPosition(this->pos());
+  gSettings->setTopBarWindowPosition(homePos_.isNull() ? this->pos() : homePos_);
   event->accept();
 }
 
-void TopBar::mousePressEvent(QMouseEvent *event) {
-  if (event->button() == Qt::LeftButton) {
-    canMoveTopbar = true;
-    positionChanged = false;
-    pressedMouseX = event->x();
-    pressedMouseY = event->y();
-    event->accept();
-  }
-}
-
-void TopBar::mouseMoveEvent(QMouseEvent *event) {
-  if (canMoveTopbar && (event->buttons() & Qt::LeftButton)) {
-    this->setCursor(Qt::ClosedHandCursor);
-    move(event->globalX() - pressedMouseX, event->globalY() - pressedMouseY);
-    positionChanged = true;
-    event->accept();
-  }
-}
-
-void TopBar::mouseReleaseEvent(QMouseEvent *event) {
-  if (canMoveTopbar && positionChanged) {
-    gSettings->setTopBarWindowPosition(this->pos());
-  }
-  canMoveTopbar = false;
-  this->setCursor(Qt::ArrowCursor);
-  event->accept();
-}
+void TopBar::mousePressEvent(QMouseEvent *event) { event->accept(); }
+void TopBar::mouseMoveEvent(QMouseEvent *event) { event->accept(); }
+void TopBar::mouseReleaseEvent(QMouseEvent *event) { event->accept(); }
 
 bool TopBar::eventFilter(QObject *object, QEvent *event) {
-  if (object == ui->buttonIcon) {
+  /* 1.6.2: drag the bar by its menu button or any empty part of it; a
+     click on the menu button opens the menu. Locked bars only click. */
+  if (object == bar_) {
     if (event->type() == QEvent::MouseButtonPress) {
       QMouseEvent *e = static_cast<QMouseEvent *>(event);
-      if (e->button() == Qt::LeftButton) {
+      const QString id = bar_->itemAt(e->pos());
+      if (e->button() == Qt::LeftButton && (id.isEmpty() || id == QLatin1String("menu"))) {
         canMoveTopbar = true;
-        positionChanged = false; // reset
+        positionChanged = false;
+        dragOnMenu_ = id == QLatin1String("menu");
         dragStartGlobal = e->globalPos();
         dragWindowStart = pos();
-        return true;
+        if (hideAnim_) hideAnim_->stop();
       }
     } else if (event->type() == QEvent::MouseMove) {
       if (canMoveTopbar) {
         QMouseEvent *e = static_cast<QMouseEvent *>(event);
         const QPoint delta = e->globalPos() - dragStartGlobal;
-        if (!positionChanged && delta.manhattanLength() > 3) {
+        if (!positionChanged && delta.manhattanLength() > 3 && !cfg_.locked) {
           positionChanged = true;
-          ui->buttonIcon->setCursor(Qt::ClosedHandCursor);
+          bar_->setCursor(Qt::ClosedHandCursor);
         }
-        if (positionChanged) {
-          move(dragWindowStart + delta);
-        }
-        return true;
+        if (positionChanged) move(dragWindowStart + delta);
       }
     } else if (event->type() == QEvent::MouseButtonRelease) {
       QMouseEvent *e = static_cast<QMouseEvent *>(event);
-      if (e->button() == Qt::LeftButton) {
+      if (e->button() == Qt::LeftButton && canMoveTopbar) {
         canMoveTopbar = false;
-        ui->buttonIcon->setCursor(Qt::ArrowCursor);
-        /* A click (as opposed to a drag) opens the logo menu; a drag
-           remembers the new toolbar position right away. */
+        bar_->setCursor(Qt::ArrowCursor);
         if (!positionChanged) {
-          on_buttonIcon_clicked();
+          if (dragOnMenu_) on_buttonIcon_clicked();
         } else {
-          gSettings->setTopBarWindowPosition(this->pos());
+          homePos_ = pos();
+          hidden_ = 0;
+          dockAnchor_ = -1;
+          if (cfg_.dock != QLatin1String("float")) placeBar(false);
+          gSettings->setTopBarWindowPosition(homePos_);
         }
-        return true;
+        positionChanged = false;
       }
     }
+    return false;
   }
-
   return QObject::eventFilter(object, event);
 }
 
 void TopBar::on_buttonSetLayout_clicked() {
-  QWidget *anchor = (ui->buttonSetLayout->isVisible() && expand_ > 0.5) ? static_cast<QWidget *>(ui->buttonSetLayout)
-                                                                       : static_cast<QWidget *>(buttonMode ? buttonMode : ui->buttonSetLayout);
-  QPoint point = anchor->mapToGlobal(QPoint(0, anchor->height() + 4));
+  QRect r;
+  if (bar_) {
+    r = bar_->itemRect(QStringLiteral("layout"));
+    if (!r.isValid() || r.width() < 8) r = bar_->itemRect(QStringLiteral("mode"));
+    if (!r.isValid() || r.width() < 8) r = bar_->itemRect(QStringLiteral("menu"));
+  }
+  QPoint point = bar_ && r.isValid() ? bar_->mapToGlobal(QPoint(r.left(), r.bottom() + 4))
+                                     : mapToGlobal(QPoint(0, height() + 4));
+  if (collapseTimer_) collapseTimer_->stop();
   layoutMenu->exec(point);
-  if (collapseTimer_ && compactMode_) collapseTimer_->start();
+  if (collapseTimer_ && (compactMode_ || cfg_.mode == QLatin1String("autohide"))) collapseTimer_->start();
 }
 
 void TopBar::on_buttonShutdown_clicked() {
@@ -1688,6 +1967,7 @@ void TopBar::on_buttonSettings_clicked() {
     });
     connect(settingsDialog, &SettingsDialog::showShortcutsRequested, this, &TopBar::openShortcuts);
     connect(settingsDialog, &SettingsDialog::checkUpdatesRequested, this, [this]() { checkForUpdate(false); });
+    connect(settingsDialog, &SettingsDialog::topBarSettingsRequested, this, &TopBar::openTopBarSettings);
   }
   settingsDialog->updateSettings();
   showDialog(settingsDialog);

@@ -22,6 +22,7 @@
 
 #include <QMainWindow>
 #include "MatraKiUpdater.h"
+#include "TopBarConfig.h"
 
 namespace Ui {
 class TopBar;
@@ -75,6 +76,9 @@ class ShortcutsDialog;
 class OnScreenKeyboard;
 
 class QVariantAnimation;
+class BarView;
+class QMenu;
+class QContextMenuEvent;
 
 class TopBar : public QMainWindow {
 Q_OBJECT
@@ -92,6 +96,11 @@ public:
   /* 1.6.0: compact bar opened / closed at once (previews). */
   void previewSetExpanded(bool expanded) { setExpandProgress(expanded ? 1.0 : 0.0); }
   OnScreenKeyboard *previewOsk() { return ensureOsk(); }
+  /* 1.6.2 previews: the bar with another configuration. */
+  void previewApplyConfig(const TopBarConfig::Config &c) { applyTopBarConfig(c, false); }
+  const TopBarConfig::Config &topBarConfig() const { return cfg_; }
+  void previewBarMenu(const QPoint &global) { showBarMenu(global); }
+  QMenu *previewBarMenuWidget() const { return barMenu_; }
 
 public slots:
   /* Show the toolbar again (tray click, second launch). */
@@ -120,6 +129,8 @@ public slots:
   void rewriteSelection();
   /* Settings changed the toolbar mode (compact / full). */
   void reloadTopBarMode();
+  /* 1.6.2: Settings › টপবার. */
+  void openTopBarSettings();
 
   /* 1.4.0 tools. */
   void openClipboardHistory();
@@ -144,6 +155,7 @@ protected:
   void showEvent(QShowEvent *event) override;
   void enterEvent(QEvent *event) override;
   void leaveEvent(QEvent *event) override;
+  void contextMenuEvent(QContextMenuEvent *event) override;
 
 private slots:
 
@@ -266,6 +278,29 @@ private:
   bool menuOpen() const;
   void maybeCollapse();
   void setupCompactBar();
+
+  /* 1.6.2 painted, configurable bar. */
+  BarView *bar_ = nullptr;
+  TopBarConfig::Config cfg_;
+  bool modeAvailable_ = true;
+  QTimer *openTimer_ = nullptr;
+  QVariantAnimation *hideAnim_ = nullptr;
+  qreal hidden_ = 0.0;
+  QPoint homePos_;
+  qreal dockAnchor_ = -1;
+  bool dragOnMenu_ = false;
+  QMenu *barMenu_ = nullptr;
+  int dpiPercent() const;
+  void syncBarState();
+  void barClicked(const QString &id);
+  void applyTopBarConfig(const TopBarConfig::Config &c, bool persist);
+  QRect screenRect() const;
+  QString hideEdge() const;
+  void placeBar(bool center);
+  void setHiddenProgress(qreal h);
+  void animateHidden(bool hide);
+  void showBarMenu(const QPoint &global);
+  QIcon themeSwatch(const QString &id) const;
 
   /* Tray Popup Menu */
   QMenu *trayMenu = nullptr;

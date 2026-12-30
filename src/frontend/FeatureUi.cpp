@@ -82,6 +82,28 @@ QPushButton#fuCellText { font-size: 11px; color: @muted; }
 QPushButton#fuCell:hover, QPushButton#fuCellText:hover { background-color: @surfaceAlt; border: 1px solid @border; }
 QPushButton#fuCell:focus, QPushButton#fuCellText:focus { border: 1px solid @accent; }
 QCheckBox { spacing: 8px; }
+QComboBox { background-color: @surfaceAlt; border: 1px solid @border; border-radius: 8px;
+            padding: 5px 28px 5px 10px; color: @text; min-height: 18px; }
+QComboBox:hover { border-color: @accent; }
+QComboBox:disabled { color: @muted; }
+QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 24px; border: none; background: transparent; }
+QComboBox::down-arrow { image: url(:/images/chevron-down-@mode.png); width: 12px; height: 12px; }
+QComboBox QAbstractItemView { background-color: @surface; color: @text; border: 1px solid @border;
+            selection-background-color: @accentSoft; selection-color: @text; outline: 0; padding: 4px; }
+QComboBox QAbstractItemView::item { min-height: 26px; padding: 2px 8px; color: @text; }
+QSpinBox, QDoubleSpinBox { background-color: @surfaceAlt; border: 1px solid @border; border-radius: 8px;
+            padding: 4px 22px 4px 8px; color: @text; selection-background-color: @accentSoft; selection-color: @text; min-height: 18px; }
+QSpinBox:hover, QDoubleSpinBox:hover { border-color: @accent; }
+QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 20px;
+            border: none; border-left: 1px solid @borderSoft; border-top-right-radius: 8px; background: transparent; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 20px;
+            border: none; border-left: 1px solid @borderSoft; border-bottom-right-radius: 8px; background: transparent; }
+QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover { background-color: @accentSoft; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/images/chevron-up-@mode.png); width: 9px; height: 9px; }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/images/chevron-down-@mode.png); width: 9px; height: 9px; }
+QSlider::groove:horizontal { height: 4px; background: @border; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
+QSlider::handle:horizontal { background: @surface; border: 2px solid @accent; width: 12px; height: 12px; margin: -6px 0; border-radius: 8px; }
 QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
@@ -98,6 +120,7 @@ QToolTip { background-color: @surface; color: @text; border: 1px solid @border; 
       {QStringLiteral("@brandHover"), p.brandHover}, {QStringLiteral("@brand"), p.brand},
       {QStringLiteral("@onBrand"), p.onBrand},       {QStringLiteral("@dangerSoft"), p.dangerSoft},
       {QStringLiteral("@danger"), p.danger},
+      {QStringLiteral("@mode"), p.dark ? QStringLiteral("dark") : QStringLiteral("light")},
   };
   for (const auto &t : tokens) s.replace(t.first, t.second);
   return s;

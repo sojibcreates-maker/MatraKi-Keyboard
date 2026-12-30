@@ -575,18 +575,26 @@ void SettingsDialog::buildV160Card() {
   header->addWidget(icon);
   header->addWidget(title, 1);
   box->addLayout(header);
-  auto *grid = new QGridLayout();
-  grid->setHorizontalSpacing(10);
-  grid->setVerticalSpacing(4);
-  grid->setColumnStretch(0, 1);
-  int row = 0;
+  /* 1.6.2: each row is its own box (label + control centred together).
+     The 1.6.0 grid let wrapped labels drift away from their buttons on
+     Windows at 125–150 % (rows no longer lined up). */
+  auto *rows = new QVBoxLayout();
+  rows->setSpacing(0);
   auto addRow = [&](const QString &label, const QString &tip, QWidget *w) {
-    QLabel *l = new QLabel(label, card);
+    QWidget *rw = new QWidget(card);
+    rw->setObjectName(QStringLiteral("v160Row"));
+    auto *h = new QHBoxLayout(rw);
+    h->setContentsMargins(0, 3, 0, 3);
+    h->setSpacing(10);
+    QLabel *l = new QLabel(label, rw);
     l->setWordWrap(true);
     l->setToolTip(tip);
-    grid->addWidget(l, row, 0);
-    grid->addWidget(w, row, 1, Qt::AlignRight | Qt::AlignVCenter);
-    ++row;
+    l->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    h->addWidget(l, 1, Qt::AlignVCenter);
+    w->setParent(rw);
+    h->addWidget(w, 0, Qt::AlignRight | Qt::AlignVCenter);
+    rw->setMinimumHeight(34);
+    rows->addWidget(rw);
   };
   auto slotWith = [card](QWidget *a, MatraKiToggle **t, bool value) {
     QWidget *slot = new QWidget(card);
@@ -616,11 +624,13 @@ void SettingsDialog::buildV160Card() {
     return b;
   };
 
-  m_topbarMode = new QComboBox(card);
-  m_topbarMode->addItem(QStringLiteral("কমপ্যাক্ট (হোভারে খোলে)"), QStringLiteral("compact"));
-  m_topbarMode->addItem(QStringLiteral("সবসময় পুরো"), QStringLiteral("full"));
-  m_topbarMode->setCurrentIndex(qMax(0, m_topbarMode->findData(Appearance::topBarMode())));
-  addRow(QStringLiteral("টপবার"), QStringLiteral("কমপ্যাক্ট: মাইক, ভাষা ও মেনু; মাউস আনলে বাকি বোতাম খোলে, সরালে ১ সেকেন্ডে বন্ধ"), m_topbarMode);
+  {
+    QPushButton *b = new QPushButton(QStringLiteral("খুলুন"), card);
+    b->setObjectName(QStringLiteral("btnSnippets"));
+    connect(b, &QPushButton::clicked, this, &SettingsDialog::topBarSettingsRequested);
+    addRow(QStringLiteral("টপবার: আকার, বোতাম, মোড, থিম"),
+           QStringLiteral("৫টি আকার, বোতামের ক্রম, কমপ্যাক্ট / পুরো / অটো-হাইড, কিনারায় আটকানো, ২০টি থিম"), b);
+  }
   addRow(QStringLiteral("চেহারা: রং, লেখার আকার, স্বচ্ছতা"), QStringLiteral("সাজেশন উইন্ডো ও টুলবারের থিম প্রিসেট ও নিজের রং"),
          link(QStringLiteral("খুলুন"), [this]() { return new AppearanceDialog(this); }));
   addRow(QStringLiteral("বানান যাচাই (সাজেশনে লাল দাগ ও সঠিক বানান)"), QStringLiteral("যেকোনো অ্যাপে লেখার সময় অচেনা বাংলা শব্দ চিহ্নিত করে"),
@@ -638,7 +648,7 @@ void SettingsDialog::buildV160Card() {
          link(QStringLiteral("খুলুন"), [this]() { return new BackupDialog(this); }));
   addRow(QStringLiteral("চালুর সময় অন-স্ক্রিন কীবোর্ড"), QStringLiteral("মাত্রা-কী চালু হলে অন-স্ক্রিন কীবোর্ড দেখায় (Ctrl+Alt+O)"),
          slotWith(nullptr, &m_oskOnStart, Appearance::oskOnStart()));
-  box->addLayout(grid);
+  box->addLayout(rows);
   if (QFrame *after = findChild<QFrame *>(QStringLiteral("cardFixed"))) {
     Q_UNUSED(after);
   }
@@ -856,7 +866,6 @@ void SettingsDialog::updateSettings() {
   if (m_autoInstall) syncToggle(m_autoInstall, FeatureSettings::autoInstallUpdates());
   if (m_toggleKey) m_toggleKey->setCurrentIndex(qMax(0, m_toggleKey->findData(FeatureSettings::languageToggleMode())));
   if (m_uiSize) m_uiSize->setCurrentIndex(qMax(0, m_uiSize->findData(FeatureSettings::uiSize())));
-  if (m_topbarMode) m_topbarMode->setCurrentIndex(qMax(0, m_topbarMode->findData(Appearance::topBarMode())));
   if (m_spell) syncToggle(m_spell, FeatureSettings::spellInPopup());
   if (m_recentSentences) syncToggle(m_recentSentences, OnlineSettings::recentSentences());
   if (m_oskOnStart) syncToggle(m_oskOnStart, Appearance::oskOnStart());
@@ -922,7 +931,6 @@ void SettingsDialog::saveSettings() {
   if (m_candVertical) FeatureSettings::setCandidatesVertical(m_candVertical->isChecked());
   if (m_autoInstall) FeatureSettings::setAutoInstallUpdates(m_autoInstall->isChecked());
   if (m_uiSize) FeatureSettings::setUiSize(m_uiSize->currentData().toString());
-  if (m_topbarMode) Appearance::setTopBarMode(m_topbarMode->currentData().toString());
   if (m_spell) FeatureSettings::setSpellInPopup(m_spell->isChecked());
   if (m_recentSentences) {
     OnlineSettings::setRecentSentences(m_recentSentences->isChecked());
