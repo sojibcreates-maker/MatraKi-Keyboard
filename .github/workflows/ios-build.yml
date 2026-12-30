@@ -41,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/MatraKi.xcodeproj -scheme MatraKi -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error:|BUILD FAILED" sim.log | sort -u | head -80; exit 1; }
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E -A5 "error:" sim.log | head -300; exit 1; }
           grep -E "warning:" sim.log | grep -v "deprecated" | sort -u | head -30 || true
 
       - name: Screenshots
@@ -52,7 +52,7 @@ jobs:
           set -o pipefail
           xcodebuild -project ios/MatraKi.xcodeproj -scheme MatraKi -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build/dev \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > dev.log 2>&1 || { grep -E "error:|BUILD FAILED" dev.log | sort -u | head -80; exit 1; }
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > dev.log 2>&1 || { grep -E -A5 "error:" dev.log | head -300; exit 1; }
 
       - name: Package unsigned .ipa
         run: |
@@ -81,3 +81,11 @@ jobs:
         with:
           name: matraki-ios-shots
           path: shots/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matraki-ios-logs
+          path: |
+            sim.log
+            dev.log
