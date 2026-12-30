@@ -121,7 +121,7 @@ struct ThemesView: View {
         var px: [ARGB] = []
         if let cg = tiny.cgImage, let d = cg.dataProvider?.data, let p = CFDataGetBytePtr(d) {
             let bpr = cg.bytesPerRow
-            for y in 0..<cg.height { for x in 0..<cg.width { let o = y * bpr + x * 4; px.append(0xFF000000 | ARGB(p[o + 2]) << 16 | ARGB(p[o + 1]) << 8 | ARGB(p[o])) // BGRA } }
+            for y in 0..<cg.height { for x in 0..<cg.width { let o = y * bpr + x * 4; px.append(0xFF000000 | ARGB(p[o + 2]) << 16 | ARGB(p[o + 1]) << 8 | ARGB(p[o])) } } // BGRA
         }
         let pal = Themes.photoPalette(px)
         await MainActor.run {
