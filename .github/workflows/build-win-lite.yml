@@ -1,0 +1,247 @@
+name: Build MatraKi Lite (Windows 7/8)
+
+# MatraKi Keyboard Lite: a small build for Windows 7 SP1 / 8 / 8.1, x86 + x64.
+# Separate from build-win-mac.yml (the full desktop app); only lite/ and this
+# file belong to it. Qt 5.15.2 (MSVC 2019 binaries, Windows 7 SP1+), Rust
+# 1.77.2 (the last Rust whose std runs on Windows 7), app-local VC++ + UCRT.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Upload the packages to this GitHub release (e.g. lite-v1.0); empty = artifacts only"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "lite/**"
+      - ".github/workflows/build-win-lite.yml"
+
+permissions:
+  contents: write
+
+env:
+  RUST_TOOLCHAIN: "1.77.2"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            vcarch: x64
+            qtarch: win64_msvc2019_64
+            triple: x86_64-pc-windows-msvc
+          - arch: x86
+            vcarch: amd64_x86
+            qtarch: win32_msvc2019
+            triple: i686-pc-windows-msvc
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC (${{ matrix.vcarch }})
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.vcarch }}
+
+      - name: Install Qt 5.15.2 (${{ matrix.qtarch }})
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          host: "windows"
+          target: "desktop"
+          arch: ${{ matrix.qtarch }}
+          cache: true
+
+      - name: Rust ${{ env.RUST_TOOLCHAIN }} (Windows 7 capable std)
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target ${{ matrix.triple }}
+          rustup run $env:RUST_TOOLCHAIN rustc --version
+
+      - name: Build riti (engine) for ${{ matrix.triple }}
+        shell: pwsh
+        run: |
+          Copy-Item lite/riti/Cargo.lock src/engine/riti/Cargo.lock -Force
+          Push-Location src/engine/riti
+          $env:CARGO_TARGET_DIR = "$env:GITHUB_WORKSPACE\build-riti"
+          rustup run $env:RUST_TOOLCHAIN cargo build --release --locked --target ${{ matrix.triple }}
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          rustup run $env:RUST_TOOLCHAIN cargo rustc --release --locked --target ${{ matrix.triple }} -- --print native-static-libs 2>&1 | Select-String "native-static-libs"
+          Pop-Location
+          Get-Item "build-riti\${{ matrix.triple }}\release\riti.lib" | Format-List Name,Length
+
+      - name: Prepare engine data (layout pictures stripped)
+        shell: pwsh
+        run: python lite/tools/prepare_data.py data build-lite-data
+
+      - name: Configure + build
+        shell: pwsh
+        run: |
+          cmake -S lite -B build-lite -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DLITE_RITI_LIB="$env:GITHUB_WORKSPACE\build-riti\${{ matrix.triple }}\release\riti.lib" `
+            -DLITE_TEST_DATA="$env:GITHUB_WORKSPACE\build-lite-data"
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          cmake --build build-lite --config Release
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+
+      - name: Unit tests
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:Qt5_DIR\bin;$env:QT_ROOT_DIR\bin;$env:PATH"
+          ctest --test-dir build-lite --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "tests failed" }
+
+      - name: Stage (exe + minimal Qt + VC++/UCRT runtime + data)
+        id: stage
+        shell: pwsh
+        run: |
+          $ver = (Get-Content lite/version.txt -TotalCount 1).Trim()
+          $stage = "$env:GITHUB_WORKSPACE\stage\MatraKi-Lite"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item build-lite\MatraKiLite.exe $stage\
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-angle `
+            --no-compiler-runtime --no-quick-import --no-webkit2 "$stage\MatraKiLite.exe"
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
+          # Fusion style, PNG icons from resources: no style / image / icon-engine plugins needed.
+          foreach ($d in "styles","imageformats","iconengines","bearer","printsupport") {
+            if (Test-Path "$stage\$d") { Remove-Item -Recurse -Force "$stage\$d" }
+          }
+          foreach ($f in "Qt5Svg.dll","libEGL.dll","libGLESv2.dll","opengl32sw.dll","D3Dcompiler_47.dll","Qt5Network.dll") {
+            if (Test-Path "$stage\$f") { Remove-Item -Force "$stage\$f" }
+          }
+          # VC++ 2015-2022 runtime, app-local (no redistributable install needed).
+          $redist = if ("${{ matrix.arch }}" -eq "x64") { "x64" } else { "x86" }
+          $crt = Get-ChildItem -Path "$env:VCToolsRedistDir\$redist" -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
+          if (-not $crt) { throw "CRT redist not found under $env:VCToolsRedistDir\$redist" }
+          foreach ($f in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") {
+            if (Test-Path "$($crt.FullName)\$f") { Copy-Item "$($crt.FullName)\$f" $stage\ }
+          }
+          Write-Host "VC++ runtime from $($crt.FullName)"
+          # Universal CRT forwarders for Windows 7 without KB2999226.
+          $ucrt = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Redist" -Recurse -Filter ucrtbase.dll |
+                  Where-Object { $_.FullName -match "\\ucrt\\DLLs\\$redist\\" } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $ucrt) { throw "UCRT redist not found" }
+          Copy-Item "$($ucrt.Directory.FullName)\*.dll" $stage\
+          Write-Host "UCRT from $($ucrt.Directory.FullName)"
+          New-Item -ItemType Directory -Force -Path "$stage\data" | Out-Null
+          Copy-Item build-lite-data\* "$stage\data\"
+          Copy-Item LICENSE "$stage\LICENSE.txt"
+          Copy-Item lite\README-Lite.txt "$stage\README.txt"
+          Get-ChildItem $stage -Recurse | Sort-Object Length -Descending | Select-Object -First 25 | Format-Table Name,Length
+          $mb = [math]::Round(((Get-ChildItem $stage -Recurse | Measure-Object Length -Sum).Sum / 1MB), 1)
+          Write-Host "Staged size: $mb MB"
+          "ver=$ver" >> $env:GITHUB_OUTPUT
+          "stage=$stage" >> $env:GITHUB_OUTPUT
+
+      - name: Windows 7 compatibility check (imports, DLLs, PE versions)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          ./lite/tools/check_win7.ps1 -Stage "${{ steps.stage.outputs.stage }}" -Report "out\win7-check-${{ matrix.arch }}.txt"
+
+      - name: Self-test (engine + data from the staged folder)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "${{ steps.stage.outputs.stage }}\MatraKiLite.exe" -ArgumentList "--selftest","$PWD\out\selftest-${{ matrix.arch }}.txt" -Wait -PassThru
+          Get-Content "out\selftest-${{ matrix.arch }}.txt" -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "selftest failed ($($p.ExitCode))" }
+
+      - name: Smoke start (tray + bar + hook) and desktop screenshot
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $p = Start-Process -FilePath "${{ steps.stage.outputs.stage }}\MatraKiLite.exe" -ArgumentList "--smoke","$PWD\out\smoke-${{ matrix.arch }}.txt","8" -PassThru
+          Start-Sleep -Seconds 5
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\out\desktop-${{ matrix.arch }}.png")
+          $p | Wait-Process -Timeout 40 -ErrorAction SilentlyContinue
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; throw "smoke run did not quit" }
+          Get-Content "out\smoke-${{ matrix.arch }}.txt" -Encoding UTF8
+          foreach ($f in "smoke-bar.png","smoke-settings.png") { if (Test-Path "out\$f") { Rename-Item "out\$f" ($f -replace '\.png$', "-${{ matrix.arch }}.png") } }
+          if (-not (Select-String -Path "out\smoke-${{ matrix.arch }}.txt" -Pattern "typing engine \+ hook: OK" -Quiet)) { throw "engine/hook did not start" }
+
+      - name: End-to-end typing in Notepad (hook + SendInput)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System; using System.Text; using System.Runtime.InteropServices;
+          public static class W {
+            [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder l);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+          }
+          "@
+          $env:MATRAKI_LITE_ACCEPT_INJECTED = "1"
+          $lite = Start-Process -FilePath "${{ steps.stage.outputs.stage }}\MatraKiLite.exe" -PassThru
+          Start-Sleep -Seconds 4
+          $np = Start-Process notepad -PassThru
+          Start-Sleep -Seconds 2
+          $np.Refresh()
+          [W]::SetForegroundWindow($np.MainWindowHandle) | Out-Null
+          Start-Sleep -Milliseconds 600
+          $ws = New-Object -ComObject WScript.Shell
+          $ws.AppActivate($np.Id) | Out-Null
+          Start-Sleep -Milliseconds 400
+          foreach ($c in "a","m","i"," ","b","a","n","g","l","a"," ") { $ws.SendKeys($c); Start-Sleep -Milliseconds 120 }
+          Start-Sleep -Seconds 1
+          $edit = [W]::FindWindowEx($np.MainWindowHandle, [IntPtr]::Zero, "Edit", $null)
+          $sb = New-Object System.Text.StringBuilder 512
+          [W]::SendMessage($edit, 0x000D, [IntPtr]512, $sb) | Out-Null
+          $text = $sb.ToString()
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\out\e2e-notepad-${{ matrix.arch }}.png")
+          Stop-Process -Id $np.Id -Force -ErrorAction SilentlyContinue
+          Stop-Process -Id $lite.Id -Force -ErrorAction SilentlyContinue
+          $want = "আমি বাংলা "
+          "notepad text: [$text]  expected: [$want]" | Tee-Object -FilePath "out\e2e-${{ matrix.arch }}.txt" -Encoding UTF8
+          if ($text -ne $want) { throw "end-to-end typing gave [$text]" }
+
+      - name: Package (Inno Setup 6 installer + portable zip)
+        id: pkg
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.stage.outputs.ver }}"
+          $stage = "${{ steps.stage.outputs.stage }}"
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          choco install innosetup --version=6.7.1 -y --no-progress --allow-downgrade --force | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC not found" }
+          & $iscc "/DAppVer=$ver" "/DArch=${{ matrix.arch }}" "/DStageDir=$stage" "/DOutDir=$PWD\artifacts" "/DRepoDir=$PWD" "lite\installer\matraki-lite.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          # portable: settings in portable.ini next to the exe
+          "; MatraKi Lite portable settings (delete this file to use the registry instead)" | Set-Content "$stage\portable.ini" -Encoding ASCII
+          $zip = "$PWD\artifacts\MatraKi-Keyboard-Lite-$ver-win7-${{ matrix.arch }}-portable.zip"
+          Compress-Archive -Path "$stage" -DestinationPath $zip -CompressionLevel Optimal
+          Remove-Item "$stage\portable.ini"
+          Get-ChildItem artifacts | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "{0}  {1}  {2}" -f $h, $_.Length, $_.Name
+          } | Tee-Object -FilePath "out\sums-${{ matrix.arch }}.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matraki-lite-${{ matrix.arch }}
+          path: artifacts/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matraki-lite-${{ matrix.arch }}-checks
+          path: out/*
+
+      - name: Upload to release ${{ inputs.release_tag }}
+        if: ${{ inputs.release_tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ inputs.release_tag }}" (Get-ChildItem artifacts).FullName --clobber --repo "${{ github.repository }}"

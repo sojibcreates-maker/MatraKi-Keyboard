@@ -1,0 +1,12 @@
+<RCC>
+    <qresource prefix="/lite">
+        <file alias="TiroBangla-Regular.ttf">../../src/frontend/fonts/TiroBangla-Regular.ttf</file>
+        <file alias="chevron-down.png">../../src/frontend/images/chevron-down-light.png</file>
+        <file alias="matraki-16.png">../../src/frontend/images/icons/matraki-16.png</file>
+        <file alias="matraki-24.png">../../src/frontend/images/icons/matraki-24.png</file>
+        <file alias="matraki-32.png">../../src/frontend/images/icons/matraki-32.png</file>
+        <file alias="matraki-48.png">../../src/frontend/images/icons/matraki-48.png</file>
+        <file alias="matraki-64.png">../../src/frontend/images/icons/matraki-64.png</file>
+        <file alias="matraki-128.png">../../src/frontend/images/icons/matraki-128.png</file>
+    </qresource>
+</RCC>
