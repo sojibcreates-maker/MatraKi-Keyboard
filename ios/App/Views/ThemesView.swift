@@ -38,7 +38,10 @@ struct ThemesView: View {
     @State private var favs = Store.settings.themeFavs
     @State private var shape = Store.settings.keyShape
     @State private var effect = Store.settings.keyEffect
-    @State private var c1 = Color(uiColor: UIColor(argb: 0xFF16181D)), c2 = Color(uiColor: UIColor(argb: 0xFF2B2F37)), c3 = Color(uiColor: UIColor(argb: 0xFFF1F3F7)), c4 = Color(uiColor: UIColor(argb: 0xFF5AAEFF))
+    @State private var c1 = Color(uiColor: UIColor(argb: 0xFF16181D))
+    @State private var c2 = Color(uiColor: UIColor(argb: 0xFF2B2F37))
+    @State private var c3 = Color(uiColor: UIColor(argb: 0xFFF1F3F7))
+    @State private var c4 = Color(uiColor: UIColor(argb: 0xFF5AAEFF))
     @State private var photoItem: PhotosPickerItem?
     @State private var importing = false
     @State private var message = ""

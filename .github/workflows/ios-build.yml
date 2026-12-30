@@ -30,7 +30,9 @@ jobs:
           brew install xcodegen
 
       - name: Engine tests (swift test)
-        run: swift test --package-path ios/Packages/MatraKiCore 2>&1 | tail -40
+        run: |
+          set -o pipefail
+          swift test --package-path ios/Packages/MatraKiCore 2>&1 | grep -E "error|failed|Executed" | tail -40
 
       - name: Generate Xcode project
         run: cd ios && xcodegen generate
@@ -39,7 +41,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/MatraKi.xcodeproj -scheme MatraKi -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -60
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error:|BUILD FAILED" sim.log | sort -u | head -80; exit 1; }
+          grep -E "warning:" sim.log | grep -v "deprecated" | sort -u | head -30 || true
 
       - name: Screenshots
         run: ios/ci/shots.sh build/sim/Build/Products/Debug-iphonesimulator/MatraKi.app shots
@@ -49,7 +52,7 @@ jobs:
           set -o pipefail
           xcodebuild -project ios/MatraKi.xcodeproj -scheme MatraKi -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build/dev \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -60
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > dev.log 2>&1 || { grep -E "error:|BUILD FAILED" dev.log | sort -u | head -80; exit 1; }
 
       - name: Package unsigned .ipa
         run: |
