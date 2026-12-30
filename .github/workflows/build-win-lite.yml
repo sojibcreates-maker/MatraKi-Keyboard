@@ -41,6 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # aqtinstall needs wheels; Python 3.12 has them (3.15 compiles pybcj and
+      # fails under the x86 compiler environment).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Setup MSVC (${{ matrix.vcarch }})
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -54,6 +60,7 @@ jobs:
           target: "desktop"
           arch: ${{ matrix.qtarch }}
           cache: true
+          setup-python: false
 
       - name: Rust ${{ env.RUST_TOOLCHAIN }} (Windows 7 capable std)
         shell: pwsh
@@ -116,7 +123,7 @@ jobs:
           $redist = if ("${{ matrix.arch }}" -eq "x64") { "x64" } else { "x86" }
           $crt = Get-ChildItem -Path "$env:VCToolsRedistDir\$redist" -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
           if (-not $crt) { throw "CRT redist not found under $env:VCToolsRedistDir\$redist" }
-          foreach ($f in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") {
+          foreach ($f in "msvcp140.dll","msvcp140_1.dll","vcruntime140.dll","vcruntime140_1.dll") {
             if (Test-Path "$($crt.FullName)\$f") { Copy-Item "$($crt.FullName)\$f" $stage\ }
           }
           Write-Host "VC++ runtime from $($crt.FullName)"

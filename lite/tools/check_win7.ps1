@@ -22,7 +22,7 @@ $win7 = @(
   "crypt32.dll","winspool.drv","shlwapi.dll","secur32.dll","rpcrt4.dll","setupapi.dll","wtsapi32.dll",
   "iphlpapi.dll","dnsapi.dll","opengl32.dll","d3d9.dll","glu32.dll","msimg32.dll","psapi.dll",
   "cfgmgr32.dll","powrprof.dll","wininet.dll","normaliz.dll","usp10.dll","msvcrt.dll","dbghelp.dll",
-  "propsys.dll","wldap32.dll","authz.dll","credui.dll","mswsock.dll","hid.dll","winhttp.dll","sspicli.dll"
+  "propsys.dll","d3d11.dll","dxgi.dll","d3d10.dll","d3d10_1.dll","d2d1.dll","dwrite.dll","wldap32.dll","authz.dll","credui.dll","mswsock.dll","hid.dll","winhttp.dll","sspicli.dll"
 )
 # Functions that Windows 7 does not have.
 $newer = @(
@@ -62,8 +62,10 @@ foreach ($f in $files) {
     }
   }
   foreach ($d in ($deps | Sort-Object -Unique)) {
-    if ($newerDlls -contains $d) { $problems.Add("$($f.Name): needs $d (not on Windows 7)"); continue }
+    # App-local first: the UCRT redistributable ships its own api-ms-win-*
+    # forwarders for Windows 7 (that is what they are for).
     if ($local.ContainsKey($d)) { continue }
+    if ($newerDlls -contains $d) { $problems.Add("$($f.Name): needs $d (not on Windows 7)"); continue }
     if ($win7 -contains $d) { continue }
     if ($d -like "api-ms-win-crt-*") { $problems.Add("$($f.Name): needs $d but the UCRT forwarders are not in the folder"); continue }
     if ($d -like "api-ms-win-*" -or $d -like "ext-ms-*") { $problems.Add("$($f.Name): needs API set $d (check it exists on Windows 7)"); continue }
