@@ -6,7 +6,21 @@ import MatraKiCore
 /// clipboard history, the voice hand-off). Without the App Group (unsigned simulator builds, or a sideload tool
 /// that did not register the group) everything falls back to this process' own storage.
 enum Store {
-    static let group = "group.com.sojib.matraki"
+    static let defaultGroup = "group.com.sojib.matraki"
+    /// The App Group this build is really signed with. Sideload tools (AltStore, SideStore, Sideloadly) re-sign with
+    /// the user's free Apple ID and often rename the group (group.com.sojib.matraki.<TEAMID>); the real name is in the
+    /// embedded provisioning profile of the app and of the keyboard. Unsigned / simulator builds use the default.
+    static let group: String = resolveGroup()
+    private static func resolveGroup() -> String {
+        guard let u = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let d = try? Data(contentsOf: u), let s = String(data: d, encoding: .isoLatin1),
+              let a = s.range(of: "<?xml"), let b = s.range(of: "</plist>", range: a.lowerBound..<s.endIndex),
+              let pd = String(s[a.lowerBound..<b.upperBound]).data(using: .isoLatin1),
+              let pl = (try? PropertyListSerialization.propertyList(from: pd, options: [], format: nil)) as? [String: Any],
+              let ent = pl["Entitlements"] as? [String: Any],
+              let groups = ent["com.apple.security.application-groups"] as? [String], !groups.isEmpty else { return defaultGroup }
+        return groups.first { $0.hasPrefix(defaultGroup) } ?? groups[0]
+    }
     static let defaults: UserDefaults = UserDefaults(suiteName: group) ?? .standard
     static let settings = Settings(defaults)
 

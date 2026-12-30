@@ -112,8 +112,12 @@ final class KeysView: UIView {
         let bangla = s.unicodeScalars.contains { $0.value >= 0x0980 && $0.value <= 0x09FF }
         var size: CGFloat = k.type == .space ? 15 : (bangla ? 22 : (s.count > 1 ? 15 : 22))
         if k.type == .lang || k.type == .symbols || k.type == .alpha || k.type == .symbols2 { size = bangla ? 15 : 14 }
+        // long labels (the layout key «ফনেটিক», «অভ্র ইজি») shrink to fit inside their key instead of spilling over
+        let avail = max(face.width - 4, 8)
+        let natural = (s as NSString).size(withAttributes: [.font: Fonts.label(s, size)]).width
+        if natural > avail { size = max(10, (size * avail / natural).rounded(.down)) }
         let font = Fonts.label(s, size)
-        let p = NSMutableParagraphStyle(); p.alignment = .center
+        let p = NSMutableParagraphStyle(); p.alignment = .center; p.lineBreakMode = .byClipping
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: k.type == .space ? look.hint : ink, .paragraphStyle: p]
         let ts = (s as NSString).boundingRect(with: CGSize(width: face.width + 20, height: 200), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
         // centred on the glyph box; Tiro's tall ascenders/descenders (ি ু ৃ ঁ) stay inside the key
@@ -122,7 +126,7 @@ final class KeysView: UIView {
         if showHints && k.type == .char, let h = k.hint(shift > 0), h != s, face.width > 22 {
             let ha: [NSAttributedString.Key: Any] = [.font: Fonts.label(h, 10), .foregroundColor: look.hint]
             let hs = (h as NSString).size(withAttributes: ha)
-            (h as NSString).draw(at: CGPoint(x: face.maxX - hs.width - 3, y: face.minY + 1), withAttributes: ha)
+            (h as NSString).draw(at: CGPoint(x: face.maxX - hs.width - 3, y: face.minY + 2), withAttributes: ha)
         }
     }
 
