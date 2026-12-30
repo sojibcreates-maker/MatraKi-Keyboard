@@ -1,0 +1,127 @@
+# XcodeGen spec: `xcodegen generate` in ios/ makes MatraKi.xcodeproj (the .xcodeproj is not committed).
+name: MatraKi
+options:
+  bundleIdPrefix: com.sojib
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: bn
+  createIntermediateGroups: true
+packages:
+  MatraKiCore:
+    path: Packages/MatraKiCore
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  MatraKi:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+      - path: ../android/app/src/main/assets/bn_index.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/bn_bigrams.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/en_words.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/en_bigrams.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/emoji_kw.txt
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/emoji_words.txt
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/fonts/TiroBangla.ttf
+        buildPhase: resources
+    dependencies:
+      - package: MatraKiCore
+      - target: MatraKiKeyboard
+        embed: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: মাত্রা-কী
+        CFBundleName: MatraKi
+        CFBundleDevelopmentRegion: bn
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIAppFonts: [TiroBangla.ttf]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.sojib.matraki
+            CFBundleURLSchemes: [matraki]
+        NSMicrophoneUsageDescription: "ভয়েস টাইপিংয়ের জন্য মাইক লাগে। কথা শুধু লেখায় বদলাতে ব্যবহার হয়।"
+        NSSpeechRecognitionUsageDescription: "আপনার বলা কথা লেখায় বদলাতে।"
+        NSPhotoLibraryUsageDescription: "নিজের ছবি থেকে কীবোর্ড থিম বানাতে।"
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: App/MatraKi.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.sojib.matraki]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sojib.matraki
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: মাত্রা-কী
+  MatraKiKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Keyboard
+      - path: Shared
+      - path: ../android/app/src/main/assets/bn_index.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/bn_bigrams.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/en_words.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/en_bigrams.bin
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/emoji_kw.txt
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/emoji_words.txt
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/fonts/TiroBangla.ttf
+        buildPhase: resources
+    dependencies:
+      - package: MatraKiCore
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: মাত্রা-কী
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [TiroBangla.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: bn-BD
+            RequestsOpenAccess: true
+    entitlements:
+      path: Keyboard/MatraKiKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.sojib.matraki]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sojib.matraki.keyboard
+        APPLICATION_EXTENSION_API_ONLY: YES
+schemes:
+  MatraKi:
+    build:
+      targets:
+        MatraKi: all
+        MatraKiKeyboard: all
+    run:
+      config: Debug

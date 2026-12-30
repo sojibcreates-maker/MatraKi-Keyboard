@@ -1,0 +1,6 @@
+MatraKi.xcodeproj/
+build/
+DerivedData/
+Packages/MatraKiCore/.build/
+Packages/MatraKiCore/.swiftpm/
+*.ipa

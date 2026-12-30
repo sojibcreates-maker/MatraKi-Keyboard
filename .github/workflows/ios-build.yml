@@ -1,0 +1,80 @@
+name: iOS build
+
+# iOS port of MatraKi Keyboard (ios/): engine tests, simulator build + screenshots, and an UNSIGNED .ipa
+# (CODE_SIGNING_ALLOWED=NO, then an ad-hoc signature that only carries the App Group entitlement so sideload tools
+# such as AltStore / Sideloadly can re-sign it with a free Apple ID). No Apple account is used here.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Engine tests (swift test)
+        run: swift test --package-path ios/Packages/MatraKiCore 2>&1 | tail -40
+
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/MatraKi.xcodeproj -scheme MatraKi -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -60
+
+      - name: Screenshots
+        run: ios/ci/shots.sh build/sim/Build/Products/Debug-iphonesimulator/MatraKi.app shots
+
+      - name: Build for device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/MatraKi.xcodeproj -scheme MatraKi -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dev \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -60
+
+      - name: Package unsigned .ipa
+        run: |
+          set -e
+          APP=build/dev/Build/Products/Release-iphoneos/MatraKi.app
+          ls "$APP/PlugIns"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          # ad-hoc signature only to carry the entitlements (App Group) for the sideload tool to re-sign
+          codesign --force --sign - --entitlements ios/Keyboard/MatraKiKeyboard.entitlements Payload/MatraKi.app/PlugIns/MatraKiKeyboard.appex
+          codesign --force --sign - --entitlements ios/App/MatraKi.entitlements Payload/MatraKi.app
+          codesign -d --entitlements - Payload/MatraKi.app || true
+          zip -qry MatraKi-ios-1.0-unsigned.ipa Payload
+          ls -la MatraKi-ios-1.0-unsigned.ipa
+          shasum -a 256 MatraKi-ios-1.0-unsigned.ipa | tee MatraKi-ios-1.0-unsigned.ipa.sha256
+          du -sh Payload/MatraKi.app Payload/MatraKi.app/PlugIns/MatraKiKeyboard.appex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matraki-ios-ipa
+          path: |
+            MatraKi-ios-1.0-unsigned.ipa
+            MatraKi-ios-1.0-unsigned.ipa.sha256
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matraki-ios-shots
+          path: shots/
