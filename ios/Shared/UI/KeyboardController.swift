@@ -46,9 +46,10 @@ final class KeyboardController: NSObject, KeysViewDelegate, CandidateBarDelegate
         let learnDir = Store.dir(writable: host.hasFullAccess)
         let (bn, en, mem) = Store.dicts(learnDir: learnDir)
         typer = Typer(mode: st.mode, bn: bn, en: en, memory: mem)
-        look = KeyboardController.makeLook(st, systemDark: systemDark)
-        bar = CandidateBar(look: look)
-        keys = KeysView(look: look)
+        let lk = KeyboardController.makeLook(st, systemDark: systemDark)
+        look = lk
+        bar = CandidateBar(look: lk)
+        keys = KeysView(look: lk)
         super.init()
         typer.target = host.target
         bar.delegate = self; keys.delegate = self
