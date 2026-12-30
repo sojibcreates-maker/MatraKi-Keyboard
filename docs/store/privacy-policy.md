@@ -16,7 +16,7 @@ Published: https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy-windows
   in Settings; MatraKi stores no audio or transcripts.
 - Installer version only: a daily version check reads GitHub (no personal
   data). The Store version has no updater.
-- Contact: sojibnothing3a@gmail.com · GitHub Issues.
+- Contact: GitHub Issues — https://github.com/sojibcreates-maker/MatraKi-Keyboard/issues
 
 ## বাংলা সংক্ষেপ
 
@@ -24,4 +24,4 @@ Published: https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy-windows
 - আপনার টাইপ করা সব লেখা কম্পিউটারেই থাকে; কী-প্রেস কখনো লগ, সংরক্ষণ বা পাঠানো হয় না।
 - শেখা শব্দ, স্নিপেট, সেটিংস, পিন করা ক্লিপবোর্ড লেখা — সব স্থানীয়; ক্লিপবোর্ড ইতিহাস শুধু মেমরিতে।
 - ভয়েস টাইপিং: মাইক চালু থাকা অবস্থায় অডিও HTTPS-এ Google-এর স্পিচ সার্ভিসে যায়; একবার অনুমতি চাওয়া হয়, সেটিংস থেকে তুলে নেওয়া যায়।
-- যোগাযোগ: sojibnothing3a@gmail.com
+- যোগাযোগ: https://github.com/sojibcreates-maker/MatraKi-Keyboard/issues
