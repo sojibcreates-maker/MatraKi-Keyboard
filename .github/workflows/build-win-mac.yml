@@ -379,20 +379,27 @@ jobs:
           # 1.6.3: input source icon (tsInputMethodIconFileKey) + app icon
           sips -s format tiff -z 32 32 data/32.png --out "$STAGE/MatraKiIM.app/Contents/Resources/matraki.tiff" >/dev/null
 
-          # diagnostics: does the unbundled build start (brew Qt)?
-          echo "== unbundled build, QT_DEBUG_PLUGINS"
-          (QT_DEBUG_PLUGINS=1 MATRAKI_V163_SHOTS="$RUNNER_TEMP/probe0" perl -e 'alarm 60; exec @ARGV' "build/src/frontend/MatraKi.app/Contents/MacOS/MatraKi" 2>&1 | grep -iE "qcocoa|cocoa|error|cannot|failed|not loaded|Library not" | head -20) || true
-
           "${QT5_PREFIX}/bin/macdeployqt" "$STAGE/MatraKi.app"
-
-          echo "== bundled (after macdeployqt, before signing)"
-          otool -L "$STAGE/MatraKi.app/Contents/PlugIns/platforms/libqcocoa.dylib" || true
-          (QT_DEBUG_PLUGINS=1 MATRAKI_V163_SHOTS="$RUNNER_TEMP/probe1" perl -e 'alarm 60; exec @ARGV' "$STAGE/MatraKi.app/Contents/MacOS/MatraKi" 2>&1 | grep -iE "qcocoa|cocoa|error|cannot|failed|not loaded|Library not" | head -20) || true
+          # 1.6.3: macdeployqt does not follow the @rpath dependencies of the
+          # Homebrew dylibs it copies (libbrotlidec -> libbrotlicommon), so
+          # the cocoa plugin failed to dlopen. Copy + relink what is missing,
+          # then fail the build if anything still would not load.
+          python3 tools/macos/bundle_deps.py "$STAGE/MatraKi.app"
+          python3 tools/macos/bundle_deps.py "$STAGE/MatraKiIM.app"
 
           # 1.6.3: ad-hoc signature (no Apple developer account), once over
-          # the whole bundle after macdeployqt.
+          # each bundle after the dependencies are final.
           codesign --force --deep --sign - "$STAGE/MatraKi.app"
           codesign --force --deep --sign - "$STAGE/MatraKiIM.app"
+          python3 tools/macos/bundle_deps.py "$STAGE/MatraKi.app" --check
+          # the bundled app must start: the cocoa platform plugin has to load
+          OUT="$(MATRAKI_V163_SHOTS="$RUNNER_TEMP/probe" perl -e 'alarm 90; exec @ARGV' "$STAGE/MatraKi.app/Contents/MacOS/MatraKi" 2>&1 || true)"
+          echo "$OUT" | tail -15
+          if echo "$OUT" | grep -q "Could not load the Qt platform plugin"; then
+            QT_DEBUG_PLUGINS=1 perl -e 'alarm 60; exec @ARGV' "$STAGE/MatraKi.app/Contents/MacOS/MatraKi" 2>&1 | grep -iE "cannot load|not loaded|reason" | head -10 || true
+            echo "bundled MatraKi.app cannot load its Qt platform plugin"; exit 1
+          fi
+          ls "$RUNNER_TEMP/probe" | head -40 || true
           codesign --verify --deep --verbose=2 "$STAGE/MatraKi.app"
           codesign --verify --deep --verbose=2 "$STAGE/MatraKiIM.app"
           plutil -p "$STAGE/MatraKiIM.app/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|InputMethodConnectionName|tsInputMethodIconFileKey"
@@ -410,11 +417,6 @@ jobs:
         run: |
           mkdir -p shots
           APP="$PWD/mac_stage/MatraKi.app/Contents/MacOS/MatraKi"
-          # 1.6.3 diagnostics: can the bundled Qt load its cocoa plugin?
-          otool -L mac_stage/MatraKi.app/Contents/PlugIns/platforms/libqcocoa.dylib | head -20 || true
-          codesign -dv --verbose=2 mac_stage/MatraKi.app/Contents/PlugIns/platforms/libqcocoa.dylib 2>&1 | head -8 || true
-          QT_DEBUG_PLUGINS=1 "$APP" --version 2>&1 | tail -5 || true
-          QT_DEBUG_PLUGINS=1 MATRAKI_V163_SHOTS="$PWD/shots/probe" "$APP" 2>&1 | grep -iE "cocoa|error|cannot|failed|not" | head -30 || true
           # 1) the app's own renders (real Cocoa widgets, grabbed off screen)
           MATRAKI_V163_SHOTS="$PWD/shots/render" "$APP" || true
           # 2) a live screen capture of the running app
