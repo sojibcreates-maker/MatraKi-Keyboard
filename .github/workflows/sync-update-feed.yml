@@ -10,8 +10,10 @@ permissions:
 
 jobs:
   update-feed:
-    # android-v* releases have their own feed (android/update.json); they must not rewrite the desktop feed
-    if: ${{ !startsWith(github.event.release.tag_name, 'android-') }}
+    # Only plain vX.Y.Z desktop releases move the desktop feed: android-*,
+    # ios-* and lite-* releases have their own feeds (1.6.3: ios-v1.0 and
+    # lite-v1.0 had rewritten the Windows entry / latest_version).
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -35,6 +37,8 @@ jobs:
               data = json.load(f)
 
           tag = os.environ.get("TAG_NAME", "").strip()
+          if tag and not re.match(r"^[vV]\d+\.\d+(\.\d+)?$", tag):
+              raise SystemExit(f"{tag} is not a desktop release tag; feed left as it is")
           ver = re.sub(r"^[vV]", "", tag) if tag else data.get("latest_version", "1.0.0")
           title = os.environ.get("REL_NAME", "").strip() or f"MatraKi v{ver}"
           rel_url = os.environ.get("REL_URL", "").strip() or "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest"
@@ -95,7 +99,7 @@ jobs:
                   with urllib.request.urlopen(req, timeout=30) as response:
                       releases = json.load(response)
                   for r in releases:
-                      if r.get("draft") or r.get("prerelease") or r.get("tag_name", "").startswith("android-"):
+                      if r.get("draft") or r.get("prerelease") or not re.match(r"^[vV]\d", r.get("tag_name", "")):
                           continue
                       names = {a.get("name", "").lower(): a.get("browser_download_url", "") for a in r.get("assets", [])}
                       def find(suffix, arch):

@@ -56,6 +56,7 @@
 #include <QDialog>
 #include <QFrame>
 #include "TopBar.h"
+#include "PlatformBridge.h"
 #include "Layout.h"
 #include "Settings.h"
 #include "FileSystem.h"
@@ -147,9 +148,10 @@ TopBar::TopBar(QWidget *parent) :
   }
   connect(buttonMode, &QPushButton::clicked, this, &TopBar::toggleLanguage);
 #ifndef _WIN32
-  /* Linux/macOS switch with the system input method; the button only
-     appears in the developer previews there. */
-  buttonMode->setVisible(!qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS") || !qEnvironmentVariableIsEmpty("MATRAKI_V160_SHOTS"));
+  /* 1.6.3: Linux/macOS switch the system input method (fcitx5 / IBus /
+     macOS Input Sources) from the bar when it can be controlled. */
+  buttonMode->setVisible(PlatformBridge::imeControlAvailable() || !qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS") ||
+                         !qEnvironmentVariableIsEmpty("MATRAKI_V160_SHOTS"));
 #endif
   setupCompactBar();
 
@@ -209,6 +211,24 @@ TopBar::TopBar(QWidget *parent) :
   /* Ctrl+Shift+Space (configurable): voice typing from any application. */
   voiceHotkey = new GlobalHotkey(this);
   connect(voiceHotkey, &GlobalHotkey::activated, this, &TopBar::toggleVoiceTypingHotkey);
+#else
+  /* 1.6.3 Linux / macOS: the typing engine is fcitx5 / IBus / MatraKiIM.
+     The bar follows its state (Bangla = MatraKi is the active input
+     method) and switches it; shortcuts use X11 grabs / Carbon hot keys. */
+  imePoll_ = new QTimer(this);
+  imePoll_->setInterval(900);
+  connect(imePoll_, &QTimer::timeout, this, &TopBar::pollImeState);
+  if (PlatformBridge::imeControlAvailable() && qEnvironmentVariableIsEmpty("MATRAKI_V163_SHOTS")) {
+    imePoll_->start();
+    pollImeState();
+  }
+  voiceHotkey = new GlobalHotkey(this);
+  connect(voiceHotkey, &GlobalHotkey::activated, this, &TopBar::toggleVoiceTypingHotkey);
+  QTimer::singleShot(4000, this, [this]() {
+    const QString hint = PlatformBridge::setupHint();
+    if (!hint.isEmpty() && tray && qEnvironmentVariableIsEmpty("MATRAKI_V163_SHOTS"))
+      tray->showMessage(QStringLiteral("MatraKi"), hint, QSystemTrayIcon::Information, 10000);
+  });
 #endif
   /* Direct voice typing: created up front (cheap: no audio until used). */
   directVoice = new DirectVoiceTyping(this);
@@ -273,6 +293,11 @@ void TopBar::SetupTopBar() {
   this->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
   this->setAttribute(Qt::WA_TranslucentBackground);
   this->setAttribute(Qt::WA_ShowWithoutActivating);
+#ifndef _WIN32
+  /* 1.6.3: X11 sticky / no-focus hints, macOS non-activating NSPanel on
+     every Space. After show(), when the native window exists. */
+  QTimer::singleShot(0, this, [this]() { WinIntegration::makeNonActivating(this); });
+#endif
 
   QScreen *scr = QGuiApplication::screenAt(gSettings->getTopBarWindowPosition());
   if (!scr) scr = QGuiApplication::primaryScreen();
@@ -500,8 +525,9 @@ void TopBar::setupCompactBar() {
   cfg_ = TopBarConfig::load(VoiceSettings::store(), dpiPercent());
   compactMode_ = cfg_.mode == QLatin1String("compact");
 #ifndef _WIN32
-  modeAvailable_ = !qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS") || !qEnvironmentVariableIsEmpty("MATRAKI_V160_SHOTS") ||
-                   !qEnvironmentVariableIsEmpty("MATRAKI_V162_SHOTS");
+  modeAvailable_ = PlatformBridge::imeControlAvailable() || !qEnvironmentVariableIsEmpty("MATRAKI_UI_SHOTS") ||
+                   !qEnvironmentVariableIsEmpty("MATRAKI_V160_SHOTS") || !qEnvironmentVariableIsEmpty("MATRAKI_V162_SHOTS") ||
+                   !qEnvironmentVariableIsEmpty("MATRAKI_V163_SHOTS");
 #endif
   auto *root = qobject_cast<QBoxLayout *>(ui->centralwidget->layout());
   if (!root) return;
@@ -1117,6 +1143,16 @@ void TopBar::SetupTrayIcon() {
   /* Bangla/English first in the menu. */
   trayMenu->removeAction(trayMenuBangla);
   trayMenu->insertAction(trayMenuRestore, trayMenuBangla);
+#else
+  if (PlatformBridge::imeControlAvailable()) {
+    trayMenuBangla = trayMenu->addAction(QStringLiteral("বাংলা টাইপিং (মাত্রা-কী)"));
+    trayMenuBangla->setCheckable(true);
+    connect(trayMenuBangla, &QAction::triggered, this, [this](bool on) {
+      if (on != modeBangla_) toggleLanguage();
+    });
+    trayMenu->removeAction(trayMenuBangla);
+    trayMenu->insertAction(trayMenuRestore, trayMenuBangla);
+  }
 #endif
 
   trayMenuVoice = trayMenu->addAction(QStringLiteral("ভয়েস টাইপিং"));
@@ -1162,6 +1198,15 @@ void TopBar::SetupTrayIcon() {
     WinIntegration::setAutoStart(on);
     updateTrayState();
   });
+#else
+  if (WinIntegration::autoStartSupported()) {
+    trayMenuAutoStart = trayMenu->addAction(QStringLiteral("লগইন করলে মাত্রা-কী চালু করুন"));
+    trayMenuAutoStart->setCheckable(true);
+    connect(trayMenuAutoStart, &QAction::triggered, this, [this](bool on) {
+      WinIntegration::setAutoStart(on);
+      updateTrayState();
+    });
+  }
 #endif
 
   trayMenu->addSeparator();
@@ -1219,14 +1264,16 @@ void TopBar::updateTrayState() {
   if (trayMenuClipboard) trayMenuClipboard->setText(withKey(QStringLiteral("ক্লিপবোর্ড ইতিহাস"), FeatureSettings::Tool::Clipboard));
   if (trayMenuSymbols) trayMenuSymbols->setText(withKey(QStringLiteral("ইমোজি ও বাংলা চিহ্ন"), FeatureSettings::Tool::Symbols));
   if (trayMenuOsk) trayMenuOsk->setText(withKey(QStringLiteral("অন-স্ক্রিন কীবোর্ড"), FeatureSettings::Tool::OnScreenKeyboard));
+#else
+  if (trayMenuBangla) trayMenuBangla->setChecked(modeBangla_);
+  if (trayMenuAutoStart) trayMenuAutoStart->setChecked(WinIntegration::isAutoStartEnabled());
+  if (PlatformBridge::imeControlAvailable()) mode = modeBangla_ ? QStringLiteral("বাংলা") : QStringLiteral("English");
 #endif
   const bool direct = directVoice && directVoice->isActive();
   const bool listening = direct || (voiceDialog && voiceDialog->isRecording());
   if (trayMenuVoice) {
     QString label = direct ? QStringLiteral("ভয়েস টাইপিং থামান") : QStringLiteral("ভয়েস টাইপিং");
-#ifdef _WIN32
-    label += QStringLiteral("  (%1)").arg(VoiceSettings::hotkey());
-#endif
+    if (voiceHotkey && voiceHotkey->isRegistered()) label += QStringLiteral("  (%1)").arg(VoiceSettings::hotkey());
     trayMenuVoice->setText(label);
   }
   if (tray) {
@@ -1281,7 +1328,6 @@ void TopBar::toggleVoice() {
 }
 
 void TopBar::reloadVoiceSettings() {
-#ifdef _WIN32
   if (voiceHotkey) {
     unsigned int mods = 0, vk = 0;
     if (!VoiceSettings::parseHotkey(VoiceSettings::hotkey(), &mods, &vk)) {
@@ -1289,16 +1335,14 @@ void TopBar::reloadVoiceSettings() {
       vk = 0x20;
     }
     if (!voiceHotkey->registerHotkey(mods, vk)) {
-      qWarning("MatraKi: the voice typing shortcut is already used by another application");
+      qWarning("MatraKi: the voice typing shortcut is already used by another application (or the session has no global shortcuts)");
     }
   }
-#endif
   const QString tip = QStringLiteral("ভয়েস টাইপিং — কার্সরের জায়গায় বলে লিখুন");
-#ifdef _WIN32
-  ui->buttonVoice->setToolTip(tip + QStringLiteral(" (%1)").arg(VoiceSettings::hotkey()));
-#else
-  ui->buttonVoice->setToolTip(tip);
-#endif
+  if (voiceHotkey && voiceHotkey->isRegistered())
+    ui->buttonVoice->setToolTip(tip + QStringLiteral(" (%1)").arg(VoiceSettings::hotkey()));
+  else
+    ui->buttonVoice->setToolTip(tip);
   updateTrayState();
 }
 
@@ -1362,6 +1406,7 @@ void TopBar::reloadToolSettings() {
     WinInputEngine::instance().setCandidatesVertical(FeatureSettings::candidatesVertical());
   }
   if (buttonMode) updateModeUi(WinInputEngine::instance().isBanglaMode());
+#endif
   if (toolHotkeys.isEmpty()) {
     for (int i = 0; i < int(FeatureSettings::Tool::Count); ++i) {
       auto *hk = new GlobalHotkey(this);
@@ -1391,13 +1436,17 @@ void TopBar::reloadToolSettings() {
     }
     if (!toolHotkeys[i]->registerHotkey(mods, vk)) failed << key;
   }
+#ifndef _WIN32
+  /* Wayland has no global shortcuts for apps: nothing "failed", the
+     desktop's keyboard settings run `matraki-gui --voice` etc. instead. */
+  if (!PlatformBridge::hotkeysSupported()) failed.clear();
+#endif
   if (!failed.isEmpty() && tray) {
     tray->showMessage(QStringLiteral("MatraKi"),
                       QStringLiteral("এই শর্টকাট অন্য প্রোগ্রাম নিয়ে রেখেছে: %1 — সেটিংসে বদলে নিন।")
                           .arg(failed.join(QStringLiteral(", "))),
                       QSystemTrayIcon::Warning, 8000);
   }
-#endif
   /* The logo menu shows each tool's shortcut as its hint. */
   auto setMeta = [](QAction *a, FeatureSettings::Tool t) {
     if (auto *wa = qobject_cast<QWidgetAction *>(a)) {
@@ -1448,9 +1497,14 @@ OnScreenKeyboard *TopBar::ensureOsk() {
 #ifdef _WIN32
       WinInputEngine::instance().injectKey(vk, shift, text);
 #else
-      Q_UNUSED(vk);
-      Q_UNUSED(shift);
-      Q_UNUSED(text);
+      /* 1.6.3: the key goes to the focused app as a real key press, so
+         fcitx5 / IBus / MatraKiIM turn it into Bangla with the chosen
+         layout; AltGr characters are pasted as text. */
+      if (!text.isEmpty()) WinIntegration::typeUnicodeText(text);
+      else if (!PlatformBridge::sendKey(vk, shift))
+        Toast::show(QStringLiteral("অন-স্ক্রিন কীবোর্ড চাপ পাঠাতে পারছে না — %1")
+                        .arg(PlatformBridge::isWayland() ? QStringLiteral("Wayland-এ wtype বা ydotool ইনস্টল করুন")
+                                                         : QStringLiteral("macOS: Accessibility অনুমতি দিন")));
 #endif
     });
     connect(osk_, &OnScreenKeyboard::visibilityChanged, this, [this](bool on) {
@@ -1637,7 +1691,43 @@ void TopBar::toggleLanguage() {
 #ifdef _WIN32
   WinInputEngine::instance().setBanglaMode(!WinInputEngine::instance().isBanglaMode());
 #else
-  updateModeUi(!modeBangla_);
+  const bool want = !modeBangla_;
+  if (PlatformBridge::imeControlAvailable() && qEnvironmentVariableIsEmpty("MATRAKI_V163_SHOTS")) {
+    if (!PlatformBridge::setImeActive(want)) {
+      const QString hint = PlatformBridge::setupHint();
+      Toast::show(hint.isEmpty() ? QStringLiteral("ইনপুট মেথড বদলানো গেল না") : hint);
+      return;
+    }
+    /* The real state comes back with the next poll. */
+    QTimer::singleShot(350, this, &TopBar::pollImeState);
+  }
+  updateModeUi(want);
+  updateTrayState();
+#endif
+}
+
+void TopBar::handleCommand(const QString &command) {
+  const QString c = command.trimmed().toLower();
+  if (c == QLatin1String("voice")) toggleVoiceTypingHotkey();
+  else if (c == QLatin1String("osk")) toggleOnScreenKeyboard();
+  else if (c == QLatin1String("settings")) on_buttonSettings_clicked();
+  else if (c == QLatin1String("toggle")) toggleLanguage();
+  else if (c == QLatin1String("bangla")) { if (!modeBangla_) toggleLanguage(); }
+  else if (c == QLatin1String("english")) { if (modeBangla_) toggleLanguage(); }
+  else if (c == QLatin1String("clipboard")) openClipboardHistory();
+  else if (c == QLatin1String("symbols")) openSymbolPicker();
+  else if (c == QLatin1String("hide")) setVisible(false);
+  else if (c == QLatin1String("quit")) on_buttonShutdown_clicked();
+  else restoreFromTray();
+}
+
+void TopBar::pollImeState() {
+#ifndef _WIN32
+  PlatformBridge::queryImeActive(this, [this](int st) {
+    if (st < 0 || (st == 1) == modeBangla_) return;
+    updateModeUi(st == 1);
+    updateTrayState();
+  });
 #endif
 }
 

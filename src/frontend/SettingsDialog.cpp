@@ -191,7 +191,11 @@ void SettingsDialog::buildToggles() {
      General card. */
   if (WinIntegration::autoStartSupported()) {
     const int row = ui->gridLayout->rowCount();
+#ifdef _WIN32
     QLabel *lbl = new QLabel(QStringLiteral("Windows চালু হলে মাত্রা-কী চালু করুন (Start with Windows)"), this);
+#else
+    QLabel *lbl = new QLabel(QStringLiteral("লগইন করলে মাত্রা-কী চালু করুন (Start at login)"), this);
+#endif
     lbl->setWordWrap(true);
     QWidget *slot = new QWidget(this);
     slot->setMinimumSize(38, 22);

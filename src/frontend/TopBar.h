@@ -105,6 +105,8 @@ public:
 public slots:
   /* Show the toolbar again (tray click, second launch). */
   void restoreFromTray();
+  /* 1.6.3: command from a second launch (matraki-gui --voice …). */
+  void handleCommand(const QString &command);
 
   /* Open the voice typing panel / start-stop it from the global hotkey. */
   void openVoiceTyping();
@@ -214,6 +216,9 @@ private:
   void updateModeUi(bool bangla);
   QIcon trayIconFor(bool bangla) const;
   QTimer *updateTimer_ = nullptr;
+  /* 1.6.3 Linux / macOS: follows the system input method's state. */
+  QTimer *imePoll_ = nullptr;
+  void pollImeState();
   QString currentApp_;
   bool autoSwitching_ = false;
   void onForegroundApp(quintptr hwnd);

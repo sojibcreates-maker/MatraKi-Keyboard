@@ -1,7 +1,30 @@
 [Desktop Entry]
-Name=MatraKi
-Comment=An OpenSource, Unicode compliant Bengali Input Method.
-Exec=@PROJECT_DATADIR@/matraki-gui %f
-Icon=matraki-keyboard
 Type=Application
-Categories=Utility;Application;
+Name=MatraKi Keyboard
+Name[bn]=মাত্রা-কী কীবোর্ড
+GenericName=Bangla Keyboard
+GenericName[bn]=বাংলা কীবোর্ড
+Comment=Bangla typing: top bar, on-screen keyboard, voice typing and settings
+Comment[bn]=বাংলা লেখা: টপবার, অন-স্ক্রিন কীবোর্ড, ভয়েস টাইপিং ও সেটিংস
+Exec=@PROJECT_DATADIR@/matraki-gui
+Icon=matraki-keyboard
+Terminal=false
+Categories=Utility;
+Keywords=Bangla;Bengali;Keyboard;MatraKi;Avro;Probhat;IME;fcitx;
+StartupNotify=false
+Actions=Voice;Osk;Settings;
+
+[Desktop Action Voice]
+Name=Voice typing
+Name[bn]=ভয়েস টাইপিং
+Exec=@PROJECT_DATADIR@/matraki-gui --voice
+
+[Desktop Action Osk]
+Name=On-screen keyboard
+Name[bn]=অন-স্ক্রিন কীবোর্ড
+Exec=@PROJECT_DATADIR@/matraki-gui --osk
+
+[Desktop Action Settings]
+Name=Settings
+Name[bn]=সেটিংস
+Exec=@PROJECT_DATADIR@/matraki-gui --settings

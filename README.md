@@ -51,24 +51,17 @@ Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the 
 
 ## 📥 Download MatraKi
 
-Desktop **v1.2.0** · Android **v3.23** · all builds are free.
+Desktop **v1.6.3** (Windows · macOS · Linux) · Android: see the Android section · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
 | **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.23.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.23) |
-| **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe) |
-| **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-x86_64.zip) |
-| **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.2.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg) |
-| **Ubuntu / Debian / Deepin / Mint / Pop!_OS** | **Native Debian Package (`.deb`)** | **64-bit** (amd64) | [**matraki-keyboard_1.2.0_amd64.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb) |
-| **Ubuntu / Debian / Deepin / Mint / Pop!_OS** | **Native Debian Package (`.deb`)** | **32-bit** (i386) | [**matraki-keyboard_1.2.0_i386.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_i386.deb) |
-| **Universal Linux (Any Distro)** | **Standalone AppImage (`.AppImage`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-x86_64.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage) |
-| **Universal Linux (Any Distro)** | **Standalone AppImage (`.AppImage`)** | **32-bit** (i386) | [**MatraKi-Keyboard-1.2.0-i386.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-i386.AppImage) |
-| **Fedora / RHEL / openSUSE / CentOS** | **RPM Package (`.rpm`)** | **64-bit** (x86_64) | [**matraki-keyboard-1.2.0-1.x86_64.rpm**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm) |
-| **Arch Linux / Manjaro / Generic Portable** | **Portable Tarball (`.tar.gz`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz) |
-| **Arch Linux / Manjaro / Generic Portable** | **Portable Tarball (`.tar.gz`)** | **32-bit** (i386) | [**MatraKi-Keyboard-1.2.0-linux-i386.tar.gz**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-i386.tar.gz) |
-| **Universal Linux Source** | **Tarball (`.tar.gz`)** | **Source** | [**matraki-keyboard-1.2.0.tar.gz**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0.tar.gz) |
-| **Pre-compiled Standalone Binary** | **ELF Executable** | **x86_64** | [**matraki-gui**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-gui) |
-| **Pre-compiled Fcitx5 Shared Library** | **Shared Object (`.so`)** | **x86_64** | [**matraki.so**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki.so) |
+| **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.6.3-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-windows-setup.exe) |
+| **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.6.3-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-windows-x86_64.zip) |
+| **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.6.3-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-macos.dmg) |
+| **Deepin 23 / Ubuntu 22.04+ / Debian 12+ / Mint 21+** | **Debian Package (`.deb`, fcitx5 + IBus)** | **64-bit** (amd64) | [**matraki-keyboard_1.6.3_amd64.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/matraki-keyboard_1.6.3_amd64.deb) |
+| **Universal Linux (glibc 2.35+)** | **AppImage (`.AppImage`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.6.3-x86_64.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-x86_64.AppImage) |
+| **Fedora 39+** | **RPM Package (`.rpm`)** | **64-bit** (x86_64) | [**matraki-keyboard-1.6.3-1.x86_64.rpm**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/matraki-keyboard-1.6.3-1.x86_64.rpm) |
 
 ---
 
@@ -213,45 +206,47 @@ Voice typing asks once before it is turned on:
 ## 🚀 Installation Guide
 
 ### Windows 10 / 11
-1. Download **[MatraKi-Keyboard-1.2.0-windows-setup.exe](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-windows-setup.exe)** (or the portable `.zip` and extract it).
+1. Download **[MatraKi-Keyboard-1.6.3-windows-setup.exe](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-windows-setup.exe)** (or the portable `.zip` and extract it).
 2. Run the installer and start MatraKi. It works system-wide; press `Ctrl + Space` to switch between Bangla and English.
 
 ### macOS 11+
-1. Download **[MatraKi-Keyboard-1.2.0-macos.dmg](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-macos.dmg)** and open it.
-2. Install MatraKi as an input method, then add it under **System Settings → Keyboard → Input Sources**.
+1. Download **[MatraKi-Keyboard-1.6.3-macos.dmg](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-macos.dmg)** and open it.
+2. Right-click **Install MatraKi.command** › Open (the build is ad-hoc signed, so Gatekeeper asks once). It copies the input method to `~/Library/Input Methods` and the app to Applications.
+3. Add it under **System Settings → Keyboard → Input Sources → + → Bengali → MatraKi**. For the on-screen keyboard allow MatraKi under **Privacy & Security → Accessibility**. Full steps: *Install Guide* in the dmg.
 
 ### Android 7.0+
 See [MatraKi for Android](#-matraki-for-android--bangla-keyboard-apk) above.
 
-### Linux Option 1: Debian / Ubuntu / Linux Mint / Deepin (`.deb`)
+### Linux Option 1: Deepin 23 / Ubuntu / Debian / Linux Mint (`.deb`)
 ```bash
-# Download the .deb package
-wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard_1.2.0_amd64.deb
+wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/matraki-keyboard_1.6.3_amd64.deb
+sudo apt install -y ./matraki-keyboard_1.6.3_amd64.deb
+fcitx5 -r &   # or log out and in
+```
+Then add **MatraKi** as an input method (Deepin: Control Center › Keyboard › Input Methods; elsewhere: Fcitx 5 Configuration › Input Method). IBus users: `ibus restart`, then Settings › Keyboard › Input Sources › Bengali › MatraKi. Start **MatraKi Keyboard** from the app menu for the top bar, on-screen keyboard and voice typing.
 
-# Install with apt
-sudo apt install -y ./matraki-keyboard_1.2.0_amd64.deb
+### Linux Option 2: AppImage (any distro with glibc 2.35+)
+```bash
+wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-x86_64.AppImage
+chmod +x MatraKi-Keyboard-1.6.3-x86_64.AppImage
+./MatraKi-Keyboard-1.6.3-x86_64.AppImage --install-engine   # once: puts the fcitx5 engine in place (asks for your password)
+./MatraKi-Keyboard-1.6.3-x86_64.AppImage
 ```
 
-### Linux Option 2: Standalone Portable AppImage (All Linux Distros)
+### Linux Option 3: Fedora (`.rpm`)
 ```bash
-wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-x86_64.AppImage
-chmod +x MatraKi-Keyboard-1.2.0-x86_64.AppImage
-./MatraKi-Keyboard-1.2.0-x86_64.AppImage
+sudo dnf install https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/matraki-keyboard-1.6.3-1.x86_64.rpm
 ```
 
-### Linux Option 3: Fedora / RHEL / CentOS / openSUSE (`.rpm`)
-```bash
-sudo rpm -i https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/matraki-keyboard-1.2.0-1.x86_64.rpm
-```
-
-### Linux Option 4: Arch Linux & Generic Portable Tarball (`.tar.gz`)
-1. Download **[MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.2.0/MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz)**.
-2. Extract and run:
-```bash
-tar -xzf MatraKi-Keyboard-1.2.0-linux-x86_64.tar.gz
-cd MatraKi-Keyboard-1.2.0-linux-x86_64
-./matraki-gui
-```
+### Linux: what works where (1.6.3)
+| Feature | X11 (Deepin default) | Wayland |
+| :--- | :--- | :--- |
+| Typing engine (fcitx5 / IBus, all layouts, suggestions) | ✅ | ✅ |
+| Top bar (floating, docking, auto-hide, themes) | ✅ | ✅ via XWayland (the app forces it) |
+| বাংলা / English button (switches fcitx5 / IBus) | ✅ | ✅ |
+| On-screen keyboard typing | ✅ XTest | needs `wtype` or `ydotool`; otherwise only XWayland apps |
+| Global shortcuts (voice, OSK, clipboard …) | ✅ X11 key grabs | ❌ — bind `matraki-gui --voice` / `--osk` / `--toggle` in the desktop's shortcut settings |
+| Voice typing, clipboard history, emoji, Settings, backup, word manager, layout editor | ✅ | ✅ (text is pasted; Ctrl+V must paste in the target app) |
 
 ### Linux Option 5: Build from Source
 ```bash

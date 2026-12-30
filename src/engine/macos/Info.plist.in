@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.0</string>
+    <string>@PROJECT_VERSION@</string>
     <key>CFBundleVersion</key>
-    <string>1.2.0</string>
+    <string>@PROJECT_VERSION@</string>
     <key>InputMethodConnectionName</key>
     <string>MatraKi_Connection</string>
     <key>InputMethodServerControllerClass</key>
@@ -34,6 +34,10 @@
     <array>
         <string>Beng</string>
     </array>
+    <key>tsInputMethodIconFileKey</key>
+    <string>matraki.tiff</string>
+    <key>TISInputSourceID</key>
+    <string>com.matraki.inputmethod.MatraKi</string>
     <key>TISIntendedLanguage</key>
     <string>bn</string>
 </dict>

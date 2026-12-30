@@ -10,6 +10,7 @@
 
 #include "WinIntegration.h"
 #include "ClipboardHistory.h"
+#include "PlatformBridge.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -147,7 +148,7 @@ bool autoStartSupported() {
 #ifdef _WIN32
   return true;
 #else
-  return false;
+  return PlatformBridge::autoStartSupported();
 #endif
 }
 
@@ -156,7 +157,7 @@ bool isAutoStartEnabled() {
   QSettings reg(QString::fromLatin1(kRunKey), QSettings::NativeFormat);
   return reg.contains(QString::fromLatin1(kRunValue));
 #else
-  return false;
+  return PlatformBridge::isAutoStartEnabled();
 #endif
 }
 
@@ -171,8 +172,7 @@ bool setAutoStart(bool enabled) {
   reg.sync();
   return reg.status() == QSettings::NoError;
 #else
-  Q_UNUSED(enabled);
-  return false;
+  return PlatformBridge::setAutoStart(enabled);
 #endif
 }
 
@@ -287,13 +287,8 @@ bool sendPasteShortcut() {
   key(VK_CONTROL, true);
 
   return SendInput(n, inputs, sizeof(INPUT)) == n;
-#elif defined(__APPLE__)
-  return false;
 #else
-  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
-  return QProcess::startDetached(QStringLiteral("xdotool"),
-                                 {QStringLiteral("key"), QStringLiteral("--clearmodifiers"),
-                                  QStringLiteral("ctrl+v")});
+  return PlatformBridge::sendPaste();
 #endif
 }
 
@@ -317,13 +312,13 @@ bool typeUnicodeText(const QString &text) {
     inputs.push_back(keyInput(0, c.unicode(), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
   }
   return sendAll(inputs);
-#elif defined(__APPLE__)
-  return false;
 #else
-  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
-  return QProcess::startDetached(QStringLiteral("xdotool"),
-                                 {QStringLiteral("type"), QStringLiteral("--clearmodifiers"),
-                                  QStringLiteral("--delay"), QStringLiteral("6"), QStringLiteral("--"), text});
+  /* 1.6.3: Linux / macOS never type text key by key (ASCII would pass
+     through the MatraKi engine again and become Bangla); Enter is a key,
+     everything else goes through the clipboard. */
+  if (text == QLatin1String("\n")) return PlatformBridge::sendKey(0x0D, false);
+  if (PlatformBridge::typeText(text)) return true;
+  return pasteTextPreservingClipboard(text);
 #endif
 }
 
@@ -366,13 +361,8 @@ bool sendBackspaces(int count) {
     inputs.push_back(keyInput(VK_BACK, 0, KEYEVENTF_KEYUP));
   }
   return sendAll(inputs);
-#elif defined(__APPLE__)
-  return false;
 #else
-  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
-  return QProcess::startDetached(QStringLiteral("xdotool"),
-                                 {QStringLiteral("key"), QStringLiteral("--clearmodifiers"),
-                                  QStringLiteral("--repeat"), QString::number(count), QStringLiteral("BackSpace")});
+  return PlatformBridge::sendKeyRepeat(0x08, count);
 #endif
 }
 
@@ -468,7 +458,7 @@ bool focusIsPassword() {
   }
   return protectedField;
 #else
-  return false;
+  return PlatformBridge::secureInputActive();
 #endif
 }
 
@@ -492,6 +482,8 @@ void makeNonActivating(QWidget *window) {
   ex &= ~static_cast<LONG_PTR>(WS_EX_APPWINDOW);
   SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
   SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#else
+  PlatformBridge::makeFloatingPanel(window);
 #endif
 }
 
@@ -572,12 +564,8 @@ bool sendCopyShortcut() {
   inputs.push_back(keyInput('C', 0, KEYEVENTF_KEYUP));
   inputs.push_back(keyInput(VK_CONTROL, 0, KEYEVENTF_KEYUP));
   return sendAll(inputs);
-#elif defined(__APPLE__)
-  return false;
 #else
-  if (QStandardPaths::findExecutable(QStringLiteral("xdotool")).isEmpty()) return false;
-  return QProcess::startDetached(QStringLiteral("xdotool"),
-                                 {QStringLiteral("key"), QStringLiteral("--clearmodifiers"), QStringLiteral("ctrl+c")});
+  return PlatformBridge::sendCopy();
 #endif
 }
 
@@ -690,9 +678,11 @@ bool GlobalHotkey::registerHotkey(unsigned int modifiers, unsigned int virtualKe
   registered_ = RegisterHotKey(nullptr, id_, modifiers | MOD_NOREPEAT, virtualKey) != FALSE;
   return registered_;
 #else
-  Q_UNUSED(modifiers);
-  Q_UNUSED(virtualKey);
-  return false;
+  /* 1.6.3: X11 (XGrabKey) and macOS (Carbon hot keys); Wayland returns 0. */
+  unregisterHotkey();
+  platformId_ = PlatformBridge::registerHotkey(modifiers, virtualKey, [this]() { emit activated(); });
+  registered_ = platformId_ > 0;
+  return registered_;
 #endif
 }
 
@@ -701,6 +691,9 @@ void GlobalHotkey::unregisterHotkey() {
   if (registered_) {
     UnregisterHotKey(nullptr, id_);
   }
+#else
+  if (platformId_) PlatformBridge::unregisterHotkey(platformId_);
+  platformId_ = 0;
 #endif
   registered_ = false;
 }

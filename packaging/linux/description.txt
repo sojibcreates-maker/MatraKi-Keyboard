@@ -1,0 +1,2 @@
+MatraKi (মাত্রা-কী) is a Bangla keyboard for Linux: an fcitx5 add-on and an IBus engine with Avro-style phonetic typing and the fixed layouts Probhat, National (Jatiya), Munir Optima, Borno, Avro Easy, Bijoy (Unicode), Unijoy and InScript, plus smart suggestions, a personal word list, snippets and next-word learning.
+The MatraKi Keyboard app adds a floating top bar, an on-screen keyboard with 17 themes, voice typing, a backup tool, a word manager, a layout editor and settings pages.

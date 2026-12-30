@@ -1,4 +1,4 @@
-name: Build & Publish Windows + macOS
+name: Build & Publish Windows + macOS + Linux
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "GitHub Release tag to attach builds to (e.g. v1.4.0)"
         required: false
-        default: "v1.6.2"
+        default: "v1.6.3"
       msix_identity_name:
         description: "MSIX Identity Name from Partner Center (empty = repo variable MSIX_IDENTITY_NAME or placeholder)"
         required: false
@@ -31,8 +31,8 @@ permissions:
 
 jobs:
   build-windows:
-    # desktop builds only: android-v* releases carry the Android APK, not Windows/macOS packages
-    if: ${{ github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'android-') }}
+    # desktop builds only for plain vX.Y.Z tags (android-, ios-, lite- releases have their own workflows)
+    if: ${{ (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')) || (github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.release_tag || 'v', 'v')) }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -253,7 +253,7 @@ jobs:
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.2' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
         shell: pwsh
         run: |
           # 1.5.0: SHA-256 of every Windows package; the in-app auto-updater
@@ -283,7 +283,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.2' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
         run: |
           python3 - << 'EOF'
           import json, os, re, urllib.request
@@ -337,8 +337,8 @@ jobs:
           git diff --cached --quiet || (git commit -m "chore(release): Windows update feed for ${{ github.event.release.tag_name || github.event.inputs.release_tag }}" && (git push origin main || (git pull --rebase origin main && git push origin main)))
 
   build-macos:
-    # desktop builds only: android-v* releases carry the Android APK, not Windows/macOS packages
-    if: ${{ github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'android-') }}
+    # desktop builds only for plain vX.Y.Z tags (android-, ios-, lite- releases have their own workflows)
+    if: ${{ (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')) || (github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.release_tag || 'v', 'v')) }}
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -362,7 +362,7 @@ jobs:
             -DZSTD_LIBRARIES="${ZSTD_PREFIX}/lib/libzstd.dylib"
           make -j4
 
-      - name: Package macOS .dmg
+      - name: Package macOS .dmg (ad-hoc signed, install guide)
         run: |
           VER="$(tr -d '[:space:]' < version.txt)"
           QT5_PREFIX="$(brew --prefix qt@5)"
@@ -376,26 +376,212 @@ jobs:
           mkdir -p "$STAGE/MatraKiIM.app/Contents/Resources/data"
           cp -f data/*.json "$STAGE/MatraKi.app/Contents/Resources/data/"
           cp -f data/*.json "$STAGE/MatraKiIM.app/Contents/Resources/data/"
+          # 1.6.3: input source icon (tsInputMethodIconFileKey) + app icon
+          sips -s format tiff -z 32 32 data/32.png --out "$STAGE/MatraKiIM.app/Contents/Resources/matraki.tiff" >/dev/null
 
           "${QT5_PREFIX}/bin/macdeployqt" "$STAGE/MatraKi.app"
 
-          cat << 'EOF' > "$STAGE/Install MatraKi Input Method.command"
-          #!/bin/bash
-          DIR="$(cd "$(dirname "$0")" && pwd)"
-          mkdir -p "$HOME/Library/Input Methods"
-          rm -rf "$HOME/Library/Input Methods/MatraKiIM.app"
-          cp -R "$DIR/MatraKiIM.app" "$HOME/Library/Input Methods/MatraKiIM.app"
-          cp -R "$DIR/MatraKi.app" "/Applications/MatraKi.app" 2>/dev/null || cp -R "$DIR/MatraKi.app" "$HOME/Applications/MatraKi.app"
-          echo "MatraKi installed! Open System Settings -> Keyboard -> Input Sources -> '+' -> Bengali -> MatraKi."
-          EOF
-          chmod +x "$STAGE/Install MatraKi Input Method.command"
+          # 1.6.3: ad-hoc signatures (no Apple developer account): every
+          # nested framework / plugin first, then the bundles.
+          find "$STAGE/MatraKi.app/Contents" \( -name "*.dylib" -o -name "*.framework" \) -prune -print0 | xargs -0 -I{} codesign --force --sign - "{}" || true
+          codesign --force --deep --sign - "$STAGE/MatraKi.app"
+          codesign --force --deep --sign - "$STAGE/MatraKiIM.app"
+          codesign --verify --deep --verbose=2 "$STAGE/MatraKi.app"
+          codesign --verify --deep --verbose=2 "$STAGE/MatraKiIM.app"
+          plutil -p "$STAGE/MatraKiIM.app/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|InputMethodConnectionName|tsInputMethodIconFileKey"
+          grep -q "$VER" "$STAGE/MatraKiIM.app/Contents/Info.plist" || { echo "IM version is not $VER"; exit 1; }
 
+          cp packaging/macos/Install-MatraKi.command "$STAGE/Install MatraKi.command"
+          chmod +x "$STAGE/Install MatraKi.command"
+          cp "packaging/macos/Install Guide - ইনস্টল নির্দেশিকা.txt" "$STAGE/"
           ln -s /Applications "$STAGE/Applications"
           hdiutil create -volname "MatraKi Keyboard $VER" -srcfolder "$STAGE" -ov -format UDZO "artifacts/MatraKi-Keyboard-${VER}-macos.dmg"
+          cd artifacts && shasum -a 256 "MatraKi-Keyboard-${VER}-macos.dmg" > "MatraKi-Keyboard-${VER}-macos-SHA256SUMS.txt" && cat *SHA256SUMS.txt
+
+      - name: macOS screenshots (top bar, on-screen keyboard, settings)
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          APP="$PWD/mac_stage/MatraKi.app/Contents/MacOS/MatraKi"
+          # 1) the app's own renders (real Cocoa widgets, grabbed off screen)
+          MATRAKI_V163_SHOTS="$PWD/shots/render" "$APP" || true
+          # 2) a live screen capture of the running app
+          "$APP" > /dev/null 2>&1 &
+          sleep 8
+          "$APP" --osk || true
+          sleep 4
+          screencapture -x shots/live-topbar-osk.png || true
+          "$APP" --settings || true
+          sleep 4
+          screencapture -x shots/live-settings.png || true
+          "$APP" --quit || true
+          ls -la shots shots/render || true
+
+      - name: Upload macOS screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-shots
+          path: shots
+          if-no-files-found: ignore
 
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.2' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber
+
+  update-feed-macos:
+    # 1.6.3: macOS entry of the feed (it stayed at 1.4.0), only when the
+    # dmg is on the release.
+    needs: [build-macos, update-feed-windows]
+    if: ${{ always() && needs.build-macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update the macOS entry of the feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+        run: python3 tools/feed/update_feed.py macos
+
+  build-linux:
+    # 1.6.3: .deb + .rpm + AppImage on Ubuntu 22.04 (glibc 2.35, Qt 5.15,
+    # fcitx5 5.0) so they run on Deepin 23, Debian 12+, Ubuntu 22.04+ and
+    # Fedora 39+.
+    if: ${{ (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')) || (github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.release_tag || 'v', 'v')) }}
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:22.04
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq git curl ca-certificates file build-essential cmake ninja-build pkg-config \
+            qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev libqt5svg5-dev libzstd-dev libibus-1.0-dev \
+            libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev fcitx5-modules-dev fcitx5 \
+            libx11-dev libxtst-dev dpkg-dev rpm desktop-file-utils patchelf squashfs-tools xvfb fonts-dejavu-core
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v4
+
+      - name: Configure & build (app, fcitx5 add-on, IBus engine, tests)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_FCITX=ON -DENABLE_IBUS=ON -DMATRAKI_BUILD_TESTS=ON
+          cmake --build build -j 4
+          (cd build && ctest --output-on-failure)
+          ./build/src/frontend/matraki-gui --version
+
+      - name: fcitx5 engine smoke test (headless typing)
+        run: tools/linux/fcitx-smoke.sh build . data
+
+      - name: Package .deb and AppImage
+        run: |
+          VER="$(tr -d '[:space:]' < version.txt)"
+          mkdir -p artifacts
+          (cd build && cpack -G DEB)
+          mv build/matraki-keyboard_${VER}_amd64.deb artifacts/
+          dpkg-deb -I artifacts/matraki-keyboard_${VER}_amd64.deb
+          dpkg-deb -c artifacts/matraki-keyboard_${VER}_amd64.deb | grep -E "matraki.so|matraki-gui|ibus-matraki|avrophonetic|Probhat"
+          TOOLS_DIR="$RUNNER_TEMP/appimage-tools" packaging/linux/make-appimage.sh build . artifacts "$VER"
+
+      - name: Package .rpm (fcitx5 add-on in /usr/lib64/fcitx5)
+        run: |
+          VER="$(tr -d '[:space:]' < version.txt)"
+          cmake -S . -B build-rpm -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_FCITX=ON -DENABLE_IBUS=ON \
+            -DMATRAKI_FCITX_ADDONDIR=/usr/lib64/fcitx5
+          cmake --build build-rpm -j 4
+          (cd build-rpm && cpack -G RPM)
+          mv build-rpm/matraki-keyboard-${VER}-1.x86_64.rpm artifacts/
+          rpm -qpl artifacts/matraki-keyboard-${VER}-1.x86_64.rpm | grep -E "fcitx5|matraki-gui"
+          rpm -qpR artifacts/matraki-keyboard-${VER}-1.x86_64.rpm | head -40
+
+      - name: Linux screenshots (offscreen)
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          QT_QPA_PLATFORM=offscreen MATRAKI_V163_SHOTS="$PWD/shots" ./build/src/frontend/matraki-gui || true
+          ls shots | head -50
+
+      - name: Checksums
+        run: |
+          VER="$(tr -d '[:space:]' < version.txt)"
+          cd artifacts && sha256sum * > "MatraKi-Keyboard-${VER}-linux-SHA256SUMS.txt" && cat *SHA256SUMS.txt && ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-shots
+          path: shots
+          if-no-files-found: ignore
+
+  test-linux-deb:
+    # Install the .deb on Debian 12 (Deepin 23's base generation) and type
+    # through the installed fcitx5 add-on.
+    needs: build-linux
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Tools
+        run: apt-get update -qq && apt-get install -y -qq git ca-certificates g++ pkg-config libfcitx5core-dev libfcitx5utils-dev fcitx5-modules-dev fcitx5
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: pkgs
+      - name: apt install the .deb
+        run: |
+          apt-get install -y ./pkgs/matraki-keyboard_*_amd64.deb
+          matraki-gui --version
+          ls -la /usr/lib/x86_64-linux-gnu/fcitx5/matraki.so /usr/share/fcitx5/addon/matraki.conf /usr/share/ibus/component/matraki.xml
+          ldd /usr/lib/x86_64-linux-gnu/fcitx5/matraki.so | grep -i "not found" && exit 1 || true
+          ldd /usr/share/matraki-keyboard/matraki-gui | grep -i "not found" && exit 1 || true
+      - name: Type through the installed add-on
+        run: tools/linux/fcitx-smoke.sh /usr/lib/x86_64-linux-gnu/fcitx5/matraki.so . /usr/share/matraki-keyboard/data
+      - name: AppImage starts
+        run: |
+          chmod +x pkgs/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ./pkgs/MatraKi-Keyboard-*-x86_64.AppImage --version
+
+  publish-linux:
+    needs: [build-linux, test-linux-deb]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: artifacts
+      - name: Upload Linux Release Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+        run: gh release upload "$TAG" artifacts/* --clobber --repo "${{ github.repository }}"
+
+  update-feed-linux:
+    needs: [publish-linux, update-feed-windows]
+    if: ${{ always() && needs.publish-linux.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update the Linux entry of the feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+        run: python3 tools/feed/update_feed.py linux

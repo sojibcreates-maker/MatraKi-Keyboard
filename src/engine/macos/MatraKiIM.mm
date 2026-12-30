@@ -34,6 +34,35 @@ static std::string resolveMacDataDir() {
     return "/usr/local/share/matraki-keyboard/data";
 }
 
+/* 1.6.3: the layout picked in the MatraKi app (top bar / on-screen
+   keyboard / Settings) — QSettings("MatraKi", "Keyboard") is the
+   CFPreferences domain com.matraki.Keyboard, key "layout/path" is stored
+   as "layout.path". Same file name in our own data folder when the app's
+   absolute path is gone. */
+static std::string readLayoutPref(const std::string &dataDir) {
+    NSArray *domains = @[ @"com.matraki.Keyboard", @"com.MatraKi.Keyboard" ];
+    NSString *path = nil;
+    for (NSString *domain in domains) {
+        CFPreferencesAppSynchronize((__bridge CFStringRef)domain);
+        for (NSString *key in @[ @"layout.path", @"layout/path" ]) {
+            CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key, (__bridge CFStringRef)domain);
+            if (v) {
+                if (CFGetTypeID(v) == CFStringGetTypeID()) path = [NSString stringWithString:(__bridge NSString *)v];
+                CFRelease(v);
+            }
+            if (path) break;
+        }
+        if (path) break;
+    }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (path && [path length] > 0) {
+        if ([fm fileExistsAtPath:path]) return std::string([path UTF8String]);
+        NSString *own = [[NSString stringWithUTF8String:dataDir.c_str()] stringByAppendingPathComponent:[path lastPathComponent]];
+        if ([fm fileExistsAtPath:own]) return std::string([own UTF8String]);
+    }
+    return dataDir + "/avrophonetic.json";
+}
+
 @interface MatraKiInputController : IMKInputController {
 @private
     std::unique_ptr<MatraKi::CoreEngine> _engine;
@@ -50,11 +79,26 @@ static std::string resolveMacDataDir() {
     if (self) {
         _engine = std::make_unique<MatraKi::CoreEngine>();
         std::string dataDir = resolveMacDataDir();
-        std::string layout = dataDir + "/avrophonetic.json";
+        std::string layout = readLayoutPref(dataDir);
         _engine->init(dataDir, layout);
         _selectedIndex = 0;
     }
     return self;
+}
+
+- (void)activateServer:(id)sender {
+    [super activateServer:sender];
+    if (_engine) {
+        _engine->updateLayout(readLayoutPref(resolveMacDataDir()));
+    }
+}
+
+- (void)deactivateServer:(id)sender {
+    if (_engine && _engine->hasActiveSession()) {
+        [self commitIndex:(NSUInteger)_selectedIndex client:sender];
+    }
+    MatraKi::UserDictionary::instance().flush();
+    [super deactivateServer:sender];
 }
 
 - (void)updateComposition:(id)client {
@@ -176,6 +220,10 @@ static std::string resolveMacDataDir() {
         }
     }
 
+    /* 1.6.3: any other key ends the word first, then reaches the app. */
+    if (_engine->hasActiveSession()) {
+        [self commitIndex:(NSUInteger)_selectedIndex client:sender];
+    }
     return NO;
 }
 

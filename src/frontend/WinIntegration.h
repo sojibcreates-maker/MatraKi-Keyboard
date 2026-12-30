@@ -167,6 +167,7 @@ signals:
 
 private:
   int id_ = 0;
+  int platformId_ = 0;  // Linux / macOS (PlatformBridge)
   bool registered_ = false;
   bool filterInstalled_ = false;
 };

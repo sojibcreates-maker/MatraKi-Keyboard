@@ -1,0 +1,15 @@
+#!/bin/sh
+# MatraKi Keyboard: refresh caches after install / upgrade (.deb and .rpm).
+set -e
+if [ "$1" = "configure" ] || [ "$1" = "1" ] || [ "$1" = "2" ] || [ -z "$1" ]; then
+  gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+  fc-cache -f /usr/share/fonts/truetype/tirobangla >/dev/null 2>&1 || true
+  if command -v ibus >/dev/null 2>&1; then ibus write-cache >/dev/null 2>&1 || true; fi
+  echo "MatraKi Keyboard installed."
+  echo "  fcitx5: restart fcitx5 (log out/in, or run 'fcitx5 -r' as your user), then add 'MatraKi' in"
+  echo "          Fcitx 5 Configuration > Input Method (Deepin: Control Center > Keyboard > Input Methods)."
+  echo "  IBus:   'ibus restart', then Settings > Keyboard > Input Sources > + > Bengali > MatraKi."
+  echo "  Top bar / on-screen keyboard / voice typing: start 'MatraKi Keyboard' from the app menu."
+fi
+exit 0

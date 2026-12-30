@@ -1,5 +1,5 @@
 /*
- *  MatraKi Keyboard
+ *  MatraKi Keyboard — fcitx5 input method add-on
  *  Copyright (C) 2012-2012 Yichao Yu
  *  Copyright (C) 2020-2025 CSSlayer <wengxt@gmail.com>
  *  Copyright (C) 2026 Md Sojib Hossain
@@ -9,93 +9,87 @@
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
  *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
- *
- *  You should have received a copy of the GNU General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *  1.6.3: rebuilt on MatraKi::CoreEngine — the same typing core as the
+ *  Windows engine and the macOS input method (riti phonetic + fixed
+ *  layouts, smart inputs = ! @ :, the personal word list shared with
+ *  Settings › আমার শব্দ, next-word learning). The layout and options
+ *  come from the app's settings file (~/.config/MatraKi/Keyboard.conf),
+ *  re-read whenever it changes.
  */
 #ifndef _FCITX5_MATRAKI_MATRAKI_H_
 #define _FCITX5_MATRAKI_MATRAKI_H_
 
-#include "riti.h"
+#include "../common/MatraKiCoreEngine.h"
+
 #include <fcitx-config/configuration.h>
-#include <fcitx-config/iniparser.h>
 #include <fcitx-config/option.h>
-#include <fcitx-config/rawconfig.h>
 #include <fcitx-utils/i18n.h>
-#include <fcitx-utils/misc.h>
-#include <fcitx-utils/trackableobject.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
-#include <fcitx/inputcontextproperty.h>
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/instance.h>
+
 #include <chrono>
-#include <filesystem>
+#include <ctime>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace fcitx {
 
-class MatraKiState;
-
 FCITX_CONFIGURATION(MatraKiConfig,
-                    ExternalOption config{this, "MatraKiKeyboard",
-                                          _("MatraKi"),
-                                          BIN_DIR "/matraki-gui"};);
+                    ExternalOption config{this, "MatraKiKeyboard", _("MatraKi"), BIN_DIR "/matraki-gui --settings"};);
 
 class MatraKiEngine final : public InputMethodEngine {
 public:
-  MatraKiEngine(Instance *instance);
-  ~MatraKiEngine();
+  explicit MatraKiEngine(Instance *instance);
+  ~MatraKiEngine() override;
 
-  void activate(const fcitx::InputMethodEntry & /*entry*/,
-                fcitx::InputContextEvent & /*event*/) override;
+  void activate(const InputMethodEntry &entry, InputContextEvent &event) override;
+  void deactivate(const InputMethodEntry &entry, InputContextEvent &event) override;
   void keyEvent(const InputMethodEntry &entry, KeyEvent &keyEvent) override;
   void reset(const InputMethodEntry &entry, InputContextEvent &event) override;
-
-  auto *factory() { return &factory_; }
   void reloadConfig() override;
-
   const Configuration *getConfig() const override { return &config_; }
 
-  auto candidateWinHorizontal() const { return candidateWinHorizontal_; }
-  auto enterKeyClosesPrevWin() const { return enterKeyClosesPrevWin_; }
-
-  RitiContext *context(InputContext *ic);
-
-  auto *suggestion() const { return suggestion_.get(); }
-  void setSuggestion(Suggestion *suggestion) { suggestion_.reset(suggestion); }
+  /* Candidate window: commit candidate @index (mouse click / number key). */
+  void commitIndex(InputContext *ic, int index);
 
 private:
-  void populateConfig(const RawConfig &config);
+  void ensureEngine();
+  void readSettings(bool force);
+  void commitCurrent(InputContext *ic);
+  void clearPanel(InputContext *ic);
+  void showResult(InputContext *ic, const MatraKi::CoreResult &res);
+  void refreshPanel(InputContext *ic);
+  void switchContext(InputContext *ic);
 
   Instance *instance_;
   MatraKiConfig config_;
-  UniqueCPtr<Config, riti_config_free> cfg_;
-  UniqueCPtr<RitiContext, riti_context_free> ctx_;
-  UniqueCPtr<Suggestion, riti_suggestion_free> suggestion_;
-  TrackableObjectReference<InputContext> currentIC_;
-  FactoryFor<MatraKiState> factory_;
-  std::filesystem::file_time_type lastConfigTimestamp_ =
-      std::filesystem::file_time_type::min();
-  std::chrono::steady_clock::time_point lastConfigCheckTime_ =
-      std::chrono::steady_clock::time_point::min();
-  bool candidateWinHorizontal_ = true;
-  bool enterKeyClosesPrevWin_ = false;
+  std::unique_ptr<MatraKi::CoreEngine> core_;
+  std::vector<std::string> candidates_;
+  std::string preedit_;
+  int selected_ = 0;
+  InputContext *currentIC_ = nullptr;
+
+  std::string dataDir_;
+  std::string layoutsDir_;
+  std::string layoutFile_;
+  bool horizontal_ = true;
+  bool enterCommitsOnly_ = true;
+  std::time_t settingsTime_ = 0;
+  std::time_t wordsTime_ = 0;
+  std::chrono::steady_clock::time_point lastCheck_{};
 };
 
 class MatraKiFactory : public AddonFactory {
 public:
-  AddonInstance *create(AddonManager *manager) override {
-    return new MatraKiEngine(manager->instance());
-  }
+  AddonInstance *create(AddonManager *manager) override { return new MatraKiEngine(manager->instance()); }
 };
 
-} // namespace fcitx
+}  // namespace fcitx
 
-#endif // _FCITX5_MATRAKI_MATRAKI_H_
+#endif  // _FCITX5_MATRAKI_MATRAKI_H_

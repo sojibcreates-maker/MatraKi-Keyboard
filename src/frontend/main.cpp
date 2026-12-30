@@ -30,6 +30,9 @@
 
 #include "TopBar.h"
 #include "SingleInstance.h"
+#include "PlatformBridge.h"
+#include <QSysInfo>
+#include <cstdio>
 #include "AboutDialog.h"
 #include "AboutLayoutDialog.h"
 #include "SettingsDialog.h"
@@ -1187,6 +1190,104 @@ void renderV162Shots(const QString &dirPath) {
   bar->previewApplyConfig(keep);
 }
 
+/* 1.6.3: Linux / macOS renders of the shipped UI — top bar (resting and
+   open), the on-screen keyboard, Settings and Settings › টপবার, plus one
+   "desktop" picture with all of them. MATRAKI_V163_SHOTS=<dir>. */
+void renderV163Shots(const QString &dirPath) {
+  QDir dir(dirPath);
+  if (!dir.exists()) dir.mkpath(".");
+  TopBar *bar = new TopBar();
+  bar->show();
+  auto settle = []() {
+    for (int i = 0; i < 8; ++i) {
+      QApplication::processEvents();
+      QThread::msleep(15);
+    }
+  };
+  auto save = [&](QWidget *w, const QString &name) {
+    w->show();
+    settle();
+    const QPixmap p = w->grab();
+    p.save(dir.filePath(name + QStringLiteral(".png")));
+    return p;
+  };
+  auto load = [](const QString &file) {
+    QFile f(QDir(LayoutsFilePath()).filePath(file + QStringLiteral(".json")));
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+  };
+  const QString platform = QStringLiteral("%1 · %2").arg(QSysInfo::prettyProductName(), PlatformBridge::sessionName());
+  for (const QString mode : {QStringLiteral("light"), QStringLiteral("dark")}) {
+    const bool dark = mode == QLatin1String("dark");
+    gSettings->setThemeMode(mode);
+    ThemeManager::instance().setModeString(mode);
+    settle();
+    TopBarConfig::Config c;
+    bar->previewApplyConfig(c);
+    bar->previewSetExpanded(false);
+    settle();
+    const QPixmap resting = save(bar, QStringLiteral("topbar-resting-") + mode);
+    bar->previewSetExpanded(true);
+    settle();
+    const QPixmap open = save(bar, QStringLiteral("topbar-open-") + mode);
+
+    OnScreenKeyboard *osk = bar->previewOsk();
+    osk->setBanglaMode(true);
+    osk->setThemeId(dark ? QStringLiteral("onyx") : QStringLiteral("clean"));
+    osk->setActiveLayout(QStringLiteral("Probhat.json"), QStringLiteral("Probhat"), load(QStringLiteral("Probhat")));
+    osk->resize(820, 300);
+    const QPixmap keys = save(osk, QStringLiteral("osk-probhat-") + mode);
+    osk->hide();
+
+    SettingsDialog sd;
+    sd.updateSettings();
+    sd.resize(1000, 860);
+    const QPixmap settings = save(&sd, QStringLiteral("settings-") + mode);
+    sd.hide();
+    {
+      TopBarSettingsDialog d(c);
+      d.resize(780, 860);
+      save(&d, QStringLiteral("settings-topbar-") + mode);
+      d.hide();
+    }
+
+    /* desktop composite */
+    const qreal dpr = open.devicePixelRatio();
+    const int W = 1440, H = 900;
+    QPixmap desk(QSize(qRound(W * dpr), qRound(H * dpr)));
+    desk.setDevicePixelRatio(dpr);
+    QPainter g(&desk);
+    g.setRenderHint(QPainter::Antialiasing);
+    QLinearGradient bg(0, 0, W, H);
+    bg.setColorAt(0, dark ? QColor(QStringLiteral("#14171C")) : QColor(QStringLiteral("#DCE6F2")));
+    bg.setColorAt(1, dark ? QColor(QStringLiteral("#232833")) : QColor(QStringLiteral("#F3F6FA")));
+    g.fillRect(QRect(0, 0, W, H), bg);
+    /* a text editor the user types in */
+    const QRect ed(40, 70, 760, 330);
+    g.setPen(Qt::NoPen);
+    g.setBrush(dark ? QColor(QStringLiteral("#1E2128")) : QColor(Qt::white));
+    g.drawRoundedRect(ed, 10, 10);
+    g.setBrush(dark ? QColor(QStringLiteral("#2A2E37")) : QColor(QStringLiteral("#EEF1F5")));
+    g.drawRoundedRect(QRect(ed.x(), ed.y(), ed.width(), 34), 10, 10);
+    g.setPen(dark ? QColor(QStringLiteral("#C9CED6")) : QColor(QStringLiteral("#2B313A")));
+    g.setFont(OskPaint::tiro(13));
+    g.drawText(QRect(ed.x() + 16, ed.y(), ed.width() - 32, 34), Qt::AlignVCenter, QStringLiteral("Text Editor — নোট.txt"));
+    g.setFont(OskPaint::tiro(22));
+    g.drawText(QRect(ed.x() + 24, ed.y() + 56, ed.width() - 48, ed.height() - 70), Qt::AlignLeft | Qt::TextWordWrap,
+               QStringLiteral("আমার সোনার বাংলা, আমি তোমায় ভালোবাসি।\nমাত্রা-কী দিয়ে লিখছি — fcitx5 / IBus ইঞ্জিন, টপবার, অন-স্ক্রিন কীবোর্ড।"));
+    g.drawPixmap(QPointF(W - open.width() / dpr - 60, 18), open);
+    g.drawPixmap(QPointF(40, H - keys.height() / dpr - 40), keys);
+    const QPixmap small = settings.scaled(settings.size() * 0.52, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    g.drawPixmap(QPointF(W - small.width() / dpr - 40, 90), small);
+    g.setFont(OskPaint::tiro(11));
+    g.setPen(dark ? QColor(QStringLiteral("#8B93A0")) : QColor(QStringLiteral("#5B6472")));
+    g.drawText(QRect(40, H - 30, W - 80, 24), Qt::AlignRight | Qt::AlignVCenter,
+               QStringLiteral("MatraKi %1 render · %2").arg(QStringLiteral(PROJECT_VERSION), platform));
+    g.end();
+    desk.save(dir.filePath(QStringLiteral("desktop-") + mode + QStringLiteral(".png")));
+    Q_UNUSED(resting);
+  }
+}
+
 void renderPopupShot(const QString &file) {
   if (!gSettings) gSettings = new Settings();
   const QString savedTheme = gSettings->getThemeMode();
@@ -1251,7 +1352,51 @@ void renderPopupShot(const QString &file) {
   gSettings->setThemeMode(savedTheme);
 }
 
+/* 1.6.3: `matraki-gui --voice` … for desktop shortcuts (Wayland has no
+   global shortcuts for apps), menus and scripts. */
+static QString commandFromArgs(int argc, char *argv[]) {
+  static const char *known[] = {"--voice", "--osk", "--settings", "--toggle", "--bangla", "--english",
+                                "--clipboard", "--symbols", "--show", "--hide", "--quit"};
+  for (int i = 1; i < argc; ++i) {
+    for (const char *k : known) {
+      if (qstrcmp(argv[i], k) == 0) return QString::fromLatin1(k + 2);
+    }
+  }
+  return QString();
+}
+
 int main(int argc, char *argv[]) {
+  for (int i = 1; i < argc; ++i) {
+    if (qstrcmp(argv[i], "--help") == 0 || qstrcmp(argv[i], "-h") == 0) {
+      fprintf(stdout,
+              "MatraKi Keyboard %s\n\n"
+              "  matraki-gui              start (or show) the top bar\n"
+              "  matraki-gui --voice      start / stop voice typing\n"
+              "  matraki-gui --osk        show / hide the on-screen keyboard\n"
+              "  matraki-gui --toggle     switch Bangla / English (--bangla, --english)\n"
+              "  matraki-gui --settings   open Settings\n"
+              "  matraki-gui --clipboard  clipboard history\n"
+              "  matraki-gui --symbols    emoji and Bangla symbols\n"
+              "  matraki-gui --show | --hide | --quit\n",
+              PROJECT_VERSION);
+      return 0;
+    }
+    if (qstrcmp(argv[i], "--version") == 0) {
+      fprintf(stdout, "%s\n", PROJECT_VERSION);
+      return 0;
+    }
+  }
+#if !defined(_WIN32) && !defined(__APPLE__)
+  /* 1.6.3: a floating top bar, an on-screen keyboard that never takes the
+     focus and window positions need X11. Under a Wayland session the app
+     runs on XWayland unless the user asks otherwise (QT_QPA_PLATFORM, or
+     MATRAKI_NATIVE_WAYLAND=1). */
+  if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && qEnvironmentVariableIsEmpty("MATRAKI_NATIVE_WAYLAND") &&
+      (qEnvironmentVariable("XDG_SESSION_TYPE") == QLatin1String("wayland") || !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")) &&
+      !qEnvironmentVariableIsEmpty("DISPLAY")) {
+    qputenv("QT_QPA_PLATFORM", "xcb");
+  }
+#endif
   /* High-DPI: must be configured before the QApplication exists. Scale by
      the exact factor (125 %, 150 %, 175 % …) instead of rounding, so the
      interface is neither tiny nor blurry on modern laptops. */
@@ -1364,6 +1509,12 @@ int main(int argc, char *argv[]) {
     renderV161Shots(v161Dir);
     return 0;
   }
+  const QString v163Dir = qEnvironmentVariable("MATRAKI_V163_SHOTS");
+  if (!v163Dir.isEmpty()) {
+    ScreenFit::install();
+    renderV163Shots(v163Dir);
+    return 0;
+  }
   const QString v162Dir = qEnvironmentVariable("MATRAKI_V162_SHOTS");
   if (!v162Dir.isEmpty()) {
     ScreenFit::install();
@@ -1379,10 +1530,13 @@ int main(int argc, char *argv[]) {
   // Prevent many instances of the app to be launched
   QString name = "com.matraki.keyboard";
   SingleInstance instance;
-  if (instance.hasPrevious(name)) {
-    /* The running copy has been asked to show its toolbar. */
+  const QString command = commandFromArgs(argc, argv);
+  if (instance.hasPrevious(name, command)) {
+    /* The running copy has been asked to show its toolbar (or to run
+       @command). */
     return 0;
   }
+  if (command == QLatin1String("quit")) return 0;
 
   instance.listen(name);
 
@@ -1395,5 +1549,8 @@ int main(int argc, char *argv[]) {
   /* Launching MatraKi again brings the running toolbar back instead of
      showing an error. */
   QObject::connect(&instance, &SingleInstance::newInstance, &w, &TopBar::restoreFromTray);
+  QObject::connect(&instance, &SingleInstance::messageReceived, &w, &TopBar::handleCommand);
+  if (!command.isEmpty() && command != QLatin1String("show"))
+    QTimer::singleShot(1200, &w, [&w, command]() { w.handleCommand(command); });
   return app.exec();
 }

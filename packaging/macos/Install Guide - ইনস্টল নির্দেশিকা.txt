@@ -1,0 +1,43 @@
+MatraKi Keyboard (মাত্রা-কী) for macOS — Install Guide
+=======================================================
+Mac with Apple silicon (M1 or newer), macOS 11 or newer.
+This build is signed "ad-hoc" (no Apple developer account), so macOS asks
+once before it opens it.
+
+1. Open the installer
+   Right-click (or Control-click) "Install MatraKi.command" › Open › Open.
+   (A double-click shows "cannot be opened because it is from an unidentified
+   developer" — right-click › Open is the way past it. If macOS still refuses:
+   System Settings › Privacy & Security › "Open Anyway".)
+   The installer copies:
+     MatraKiIM.app  -> ~/Library/Input Methods   (the typing engine)
+     MatraKi.app    -> /Applications             (top bar, on-screen keyboard,
+                                                  voice typing, settings)
+   Manual way: drag MatraKiIM.app into ~/Library/Input Methods
+   (Finder › Go › Go to Folder… › ~/Library/Input Methods) and MatraKi.app
+   into Applications.
+
+2. Turn the keyboard on
+   System Settings › Keyboard › Input Sources › Edit… › + › Bengali ›
+   MatraKi (মাত্রা-কী) › Add. Not in the list? Log out and in once.
+   Switch with the input menu in the menu bar, Control+Space / the Globe key,
+   or the বাংলা / English button on MatraKi's top bar.
+
+3. Open MatraKi.app the first time
+   Right-click › Open › Open (same Gatekeeper prompt as above).
+   - On-screen keyboard and voice typing paste into other apps: allow MatraKi
+     in System Settings › Privacy & Security › Accessibility.
+   - Voice typing: allow the microphone when asked.
+   - Start at login: MatraKi's menu-bar icon › "লগইন করলে মাত্রা-কী চালু করুন".
+
+Uninstall: delete ~/Library/Input Methods/MatraKiIM.app and
+/Applications/MatraKi.app, then remove MatraKi from Input Sources.
+
+-------------------------------------------------------------------------
+বাংলা
+১. «Install MatraKi.command»-এ ডান-ক্লিক › Open › Open (ডাবল-ক্লিক করলে macOS আটকায়;
+   না খুললে System Settings › Privacy & Security › «Open Anyway»)।
+২. System Settings › Keyboard › Input Sources › Edit… › + › Bengali › MatraKi › Add
+   (তালিকায় না থাকলে একবার লগ আউট করে আবার লগ ইন করুন)।
+৩. MatraKi.app প্রথমবার ডান-ক্লিক › Open দিয়ে খুলুন। অন-স্ক্রিন কীবোর্ড ও ভয়েস টাইপিংয়ের
+   জন্য Privacy & Security › Accessibility-তে MatraKi চালু করুন, আর মাইক্রোফোনের অনুমতি দিন।
