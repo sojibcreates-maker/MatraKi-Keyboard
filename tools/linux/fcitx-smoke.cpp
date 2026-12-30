@@ -44,7 +44,9 @@ int main(int argc, char **argv) {
                                        gCommitted += ce.text();
                                        std::printf("  commit: '%s'\n", ce.text().c_str());
                                      });
-  instance.eventDispatcher().schedule([&]() {
+  EventDispatcher dispatcher;  // fcitx5 5.0 has no Instance::eventDispatcher()
+  dispatcher.attach(&instance.eventLoop());
+  dispatcher.schedule([&]() {
     auto *mk = instance.addonManager().addon("matraki", true);
     std::printf("matraki addon loaded: %s\n", mk ? "yes" : "NO");
     if (!mk) { failures++; instance.exit(); return; }

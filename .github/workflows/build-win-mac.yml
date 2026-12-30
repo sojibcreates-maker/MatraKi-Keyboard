@@ -379,11 +379,18 @@ jobs:
           # 1.6.3: input source icon (tsInputMethodIconFileKey) + app icon
           sips -s format tiff -z 32 32 data/32.png --out "$STAGE/MatraKiIM.app/Contents/Resources/matraki.tiff" >/dev/null
 
+          # diagnostics: does the unbundled build start (brew Qt)?
+          echo "== unbundled build, QT_DEBUG_PLUGINS"
+          (QT_DEBUG_PLUGINS=1 MATRAKI_V163_SHOTS="$RUNNER_TEMP/probe0" perl -e 'alarm 60; exec @ARGV' "build/src/frontend/MatraKi.app/Contents/MacOS/MatraKi" 2>&1 | grep -iE "qcocoa|cocoa|error|cannot|failed|not loaded|Library not" | head -20) || true
+
           "${QT5_PREFIX}/bin/macdeployqt" "$STAGE/MatraKi.app"
 
-          # 1.6.3: ad-hoc signatures (no Apple developer account): every
-          # nested framework / plugin first, then the bundles.
-          find "$STAGE/MatraKi.app/Contents" \( -name "*.dylib" -o -name "*.framework" \) -prune -print0 | xargs -0 -I{} codesign --force --sign - "{}" || true
+          echo "== bundled (after macdeployqt, before signing)"
+          otool -L "$STAGE/MatraKi.app/Contents/PlugIns/platforms/libqcocoa.dylib" || true
+          (QT_DEBUG_PLUGINS=1 MATRAKI_V163_SHOTS="$RUNNER_TEMP/probe1" perl -e 'alarm 60; exec @ARGV' "$STAGE/MatraKi.app/Contents/MacOS/MatraKi" 2>&1 | grep -iE "qcocoa|cocoa|error|cannot|failed|not loaded|Library not" | head -20) || true
+
+          # 1.6.3: ad-hoc signature (no Apple developer account), once over
+          # the whole bundle after macdeployqt.
           codesign --force --deep --sign - "$STAGE/MatraKi.app"
           codesign --force --deep --sign - "$STAGE/MatraKiIM.app"
           codesign --verify --deep --verbose=2 "$STAGE/MatraKi.app"
@@ -403,6 +410,11 @@ jobs:
         run: |
           mkdir -p shots
           APP="$PWD/mac_stage/MatraKi.app/Contents/MacOS/MatraKi"
+          # 1.6.3 diagnostics: can the bundled Qt load its cocoa plugin?
+          otool -L mac_stage/MatraKi.app/Contents/PlugIns/platforms/libqcocoa.dylib | head -20 || true
+          codesign -dv --verbose=2 mac_stage/MatraKi.app/Contents/PlugIns/platforms/libqcocoa.dylib 2>&1 | head -8 || true
+          QT_DEBUG_PLUGINS=1 "$APP" --version 2>&1 | tail -5 || true
+          QT_DEBUG_PLUGINS=1 MATRAKI_V163_SHOTS="$PWD/shots/probe" "$APP" 2>&1 | grep -iE "cocoa|error|cannot|failed|not" | head -30 || true
           # 1) the app's own renders (real Cocoa widgets, grabbed off screen)
           MATRAKI_V163_SHOTS="$PWD/shots/render" "$APP" || true
           # 2) a live screen capture of the running app
