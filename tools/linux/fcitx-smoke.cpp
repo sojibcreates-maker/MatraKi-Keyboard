@@ -7,7 +7,14 @@
 #include <fcitx/inputmethodgroup.h>
 #include <fcitx/inputmethodmanager.h>
 #include <fcitx/instance.h>
-#include <fcitx-module/testfrontend/testfrontend_public.h>
+#include <fcitx/addoninstance.h>
+#include <fcitx/inputcontext.h>
+/* testfrontend's public API (its header is not packaged everywhere). */
+FCITX_ADDON_DECLARE_FUNCTION(TestFrontend, createInputContext, ICUUID(const std::string &));
+FCITX_ADDON_DECLARE_FUNCTION(TestFrontend, destroyInputContext, void(ICUUID));
+FCITX_ADDON_DECLARE_FUNCTION(TestFrontend, keyEvent, void(ICUUID, const Key &, bool isRelease));
+FCITX_ADDON_DECLARE_FUNCTION(TestFrontend, sendKeyEvent, bool(ICUUID, const Key &, bool isRelease));
+FCITX_ADDON_DECLARE_FUNCTION(TestFrontend, pushCommitExpectation, void(std::string));
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
