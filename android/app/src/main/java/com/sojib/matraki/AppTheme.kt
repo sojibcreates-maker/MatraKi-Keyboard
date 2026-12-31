@@ -117,8 +117,10 @@ object AppTheme {
         val bg = opaque(t.bg)
         val dark = t.dark
         // art/gradient themes: the page is the theme's background a little towards its second colour
-        val page = if (t.bg2 != 0) mix(bg, opaque(t.bg2), 0.25f) else bg
+        val page0 = if (t.bg2 != 0) mix(bg, opaque(t.bg2), 0.25f) else bg
         val key = opaque(t.key)
+        // v4.5: a light theme on a deep background (light keys on Bangladesh green, «লাল-সবুজ শাপলা»): the app takes the keys' colour
+        val page = if (!dark && luminance(page0) < 0.35) mix(key, page0, 0.12f) else page0
         var surface = if (dark) mix(page, key, 0.7f) else mix(page, key, 0.8f)
         // cards must read as a separate layer: nudge them lighter (dark) / whiter (light) when the key colour is too close
         if (contrast(surface, page) < 1.12) surface = if (dark) mix(page, WHITE, 0.07f) else mix(page, WHITE, 0.6f)
