@@ -170,7 +170,7 @@ jobs:
           $p | Wait-Process -Timeout 40 -ErrorAction SilentlyContinue
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; throw "smoke run did not quit" }
           Get-Content "out\smoke-${{ matrix.arch }}.txt" -Encoding UTF8
-          foreach ($f in "smoke-bar.png","smoke-settings.png") { if (Test-Path "out\$f") { Rename-Item "out\$f" ($f -replace '\.png$', "-${{ matrix.arch }}.png") } }
+          foreach ($f in "smoke-bar.png","smoke-settings.png","smoke-splash.png","smoke-splash-end.png") { if (Test-Path "out\$f") { Rename-Item "out\$f" ($f -replace '\.png$', "-${{ matrix.arch }}.png") } }
           if (-not (Select-String -Path "out\smoke-${{ matrix.arch }}.txt" -Pattern "typing engine \+ hook: OK" -Quiet)) { throw "engine/hook did not start" }
 
       - name: End-to-end typing in Notepad (hook + SendInput)
@@ -187,7 +187,14 @@ jobs:
           "@
           $env:MATRAKI_LITE_ACCEPT_INJECTED = "1"
           $lite = Start-Process -FilePath "${{ steps.stage.outputs.stage }}\MatraKiLite.exe" -PassThru
-          Start-Sleep -Seconds 4
+          # 1.1: the launch splash on the real screen, mid-animation (it fades out by itself after ~4.2 s)
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          Start-Sleep -Milliseconds 2300
+          $sb0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $sbmp = New-Object System.Drawing.Bitmap $sb0.Width, $sb0.Height
+          [System.Drawing.Graphics]::FromImage($sbmp).CopyFromScreen($sb0.Location, [System.Drawing.Point]::Empty, $sb0.Size)
+          $sbmp.Save("$PWD\out\e2e-splash-${{ matrix.arch }}.png")
+          Start-Sleep -Seconds 3
           $np = Start-Process notepad -PassThru
           Start-Sleep -Seconds 2
           $np.Refresh()

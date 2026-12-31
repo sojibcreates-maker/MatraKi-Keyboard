@@ -24,10 +24,10 @@
 class QWidget;
 
 /**
- * MatraKiLogo draws the MatraKi brand mark: a rounded green square holding
- * the Bengali letter "ম" with the signature red status dot in the top right
- * corner. It is resolution independent so the exact same mark can be used at
- * 24 px inside a dialog header and at 74 px inside the About page.
+ * MatraKiLogo draws the MatraKi brand mark. Since 1.6.4 that is the shapla
+ * app icon (images/icons/matraki-*.png, MatraKi.png), picked by device pixel
+ * size, so the same mark is crisp at 24 px in a dialog header and at 74 px in
+ * the About page. The brand/dot colours are kept for API compatibility only.
  */
 class MatraKiLogo : public QWidget {
   Q_OBJECT

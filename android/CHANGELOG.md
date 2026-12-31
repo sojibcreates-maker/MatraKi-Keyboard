@@ -1,3 +1,12 @@
+## 4.4 (code 46) · 2026-12-31
+বাংলা
+• নতুন শাপলা আইকন (সবুজের ওপর শাপলা, লাল বৃত্তে সাদা «ম») — লঞ্চার, অ্যাপের ভেতরের লোগো, কিবোর্ড টুলবারের লোগো। Android 8+-এ অ্যাডাপটিভ আইকন (লঞ্চারের নিজের আকার, সাদা বৃত্তে মোড়া নয়), Android 13+-এ থিমড আইকনের এক-রঙা শাপলা।
+• শুরুতে লোগো এনিমেশন: লঞ্চার থেকে অ্যাপ খুললে একবার (প্রায় ৪ সেকেন্ড, ছুঁলে বা কী চাপলে বন্ধ, শেষে হালকা ফেড)। Android 12+-এ আগে সিস্টেমের স্প্ল্যাশে স্থির শাপলা, তারপর এনিমেশন। প্রথমবারের পরিচিতি (ভয়েস গাইডসহ) এনিমেশন শেষ হলে শুরু হয়। ফোনে এনিমেশন বন্ধ থাকলে ০.৮ সেকেন্ড স্থির লোগো। কিবোর্ড থেকে বা নোটিফিকেশন থেকে খুললে, ঘোরালে বা ফিরে এলে দেখায় না।
+
+English
+- New `SplashView.kt`: overlay on the decor view, painted from `assets/splash/matraki_splash.png` (one sprite atlas, table in generated `SplashAtlas.kt`, from work/splash/make_assets.py) with the same easing/timings as the desktop `MatraKiSplash.cpp` and the logo video; once per process (`shownInProcess`), only for ACTION_MAIN + CATEGORY_LAUNCHER without our tab/sub/update extras and no saved state; tap/any key skips; reduced motion = ANIMATOR_DURATION_SCALE or TRANSITION_ANIMATION_SCALE 0 → finished logo 0.8 s; atlas recycled afterwards. The shell is built underneath; a first-run intro is held (`introPending`) until the splash is gone and survives a recreate.
+- `res/values/themes.xml` + `values-v31/themes.xml` (`MatraKi.Launch`, same parent theme; Android 12+ system splash background #F6F7F4 + adaptive foreground icon). `mipmap-anydpi-v26/ic_launcher.xml` adaptive icon with background / foreground / monochrome PNGs per density (work/splash/make_adaptive.py). versionCode 46, versionName 4.4.
+
 ## 4.3 (code 45) · 2026-12-30
 বাংলা
 • আনডু/রিডু: মাত্রা-কী নিজেই লেখার ইতিহাস রাখে, তাই যেকোনো অ্যাপে কাজ করে — লেখা শব্দ (স্পেস/দাঁড়িসহ), পর পর মুছে ফেলা, পেস্ট, বাছাই করা সাজেশন, গ্লাইড শব্দ আর ইমোজি এক এক ধাপে ফেরে। টুলবারে ↶ (চেপে ধরলে রিডু), «কার্সর ও এডিট»-এর আনডু/রিডু, আর টুলবারে আলাদা «আনডু»/«রিডু» টুলও রাখা যায়। কার্সর অন্য জায়গায় সরালে পুরোনো ধাপ ভুল জায়গায় বসে না — তখন অ্যাপের নিজের আনডু চাওয়া হয়। পাসওয়ার্ডের ঘরে ইতিহাস রাখা হয় না, কিছুই ফাইলে লেখা হয় না।

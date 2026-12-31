@@ -32,6 +32,9 @@ final class AppModel: ObservableObject {
     @Published var look: String = Store.settings.appLook
     @Published var showIntro: Bool = !Store.settings.introSeen
     let shot: String? = ProcessInfo.processInfo.argument("-MKShot")
+    /// 1.1: the launch splash, once per cold start (this model lives as long as the process); CI: -MKShot splash
+    @Published var showSplash: Bool = false
+    let splashFreeze: Double? = ProcessInfo.processInfo.argument("-MKSplashT").flatMap { Double($0) }
 
     init() {
         let args = ProcessInfo.processInfo
@@ -39,6 +42,7 @@ final class AppModel: ObservableObject {
         if let m = args.argument("-MKMode"), let mode = Mode(rawValue: m) { Store.settings.mode = mode }
         if let s = args.argument("-MKShape"), let v = Int(s), let k = KeyShape(rawValue: v) { Store.settings.keyShape = k }
         if let l = args.argument("-MKLook") { Store.settings.appLook = l; look = l }
+        showSplash = (shot == nil || shot == "splash") && SplashPainter.available
         if let s = shot {
             showIntro = s == "intro"
             switch s {
@@ -90,8 +94,20 @@ enum AppStyle {
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
+        ZStack {
+            content
+            if model.showSplash {
+                SplashOverlay(freezeAt: model.splashFreeze) { withAnimation(nil) { model.showSplash = false } }
+                    .zIndex(1)
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if model.shot == "keyboard" {
             KeyboardShotView()
+        } else if model.showIntro && model.showSplash {
+            SplashOverlay.bg.ignoresSafeArea()   // the spoken intro starts once the splash is gone
         } else if model.showIntro {
             IntroView { model.showIntro = false; Store.settings.introSeen = true }
         } else {

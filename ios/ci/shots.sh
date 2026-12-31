@@ -37,6 +37,10 @@ for a in light dark; do
   shot kb-phonetic $a -MKShot keyboard -MKLook $look -MKTheme auto -MKMode PHONETIC -MKShape 0 -MKDemo "ami tomake bhalobashi amra"
   shot kb-myinfo $a -MKShot keyboard -MKLook $look -MKTheme auto -MKMode PHONETIC -MKDemo "#myinfo"
 done
+# 1.1: the launch splash, frozen mid-animation and at its last frame
+shot app-splash-mid light -MKShot splash -MKSplashT 1.95
+shot app-splash-sweep light -MKShot splash -MKSplashT 2.6
+shot app-splash-end light -MKShot splash -MKSplashT 4.5
 L=light
 shot kb-probhat $L -MKShot keyboard -MKLook light -MKTheme m4_light -MKMode PROBHAT -MKDemo "বাংলা"
 shot kb-bijoy $L -MKShot keyboard -MKLook light -MKTheme snow -MKMode BIJOY -MKDemo "েকা"

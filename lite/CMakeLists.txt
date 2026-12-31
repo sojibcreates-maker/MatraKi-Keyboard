@@ -73,7 +73,10 @@ set(LITE_SRC
         src/LiteStyle.cpp
         src/LiteConfig.cpp
         src/LiteEngine.cpp
-        src/lite.qrc)
+        src/lite.qrc
+        # 1.1: the shapla launch splash, shared with the desktop app
+        ${REPO_ROOT}/src/frontend/MatraKiSplash.cpp
+        ${REPO_ROOT}/src/frontend/splash.qrc)
 
 if (WIN32)
     configure_file(src/lite.rc.in "${CMAKE_CURRENT_BINARY_DIR}/lite.rc" @ONLY)

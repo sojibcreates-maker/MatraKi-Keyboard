@@ -77,8 +77,17 @@ class SettingsActivity : Activity() {
         // v4.2.2: recreated mid-intro (rotation, dark mode, a config change right after the first launch): the intro
         // comes back on its slide; 4.2.1 dropped it, showed the notification prompt and never spoke
         val savedIntro = savedInstanceState?.getBoolean("intro_on", false) == true
+        // v4.4: the shapla logo animation on a cold start from the launcher ([SplashView]); the shell is built
+        // underneath right away. The first-run intro (it speaks) waits until the splash is gone.
+        val splash = SplashView.shouldShow(intent, savedInstanceState)
         if (savedIntro) showIntro(savedInstanceState?.getInt("intro_slide", 0) ?: 0)
-        else if (IntroGate.shouldShow(prefs.introSeen, prefs.introVersion) && savedInstanceState == null) showIntro() else buildShell()
+        else if (IntroGate.shouldShow(prefs.introSeen, prefs.introVersion) && savedInstanceState == null) {
+            if (splash) { introOn = true; introPending = true; setContentView(View(this).apply { setBackgroundColor(SplashView.BG) }) }
+            else showIntro()
+        } else buildShell()
+        if (splash && !SplashView.show(this) { if (introPending && !isFinishing) { introPending = false; showIntro() } } && introPending) {
+            introPending = false; showIntro()
+        }
         Updater.schedule(this)
         Updater.cleanup(this)
         // v4.2.1: the Android 13+ notification prompt pauses the activity, which stopped the intro's first clip (the
@@ -116,6 +125,8 @@ class SettingsActivity : Activity() {
     }
 
     private var introOn = false
+    /** v4.4: the first-run intro is held back until the launch splash has played */
+    private var introPending = false
     private var introView: IntroView? = null
     /** v4.1.1 «ভয়েস গাইড»: the spoken intro and setup clips ([VoiceGuide]). */
     private val voice by lazy { VoiceGuide(this) }
@@ -162,7 +173,7 @@ class SettingsActivity : Activity() {
     }
 
     /** Leaves the intro (back key, update notification): quiet first. */
-    private fun closeIntro() { introView?.quiet(); introView = null; prefs.introSeen = true; introOn = false; buildShell(); maybeAskNotif() }
+    private fun closeIntro() { introPending = false; introView?.quiet(); introView = null; prefs.introSeen = true; introOn = false; buildShell(); maybeAskNotif() }
 
     /** v4.2.1: the one-time notification prompt for update alerts (Android 13+), never while the intro is showing. */
     private fun maybeAskNotif() {
@@ -188,6 +199,8 @@ class SettingsActivity : Activity() {
         // v4.2.2: keep the intro (and its slide) across a recreate
         val iv = introView
         if (introOn && iv != null && !iv.isFinished) { out.putBoolean("intro_on", true); out.putInt("intro_slide", iv.slide) }
+        // v4.4: recreated while the splash still held the first-run intro back: the new activity opens the intro
+        else if (introPending) { out.putBoolean("intro_on", true); out.putInt("intro_slide", 0) }
     }
 
     private fun buildShell() {

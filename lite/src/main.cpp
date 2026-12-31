@@ -18,6 +18,8 @@
 #include "LiteStyle.h"
 
 #include <QApplication>
+
+#include "../../src/frontend/MatraKiSplash.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -215,6 +217,10 @@ int main(int argc, char **argv) {
     Lite::App lite(dataDir());
     const bool typing = lite.start(args.contains(QStringLiteral("--autostart")));
     if (!typing) lite.showSettings();
+    /* 1.1: the shapla logo animation once per start (not at login / --smoke);
+       the hook and the bar are already running underneath. */
+    const QString org = QStringLiteral("MatraKi"), appName = QStringLiteral("MatraKi Lite");
+    if (MatraKiSplash::shouldShow(args, org, appName)) MatraKiSplash::start(MatraKiSplash::reducedMotion(org, appName));
 
     const int smokeAt = args.indexOf(QStringLiteral("--smoke"));
     if (smokeAt > 0 && smokeAt + 1 < args.size()) {
@@ -235,6 +241,8 @@ int main(int argc, char **argv) {
             writeFile(out, s);
             const QString base = QFileInfo(out).absolutePath();
             lite.bar()->grab().save(QDir(base).filePath(QStringLiteral("smoke-bar.png")));
+            MatraKiSplash::renderFrame(360, 2.6).save(QDir(base).filePath(QStringLiteral("smoke-splash.png")));
+            MatraKiSplash::renderFrame(360, 4.5).save(QDir(base).filePath(QStringLiteral("smoke-splash-end.png")));
             Lite::SettingsDialog *set = lite.settings();
             set->reload();
             set->show();

@@ -1,5 +1,16 @@
 # Change Log
 
+## [1.6.4] - 2026-12-31 — New shapla icon and a launch animation / নতুন শাপলা আইকন আর শুরুতে লোগো এনিমেশন
+
+### বাংলা
+* **নতুন শাপলা আইকন** — সবুজের ওপর শাপলা ফুল, মাঝে লাল বৃত্তে সাদা «ম»। অ্যাপ, টাস্কবার, ট্রে, ইনস্টলার, স্টার্ট মেনু আর অ্যাপের ভেতরের লোগো (টপবার, «সম্পর্কে», ডায়ালগের মাথায়) — সব জায়গায় একই আইকন।
+* **শুরুতে লোগো এনিমেশন** — অ্যাপ খুললে একবার: পাপড়ি ফোটে, লাল বৃত্ত আসে, সোনালি রিং আঁকা হয়, «ম» লেখা হয়, ঝিলিক দেয়, তারপর «মাত্রা-কী» নাম। প্রায় ৪ সেকেন্ড, ক্লিক করলে বা যেকোনো কী চাপলে সাথে সাথে বন্ধ। টাইপিং ইঞ্জিন আর টপবার পেছনে আগেই চালু হয়ে যায় — এনিমেশন কিছু আটকায় না।
+* উইন্ডোজ লগইনের সময় নিজে চালু হলে (অটোস্টার্ট) বা কোনো কমান্ড দিয়ে খুললে এনিমেশন দেখায় না। সিস্টেমে «এনিমেশন কমাও» চালু থাকলে শুধু ০.৮ সেকেন্ড লোগো দেখায়।
+
+### English
+* **New shapla app icon** everywhere, including the in-app brand mark (top bar, About, dialog headers) which is now the icon PNG instead of the old code-drawn green square.
+* **Launch splash**: the logo animation plays once when the app starts (about 4 s; click or any key skips; ends with a short fade). The top bar and typing engine start first, the splash only paints on top. Not shown for `--autostart` (login) or command-line actions; reduced motion (Windows "Show animations" off, macOS Reduce motion, `MATRAKI_REDUCED_MOTION=1`) shows the finished logo for 0.8 s. Turn it off with `MATRAKI_NO_SPLASH=1` or `ui/splash=off`. Painted live from one sprite atlas (`src/frontend/splash/`), same layers and timings as the logo video.
+
 ## [1.6.3] - 2026-12-30 — Linux and macOS on par with Windows / Linux ও macOS এখন Windows-এর সমান
 
 ### বাংলা

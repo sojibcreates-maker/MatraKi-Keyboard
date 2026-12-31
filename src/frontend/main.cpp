@@ -30,6 +30,7 @@
 
 #include "TopBar.h"
 #include "SingleInstance.h"
+#include "MatraKiSplash.h"
 #include "PlatformBridge.h"
 #include <QSysInfo>
 #include <cstdio>
@@ -1521,6 +1522,14 @@ int main(int argc, char *argv[]) {
     renderV162Shots(v162Dir);
     return 0;
   }
+  /* 1.6.4: the launch splash, frame by frame (MATRAKI_SPLASH_SHOTS=dir). */
+  const QString splashDir = qEnvironmentVariable("MATRAKI_SPLASH_SHOTS");
+  if (!splashDir.isEmpty()) {
+    QDir().mkpath(splashDir);
+    for (double t : {0.3, 0.9, 1.5, 2.0, 2.6, 3.3, 4.5})
+      MatraKiSplash::renderFrame(540, t, 2.0).save(QDir(splashDir).filePath(QStringLiteral("splash-%1.png").arg(qRound(t * 1000), 4, 10, QChar('0'))));
+    return 0;
+  }
   const QString storeDir = qEnvironmentVariable("MATRAKI_STORE_SHOTS");
   if (!storeDir.isEmpty()) {
     renderStoreShots(storeDir);
@@ -1545,6 +1554,12 @@ int main(int argc, char *argv[]) {
 
   TopBar w;
   w.show();
+
+  /* 1.6.4: the shapla logo animation once per start (not for --autostart at
+     login or a command). The bar and the typing engine are already up; the
+     splash only paints on top and fades out by itself (click / key skips). */
+  if (MatraKiSplash::shouldShow(QCoreApplication::arguments()))
+    MatraKiSplash::start(MatraKiSplash::reducedMotion());
 
   /* Launching MatraKi again brings the running toolbar back instead of
      showing an error. */

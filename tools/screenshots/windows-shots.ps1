@@ -131,7 +131,10 @@ function ClickBar($k) { $b = Bar; if (-not $b) { Log "no toolbar"; return }; $s 
 
 NoEdge
 Start-Process $exe
-Start-Sleep 8
+# 1.6.4: the launch splash, mid-animation (it fades out by itself after ~4.2 s)
+Start-Sleep -Milliseconds 2300
+$global:n++; [W]::Grab(0, 0, [W]::GetSystemMetrics(0), [W]::GetSystemMetrics(1), ("$out\live\splash.png"))
+Start-Sleep 6
 DumpWins "after launch"; Full "launch"
 $wins = @(MkWins)
 $big = $wins | Where-Object { ($_.R.B - $_.R.T) -gt 200 } | Select-Object -First 1

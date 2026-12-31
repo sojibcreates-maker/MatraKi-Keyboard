@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "GitHub Release tag to attach builds to (e.g. v1.4.0)"
         required: false
-        default: "v1.6.3"
+        default: "v1.6.4"
       msix_identity_name:
         description: "MSIX Identity Name from Partner Center (empty = repo variable MSIX_IDENTITY_NAME or placeholder)"
         required: false
@@ -253,7 +253,7 @@ jobs:
       - name: Upload Windows Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.4' }}
         shell: pwsh
         run: |
           # 1.5.0: SHA-256 of every Windows package; the in-app auto-updater
@@ -283,7 +283,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.4' }}
         run: |
           python3 - << 'EOF'
           import json, os, re, urllib.request
@@ -420,8 +420,12 @@ jobs:
           # 1) the app's own renders (real Cocoa widgets, grabbed off screen)
           MATRAKI_V163_SHOTS="$PWD/shots/render" "$APP" || true
           # 2) a live screen capture of the running app
+          MATRAKI_SPLASH_SHOTS="$PWD/shots/splash" "$APP" || true
           "$APP" > /dev/null 2>&1 &
-          sleep 8
+          # 1.6.4: the launch splash on the real screen, mid-animation
+          sleep 2.4
+          screencapture -x shots/live-splash.png || true
+          sleep 6
           "$APP" --osk || true
           sleep 4
           screencapture -x shots/live-topbar-osk.png || true
@@ -442,7 +446,7 @@ jobs:
       - name: Upload macOS Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.4' }}
         run: |
           gh release upload "$TAG" artifacts/* --clobber
 
@@ -460,7 +464,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.4' }}
         run: python3 tools/feed/update_feed.py macos
 
   build-linux:
@@ -522,6 +526,7 @@ jobs:
         run: |
           mkdir -p shots
           QT_QPA_PLATFORM=offscreen MATRAKI_V163_SHOTS="$PWD/shots" ./build/src/frontend/matraki-gui || true
+          QT_QPA_PLATFORM=offscreen MATRAKI_SPLASH_SHOTS="$PWD/shots/splash" ./build/src/frontend/matraki-gui || true
           ls shots | head -50
 
       - name: Checksums
@@ -582,7 +587,7 @@ jobs:
       - name: Upload Linux Release Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.4' }}
         run: gh release upload "$TAG" artifacts/* --clobber --repo "${{ github.repository }}"
 
   update-feed-linux:
@@ -597,5 +602,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.3' }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag || 'v1.6.4' }}
         run: python3 tools/feed/update_feed.py linux

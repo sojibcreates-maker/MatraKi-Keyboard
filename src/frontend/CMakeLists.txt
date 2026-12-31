@@ -11,6 +11,7 @@ set(SRC_GUI TopBar.cpp
         ThemeManager.cpp
         MatraKiIcons.cpp
         MatraKiLogo.cpp
+        MatraKiSplash.cpp
         MatraKiMenu.cpp
         MatraKiToggle.cpp
         MatraKiUpdater.cpp
@@ -50,6 +51,7 @@ set(SRC_GUI TopBar.cpp
         TopBarSettings.cpp
         LayoutEditorDialog.cpp
         images.qrc
+        splash.qrc
         sounds.qrc)
 
 set(SRC_MAIN main.cpp
