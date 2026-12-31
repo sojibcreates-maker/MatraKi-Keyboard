@@ -50,8 +50,9 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
 
         /**
          * v4.5 probe for the emulator smoke test (no effect unless set from adb): `setprop debug.matraki.splash N`, bits
-         * 1 = keep the atlas a normal bitmap, 2 = rect clips only, 4 = paint each frame on a small software bitmap (30 fps),
-         * 8 = no glint / light sweep / sparkles, 16 = no splash at all.
+         * 32 = draw straight on the window's GPU canvas (the 4.4 way; else each frame is painted on a ≤900 px software bitmap
+         * at 30 fps — the API 34/35 emulator died on the big atlas texture), 1 = with 32: keep the atlas a normal bitmap
+         * (no HARDWARE copy), 2 = rect clips only, 8 = no glint / light sweep / sparkles, 16 = no splash at all.
          */
         fun debugMode(): Int = runCatching {
             val m = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
@@ -120,10 +121,11 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
     }
 
     // v4.5: drawing moved to [LogoPainter] (shared with the toolbar loop): no allocation per frame. The atlas keeps the soft
-    // shadows at 1/4 (7 MB decoded instead of 14 MB) and, on a hardware canvas (API 26+), is moved to a HARDWARE bitmap on
-    // the first frame, so its pixels live only on the GPU.
+    // shadows at 1/4 (7 MB decoded instead of 14 MB) and never goes to the GPU: each frame (30 fps) is painted on one reused
+    // software bitmap of at most 900 px, which is all the window draws. (The Android 14/15 emulators died a few seconds into
+    // the 4.4 splash, which drew the 14 MB atlas on the GPU canvas; probe run 52909302553.)
     private val dbg = mode()
-    private val soft = dbg and 4 != 0
+    private val soft = dbg and 32 == 0
     private val painter = LogoPainter(SplashAtlas.ROWS).apply { bmp = atlas; noClip = dbg and 2 != 0; noFx = dbg and 8 != 0 }
     private var off: Bitmap? = null
     private var offCanvas: Canvas? = null
@@ -162,7 +164,7 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         if (finished) return
         if (start < 0) {
             start = SystemClock.uptimeMillis()
-            if (dbg and 5 == 0 && android.os.Build.VERSION.SDK_INT >= 26 && canvas.isHardwareAccelerated && atlas.config != Bitmap.Config.HARDWARE) {
+            if (!soft && dbg and 1 == 0 && android.os.Build.VERSION.SDK_INT >= 26 && canvas.isHardwareAccelerated && atlas.config != Bitmap.Config.HARDWARE) {
                 runCatching { atlas.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()?.let { hw -> bmp = hw; painter.bmp = hw; atlas.recycle() }
             }
         }
@@ -180,7 +182,7 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         if (soft && side > 0f) {
-            val px = min(side, 720f).toInt()
+            val px = min(side, 900f).toInt()
             if (off == null) off = runCatching { Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }.getOrNull()?.also { offCanvas = Canvas(it) }
             val ob = off; val oc = offCanvas
             if (ob != null && oc != null) {
