@@ -59,7 +59,7 @@ public static class W {
     return list;
   }
   public static void Grab(int x, int y, int w, int h, string file) {
-    using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) { using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h)); bmp.Save(file, ImageFormat.Png); }
+    using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) { using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt); bmp.Save(file, ImageFormat.Png); }
   }
   public static void Key(byte vk, bool up) { keybd_event(vk, 0, up ? 2u : 0u, UIntPtr.Zero); }
   public static void Click(int x, int y, bool right) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero); mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero); }

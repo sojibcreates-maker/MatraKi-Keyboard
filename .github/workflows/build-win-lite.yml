@@ -192,8 +192,10 @@ jobs:
           Start-Sleep -Milliseconds 2300
           $sb0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $sbmp = New-Object System.Drawing.Bitmap $sb0.Width, $sb0.Height
-          [System.Drawing.Graphics]::FromImage($sbmp).CopyFromScreen($sb0.Location, [System.Drawing.Point]::Empty, $sb0.Size)
+          # CaptureBlt: the splash is a layered (translucent) window, plain BitBlt leaves it out
+          [System.Drawing.Graphics]::FromImage($sbmp).CopyFromScreen($sb0.Location, [System.Drawing.Point]::Empty, $sb0.Size, ([System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt))
           $sbmp.Save("$PWD\out\e2e-splash-${{ matrix.arch }}.png")
+          $lite.Refresh(); Write-Host "lite main window at 2.3 s: [$($lite.MainWindowTitle)] $($lite.MainWindowHandle)"
           Start-Sleep -Seconds 3
           $np = Start-Process notepad -PassThru
           Start-Sleep -Seconds 2
