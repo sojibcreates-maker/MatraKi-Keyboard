@@ -153,8 +153,8 @@ object Themes {
         "s_padma" to ("পদ্মপুকুর" to sart(0xFF0C5C62, 0xFF063A40, 0xFF145A60, 0xFFF4FCFB, 0xFFB2DCD8, 0xFFE0457F, 0xFFFFFFFF, true, ThemeArt.LOTUS_POND, 0xFF3FA36B, 0xFFF59AC0, 0, 0x70))
     )
     /** v4.5 shapla themes: the key shape each one brings (set when the theme is picked; the user can change it after). */
-    val shaplaLook = mapOf("s_shapla" to KeyShape.SQUIRCLE, "s_shapla_night" to KeyShape.GLASS, "s_lalsobuj" to KeyShape.SOFT3D,
-        "s_krishnachura" to KeyShape.OCTAGON, "s_padma" to KeyShape.GLASS)
+    val shaplaLook = mapOf("s_shapla" to KeyShape.SQUIRCLE, "s_shapla_night" to KeyShape.SQUIRCLE, "s_lalsobuj" to KeyShape.SOFT3D,
+        "s_krishnachura" to KeyShape.OCTAGON, "s_padma" to KeyShape.SOFT3D)
     /** v4.1 classic themes: the key shape each one sets, and whether it turns the RGB-wave letters on. */
     val classicLook = mapOf("c_dotpop" to (KeyShape.PIXEL to false), "c_pixel" to (KeyShape.PIXEL to false), "c_typewriter" to (KeyShape.TYPEWRITER to false),
         "c_vintage" to (KeyShape.TYPEWRITER to false), "c_matcha" to (KeyShape.SOFT3D to false), "c_pink" to (KeyShape.SOFT3D to false),
