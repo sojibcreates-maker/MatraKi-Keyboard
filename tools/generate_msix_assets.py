@@ -3,8 +3,9 @@
 
     python3 tools/generate_msix_assets.py
 
-Source: src/frontend/images/MatraKi.png (512 px brass keycap, the same
-artwork as matraki.ico). Output: packaging/msix/Assets/*.png, plain names
+Source: src/frontend/images/MatraKi.png (512 px shapla «ম» app icon, the
+same artwork as matraki.ico); tiles of 32 px and smaller start from
+src/frontend/images/icons/matraki-32.png, the simplified small-size variant. Output: packaging/msix/Assets/*.png, plain names
 (used when no resources.pri is built) plus scale-* and targetsize-*
 qualified variants that makepri.exe indexes in CI.
 """
@@ -16,11 +17,14 @@ SRC = os.path.join(ROOT, "src", "frontend", "images", "MatraKi.png")
 OUT = os.path.join(ROOT, "packaging", "msix", "Assets")
 os.makedirs(OUT, exist_ok=True)
 icon = Image.open(SRC).convert("RGBA")
+SMALL = os.path.join(ROOT, "src", "frontend", "images", "icons", "matraki-32.png")
+small_icon = Image.open(SMALL).convert("RGBA") if os.path.exists(SMALL) else icon
 
 
 def canvas(w, h, icon_px, name):
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ic = icon.resize((icon_px, icon_px), Image.LANCZOS)
+    src = small_icon if icon_px <= 32 else icon
+    ic = src.resize((icon_px, icon_px), Image.LANCZOS)
     img.paste(ic, ((w - icon_px) // 2, (h - icon_px) // 2), ic)
     img.save(os.path.join(OUT, name), optimize=True)
 
