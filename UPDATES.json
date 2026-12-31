@@ -8,16 +8,16 @@
   "updates": {
     "linux": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "1.6.3",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/matraki-keyboard_1.6.3_amd64.deb",
-      "appimage-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-x86_64.AppImage",
-      "rpm-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/matraki-keyboard-1.6.3-1.x86_64.rpm",
-      "changelog": "MatraKi v1.6.3 for Linux (fcitx5 / IBus, .deb, .rpm, AppImage)",
-      "download-size": 16384558,
-      "download-sha256": "bce5c269e4023bd3e080cc8f169a3e19c7a6ba4326e03b640e9995eeaa847a80",
-      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-linux-SHA256SUMS.txt",
-      "appimage-sha256": "7d1ec9ce2405a0d86e34ec8c6031ff1daae0e476256edd23d3275b66b9556533",
-      "rpm-sha256": "5fd234ed999877af5ec5b921385cd0dbb61c5d5478fbca5b106e26cae8192137"
+      "latest-version": "1.6.4",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/matraki-keyboard_1.6.4_amd64.deb",
+      "appimage-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-x86_64.AppImage",
+      "rpm-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/matraki-keyboard-1.6.4-1.x86_64.rpm",
+      "changelog": "MatraKi v1.6.4 for Linux (fcitx5 / IBus, .deb, .rpm, AppImage)",
+      "download-size": 19202566,
+      "download-sha256": "9f2b729fa3b02ade9237469219cc3de4da0dbcc28194232ac64c2b59c7cc51ac",
+      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-linux-SHA256SUMS.txt",
+      "appimage-sha256": "25f051b931208786cb1248e50dfe1f9333bd18ccb5270784f7675624a55e761a",
+      "rpm-sha256": "df6ea8bf1a1a433da09c31e80ee08140c40450a3403088862a0ac3dd26475bfc"
     },
     "windows": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
