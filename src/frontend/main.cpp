@@ -1526,6 +1526,8 @@ int main(int argc, char *argv[]) {
   const QString splashDir = qEnvironmentVariable("MATRAKI_SPLASH_SHOTS");
   if (!splashDir.isEmpty()) {
     QDir().mkpath(splashDir);
+    fprintf(stdout, "splash: shown %d, reduced motion %d\n", MatraKiSplash::shouldShow({QStringLiteral("x")}) ? 1 : 0,
+            MatraKiSplash::reducedMotion() ? 1 : 0);
     for (double t : {0.3, 0.9, 1.5, 2.0, 2.6, 3.3, 4.5})
       MatraKiSplash::renderFrame(540, t, 2.0).save(QDir(splashDir).filePath(QStringLiteral("splash-%1.png").arg(qRound(t * 1000), 4, 10, QChar('0'))));
     return 0;

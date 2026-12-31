@@ -421,7 +421,7 @@ jobs:
           MATRAKI_V163_SHOTS="$PWD/shots/render" "$APP" || true
           # 2) a live screen capture of the running app
           MATRAKI_SPLASH_SHOTS="$PWD/shots/splash" "$APP" || true
-          "$APP" > /dev/null 2>&1 &
+          MATRAKI_FULL_MOTION=1 "$APP" > /dev/null 2>&1 &
           # 1.6.4: the launch splash on the real screen, mid-animation
           sleep 2.4
           screencapture -x shots/live-splash.png || true

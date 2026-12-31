@@ -306,6 +306,7 @@ QImage MatraKiSplash::renderFrame(int size, double t, qreal dpr) {
 }
 
 bool MatraKiSplash::reducedMotion(const QString &org, const QString &app) {
+  if (qEnvironmentVariableIntValue("MATRAKI_FULL_MOTION") == 1) return false;  // CI screenshots of the animation
   if (qEnvironmentVariableIntValue("MATRAKI_REDUCED_MOTION") == 1) return true;
   if (QSettings(org, app).value(QStringLiteral("ui/splash")).toString() == QLatin1String("static")) return true;
 #ifdef _WIN32

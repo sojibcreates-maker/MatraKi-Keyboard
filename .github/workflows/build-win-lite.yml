@@ -183,17 +183,23 @@ jobs:
             [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder l);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
+            [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
+            [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, uint rop);
           }
           "@
           $env:MATRAKI_LITE_ACCEPT_INJECTED = "1"
+          $env:MATRAKI_FULL_MOTION = "1"   # Windows Server runners have "Show animations" off = the 0.8 s static splash
           $lite = Start-Process -FilePath "${{ steps.stage.outputs.stage }}\MatraKiLite.exe" -PassThru
           # 1.1: the launch splash on the real screen, mid-animation (it fades out by itself after ~4.2 s)
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
           Start-Sleep -Milliseconds 2300
           $sb0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $sbmp = New-Object System.Drawing.Bitmap $sb0.Width, $sb0.Height
-          # CaptureBlt: the splash is a layered (translucent) window, plain BitBlt leaves it out
-          [System.Drawing.Graphics]::FromImage($sbmp).CopyFromScreen($sb0.Location, [System.Drawing.Point]::Empty, $sb0.Size, ([System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt))
+          # BitBlt with CAPTUREBLT: the splash is a layered (translucent) window, CopyFromScreen leaves it out
+          $sg = [System.Drawing.Graphics]::FromImage($sbmp); $hd = $sg.GetHdc(); $sc = [W]::GetDC([IntPtr]::Zero)
+          [W]::BitBlt($hd, 0, 0, $sb0.Width, $sb0.Height, $sc, 0, 0, 0x40CC0020) | Out-Null
+          [W]::ReleaseDC([IntPtr]::Zero, $sc) | Out-Null; $sg.ReleaseHdc($hd); $sg.Dispose()
           $sbmp.Save("$PWD\out\e2e-splash-${{ matrix.arch }}.png")
           $lite.Refresh(); Write-Host "lite main window at 2.3 s: [$($lite.MainWindowTitle)] $($lite.MainWindowHandle)"
           Start-Sleep -Seconds 3

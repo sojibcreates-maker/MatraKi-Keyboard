@@ -235,6 +235,8 @@ int main(int argc, char **argv) {
             ts << "bar visible: " << (lite.bar()->isVisible() ? "yes" : "no") << " at " << lite.bar()->pos().x() << ","
                << lite.bar()->pos().y() << " size " << lite.bar()->width() << "x" << lite.bar()->height() << "\n";
             ts << "bangla mode: " << (Lite::Engine::instance().bangla() ? "yes" : "no") << "\n";
+            ts << "splash reduced motion (system): "
+               << (MatraKiSplash::reducedMotion(QStringLiteral("MatraKi"), QStringLiteral("MatraKi Lite")) ? "yes" : "no") << "\n";
             ts << "screen dpr: " << (QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->devicePixelRatio() : 0)
                << "\n";
             ts.flush();

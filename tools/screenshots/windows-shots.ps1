@@ -22,6 +22,9 @@ public static class W {
   public delegate bool EnumProc(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, uint rop);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
@@ -59,7 +62,10 @@ public static class W {
     return list;
   }
   public static void Grab(int x, int y, int w, int h, string file) {
-    using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) { using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt); bmp.Save(file, ImageFormat.Png); }
+    // BitBlt with CAPTUREBLT: layered (translucent) windows such as the launch splash are included
+    using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+      using (var g = Graphics.FromImage(bmp)) { IntPtr hd = g.GetHdc(); IntPtr sc = GetDC(IntPtr.Zero); BitBlt(hd, 0, 0, w, h, sc, x, y, 0x40CC0020); ReleaseDC(IntPtr.Zero, sc); g.ReleaseHdc(hd); }
+      bmp.Save(file, ImageFormat.Png); }
   }
   public static void Key(byte vk, bool up) { keybd_event(vk, 0, up ? 2u : 0u, UIntPtr.Zero); }
   public static void Click(int x, int y, bool right) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero); mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero); }
@@ -130,6 +136,7 @@ $BX = @{ logo = 20; lang = 62; layout = 140; mic = 218; settings = 254 }
 function ClickBar($k) { $b = Bar; if (-not $b) { Log "no toolbar"; return }; $s = ($b.R.R - $b.R.L) / 313.0; [W]::Click([int]($b.R.L + $BX[$k] * $s), [int](($b.R.T + $b.R.B) / 2), $false); Log "click bar $k" }
 
 NoEdge
+$env:MATRAKI_FULL_MOTION = "1"   # Windows Server: "Show animations" is off = the 0.8 s static splash
 Start-Process $exe
 # 1.6.4: the launch splash, mid-animation (it fades out by itself after ~4.2 s)
 Start-Sleep -Milliseconds 2300
