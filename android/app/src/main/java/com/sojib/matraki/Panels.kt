@@ -338,16 +338,22 @@ class CandidateBar(private val ctx: Context, private val th: Theme, private val 
     var animScale = 1f
     private val rimPainter = RimPainter(resources.displayMetrics.density)
     private val rimT0 = android.os.SystemClock.uptimeMillis()
+    /** v4.5 «লোগো এনিমেশন»: the animated logo (null when the logo is hidden) */
+    private var logoView: ToolbarLogoView? = null
+    /** v4.5: [allowed] = [LogoLoop.allowed]; [running] = the keyboard is on screen. Cheap to call often. */
+    fun logoAnim(allowed: Boolean, running: Boolean) { logoView?.let { it.allowed = allowed; it.running = running } }
+    val logoAnimating: Boolean get() = logoView?.let { it.allowed && it.running } ?: false
 
     init {
         orientation = HORIZONTAL; setBackgroundColor(th.strip); gravity = Gravity.CENTER_VERTICAL
         if (showLogo) {
-            // MatraKi brand mark on the left edge (decorative, not clickable)
-            val logo = LogoView(ctx).apply {
+            // MatraKi brand mark on the left edge (decorative, not clickable); v4.5: loops the shapla logo animation
+            val logo = ToolbarLogoView(ctx).apply {
                 setImageResource(R.drawable.logo); scaleType = ImageView.ScaleType.FIT_CENTER
                 val p = Ui.dp(ctx, 7f); setPadding(Ui.dp(ctx, 9f), p, Ui.dp(ctx, 3f), p)
                 contentDescription = "MatraKi"; isClickable = false; isFocusable = false
             }
+            logoView = logo
             val lf = FrameLayout(ctx)
             lf.addView(logo, FrameLayout.LayoutParams(logoW, hBar))
             val ls = Ui.dp(ctx, 15f)

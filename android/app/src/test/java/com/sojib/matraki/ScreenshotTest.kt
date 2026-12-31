@@ -236,4 +236,24 @@ class ScreenshotTest {
         shot(v, 1080, "v43-clipboard-select", h)
         File(out, "v43-clipboard-contrast.txt").writeText(report.toString())
     }
+
+    /** v4.5: the five shapla themes (with the key shape each brings) and frames of the toolbar logo loop. */
+    @Test fun v45() { assumeTrue(System.getenv("MATRAKI_SHOTS") == "1"); logged("v45") { v45Shots() } }
+    private fun v45Shots() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val p = Prefs(ctx)
+        p.rimOn = false; p.rgbLabels = false; p.logoAnim = true
+        for (id in Themes.groups.first { it.id == "shapla" }.ids) {
+            p.keyShape = Themes.shaplaLook[id] ?: KeyShape.NORMAL
+            keyboard(id, "v45-keyboard-$id")
+        }
+        p.keyShape = KeyShape.NORMAL
+        val atlas = ctx.assets.open("splash/matraki_toolbar.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+        val v = ToolbarLogoView(ctx)
+        val cell = 132; val times = listOf(0L, 700L, 820L, 1000L, 1300L, 1600L, 1900L, 2150L, 2400L, 2700L, 3000L, 3300L, 3600L, 3900L)
+        val sheet = Bitmap.createBitmap(cell * 7, cell * 2, Bitmap.Config.ARGB_8888)
+        val c = Canvas(sheet); c.drawColor(0xFFF8F0F1.toInt())
+        times.forEachIndexed { i, ms -> v.paintFrame(c, atlas, ms, (i % 7) * cell + 16f, (i / 7) * cell + 16f, cell - 32, cell - 32) }
+        File(out, "v45-toolbar-logo-frames.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

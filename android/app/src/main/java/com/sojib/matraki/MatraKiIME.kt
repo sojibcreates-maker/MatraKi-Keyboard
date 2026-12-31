@@ -320,6 +320,8 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         // v4.1 key shape, popup shape, RGB-wave letters; toolbar shortcuts and its animated rim
         v.keyShape = prefs.keyShape; v.popupShape = prefs.popupShape; v.rgbLabels = prefs.rgbLabels; v.animScale = sc
         bar?.let { b -> b.toolIds = prefs.toolbar; b.undoButton = prefs.undoButton; b.rim = if (prefs.rimOn) prefs.rimStyle else RimFx.OFF; b.animScale = sc }
+        logoAllowed = LogoLoop.allowed(prefs.logoAnim, sc, powerSave())
+        bar?.logoAnim(logoAllowed, kbShown)
         // v4.3 TalkBack names, «স্মার্ট টাচ» and its learned tap offsets
         v.a11yEnglish = prefs.uiEnglish
         v.touchCorrection = prefs.touchCorrection
@@ -330,6 +332,11 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         }
         v.commitLook()
     }
+    /** v4.5: the toolbar logo loop ([ToolbarLogoView]) runs only while the keyboard is on screen. */
+    private var logoAllowed = false
+    private var kbShown = false
+    private fun powerSave(): Boolean = runCatching { (getSystemService(POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode }.getOrDefault(false)
+    private fun logoShown(on: Boolean) { kbShown = on; bar?.logoAnim(logoAllowed, on) }
     /** The phone's animator duration scale (Developer options › «অ্যানিমেশন স্কেল»); 0 turns MatraKi's animations off. */
     private fun animScale(): Float = runCatching {
         android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -342,6 +349,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      */
     override fun onWindowShown() {
         super.onWindowShown()
+        logoShown(true)
         val v = content ?: return
         val sc = animScale()
         val ms = KeyAnim.openDuration(sc)
@@ -356,6 +364,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
     override fun onWindowHidden() {
         super.onWindowHidden()
+        logoShown(false)
         content?.let { runCatching { it.animate().cancel(); it.translationY = 0f; it.alpha = 1f } }
     }
 
@@ -364,7 +373,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
      * showing (e.g. Settings › «এখানে লিখে দেখুন» while moving the sliders), without reopening it.
      */
     private val lookKeys = setOf("key_gap_h", "key_gap_v", "key_gap", "key_radius", "text_scale", "height", "key_borders", "show_hints", "popup", "anim_on", "key_anim", "split_keys",
-        "key_shape", "popup_shape", "rgb_labels", "rim_on", "rim_style", "toolbar_tools")
+        "key_shape", "popup_shape", "rgb_labels", "rim_on", "rim_style", "toolbar_tools", "logo_anim")
     private val lookListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && key in lookKeys) kb?.let { v -> v.post { configureKb(v); if (key == "toolbar_tools" && barQ == null && candWords.isEmpty()) bar?.showTools() } }
     }
@@ -1450,6 +1459,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         val c = content; if (c != null && (c.childCount == 0 || c.getChildAt(0) !== kbBox)) { c.removeAllViews(); c.addView(kbBox); refreshStrip() }
         applyLayout()
         bar?.showTools()
+        logoShown(true)
         if (prefs.dictStamp != seenDictStamp) { seenDictStamp = prefs.dictStamp; bn?.reloadUser(); en?.reloadUser(); mem?.reload(); kb?.calibration?.decode(prefs.touchCal); calDirty = false }
         if (!restricted || cls == InputType.TYPE_CLASS_NUMBER) showOtp()
         // v4.2 «আমার তথ্য»: an empty e-mail / phone / address / name field offers the saved ones of that kind
@@ -1491,6 +1501,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        logoShown(false)
         // keyboard hidden while recording: drop the recording (a transcription already under way still finishes)
         if (recorder != null) cancelWhisper()
         if (phoneVoice != null) cancelPhoneVoice(keep = true)

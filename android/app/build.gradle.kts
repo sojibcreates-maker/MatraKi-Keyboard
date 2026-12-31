@@ -13,8 +13,8 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 46
-        versionName = "4.4"
+        versionCode = 47
+        versionName = "4.5"
         // v4.0: SHA-256 of the release signing certificate (CN=Md Sojib Hossain, O=MatraKi, C=BD). The built-in
         // updater installs only APKs signed with this certificate.
         buildConfigField("String", "UPDATE_CERT_SHA256", "\"d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00\"")

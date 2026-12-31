@@ -81,10 +81,17 @@ object ThemeArt {
     const val KHEJUR = 62
     const val PITHA = 63
     const val PINE_NIGHT = 64
+    // v4.5 shapla (the new icon's water lily; also krishnachura and a lily pond; no people, no logos)
+    const val SHAPLA = 70
+    const val SHAPLA_NIGHT = 71
+    const val SHAPLA_SUN = 72
+    const val KRISHNACHURA = 73
+    const val LOTUS_POND = 74
+    val shapla = intArrayOf(SHAPLA, SHAPLA_NIGHT, SHAPLA_SUN, KRISHNACHURA, LOTUS_POND)
     val winter = intArrayOf(SNOWFALL, WINTER_FOG, KHEJUR, PITHA, PINE_NIGHT)
     val all = intArrayOf(SNOWFALL, WINTER_FOG, KHEJUR, PITHA, PINE_NIGHT, BLOBS, WAVES, NEON_GRID, SHAHEED_MINAR, SMRITI_SOUDHO, VICTORY, ALPONA, MARIGOLD, PADDY, RAIN, KITES,
         CRESCENT, GEOMETRIC, LANTERNS, NIGHT_DOMES, MILAD, MOON_PHASES, MUKTI_SUN, SHIKHA, RAYER_BAZAR, BD_MAP, HEARTS, ROSES, LOVE_LINE,
-        QATAR_FLAG, DOHA_SKYLINE, DUNES, QATAR_DAY, PEARL_SEA)
+        QATAR_FLAG, DOHA_SKYLINE, DUNES, QATAR_DAY, PEARL_SEA, SHAPLA, SHAPLA_NIGHT, SHAPLA_SUN, KRISHNACHURA, LOTUS_POND)
     /** v3.17 Qatar motifs. */
     val qatar = intArrayOf(QATAR_FLAG, DOHA_SKYLINE, DUNES, QATAR_DAY, PEARL_SEA)
     /** v3.16 Liberation War motifs (no figures). */
@@ -164,7 +171,181 @@ object ThemeArt {
             KHEJUR -> khejur(p, w, h, m, i1, i2)
             PITHA -> pitha(p, w, h, m, i1, i2)
             PINE_NIGHT -> pineNight(p, w, h, m, i1, i2)
+            SHAPLA -> shaplaDay(p, w, h, m, i1, i2)
+            SHAPLA_NIGHT -> shaplaNight(p, w, h, m, i1, i2)
+            SHAPLA_SUN -> shaplaSun(p, w, h, m, i1, i2)
+            KRISHNACHURA -> krishnachura(p, w, h, m, i1, i2)
+            LOTUS_POND -> lotusPond(p, w, h, m, i1, i2)
         }
+    }
+
+    // ------------------------------------------------------------------ v4.5 shapla
+    private const val GOLD = 0xFFF6C744.toInt()
+    private const val WHITE = 0xFFFFFFFF.toInt()
+    /** One pointed petal from (cx, cy) towards angle [deg] (0 = up), [len] long and [wid] wide at its belly. */
+    private fun petal(p: Pen, cx: Float, cy: Float, deg: Float, len: Float, wid: Float) {
+        p.save(); p.rotate(deg, cx, cy)
+        p.moveTo(cx, cy + len * 0.06f)
+        p.quadTo(cx - wid * 1.1f, cy - len * 0.45f, cx, cy - len)
+        p.quadTo(cx + wid * 1.1f, cy - len * 0.45f, cx, cy + len * 0.06f)
+        p.closeFill(); p.restore()
+    }
+    /** The water lily of the icon, seen from above: 8 pale back petals, 8 front petals with a light vein, a gold heart. */
+    private fun shapla(p: Pen, cx: Float, cy: Float, r: Float, petalC: Int, alpha: Int, rot: Float = 0f) {
+        val back = mix(petalC, WHITE, 0.45f)
+        p.fill(a(back, alpha * 3 / 4))
+        for (k in 0 until 8) petal(p, cx, cy, rot + 22.5f + k * 45f, r, r * 0.30f)
+        p.fill(a(petalC, alpha))
+        for (k in 0 until 8) petal(p, cx, cy, rot + k * 45f, r * 0.80f, r * 0.27f)
+        p.fill(a(WHITE, alpha / 3))
+        for (k in 0 until 8) petal(p, cx, cy, rot + k * 45f, r * 0.62f, r * 0.07f)
+        p.fill(a(mix(petalC, 0xFF000000.toInt(), 0.18f), alpha / 2)); p.circle(cx, cy, r * 0.22f)
+        p.fill(a(GOLD, alpha)); p.circle(cx, cy, r * 0.16f)
+        p.fill(a(mix(GOLD, 0xFF8A5A00.toInt(), 0.45f), alpha))
+        for (k in 0 until 6) { val ang = k * PI / 3; p.circle(cx + r * 0.09f * cos(ang).toFloat(), cy + r * 0.09f * sin(ang).toFloat(), r * 0.025f) }
+    }
+    /** Closed shapla bud on a short stem. */
+    private fun bud(p: Pen, cx: Float, cy: Float, r: Float, petalC: Int, stem: Int, alpha: Int) {
+        p.fill(a(stem, alpha)); p.line(cx, cy, cx + r * 0.25f, cy + r * 2.2f, max(1f, r * 0.14f))
+        p.fill(a(mix(petalC, WHITE, 0.35f), alpha)); petal(p, cx, cy, -18f, r * 1.25f, r * 0.42f); petal(p, cx, cy, 18f, r * 1.25f, r * 0.42f)
+        p.fill(a(petalC, alpha)); petal(p, cx, cy, 0f, r * 1.4f, r * 0.45f)
+    }
+    /** A lily pad: a disc with its V notch at [notch] degrees (0 = right), drawn with quadratic arcs, plus veins. */
+    private fun pad(p: Pen, cx: Float, cy: Float, r: Float, color: Int, notch: Float, vein: Int) {
+        p.fill(color)
+        val gap = 16f; val n = 8; val span = 360f - 2f * gap; val step = span / n
+        val a0 = Math.toRadians((notch + gap).toDouble())
+        p.moveTo(cx, cy); p.lineTo(cx + r * cos(a0).toFloat(), cy + r * sin(a0).toFloat())
+        for (i in 0 until n) {
+            val t1 = Math.toRadians((notch + gap + step * i).toDouble()); val t2 = Math.toRadians((notch + gap + step * (i + 1)).toDouble())
+            val mid = (t1 + t2) / 2; val rc = r / cos((t2 - t1) / 2).toFloat()
+            p.quadTo(cx + rc * cos(mid).toFloat(), cy + rc * sin(mid).toFloat(), cx + r * cos(t2).toFloat(), cy + r * sin(t2).toFloat())
+        }
+        p.closeFill()
+        p.fill(vein)
+        val lw = max(1f, r * 0.03f)
+        for (i in 1 until 8) { val t = Math.toRadians((notch + 45f * i).toDouble()); p.line(cx, cy, cx + r * 0.85f * cos(t).toFloat(), cy + r * 0.85f * sin(t).toFloat(), lw) }
+    }
+    /** Ripple rings on water. */
+    private fun ripples(p: Pen, cx: Float, cy: Float, r: Float, color: Int, lw: Float) {
+        for (k in 1..3) { p.fill(a(color, ((color ushr 24) * (4 - k) / 3))); p.ring(cx, cy, r * k / 3f, lw) }
+    }
+    private fun shaplaDay(p: Pen, w: Float, h: Float, m: Float, pink: Int, leaf: Int) {
+        p.glow(w * 0.88f, h * 0.16f, m * 0.62f, a(pink, 0x40))
+        p.glow(w * 0.06f, h * 0.92f, m * 0.55f, a(leaf, 0x30))
+        pad(p, w * 0.80f, h * 0.30f, m * 0.16f, a(leaf, 0x9A), 200f, a(mix(leaf, WHITE, 0.35f), 0x60))
+        shapla(p, w * 0.90f, h * 0.17f, m * 0.15f, pink, 0xE0)
+        pad(p, w * 0.20f, h * 0.90f, m * 0.13f, a(leaf, 0x90), 330f, a(mix(leaf, WHITE, 0.35f), 0x58))
+        shapla(p, w * 0.08f, h * 0.82f, m * 0.12f, pink, 0xD8, 12f)
+        bud(p, w * 0.60f, h * 0.86f, m * 0.045f, pink, leaf, 0xB0)
+        seed = 1470
+        for (k in 0 until 14) {
+            val x = w * rnd(); val y = h * rnd(); val r = m * (0.014f + rnd() * 0.02f)
+            p.fill(a(pink, 0x30 + (rnd() * 0x40).toInt())); petal(p, x, y, rnd() * 360f, r * 2f, r * 0.7f)
+        }
+    }
+    private fun shaplaNight(p: Pen, w: Float, h: Float, m: Float, pink: Int, gold: Int) {
+        p.glow(w * 0.5f, h * 1.0f, m * 0.9f, a(0xFF0F5A3C.toInt(), 0x70))
+        p.fill(a(gold, 0xD8)); p.crescent(w * 0.10f, h * 0.16f, m * 0.07f, m * 0.03f, -m * 0.015f, m * 0.065f)
+        seed = 1471
+        for (k in 0 until 26) { p.fill(a(gold, 0x40 + (rnd() * 0x90).toInt())); p.circle(w * rnd(), h * rnd() * 0.8f, m * (0.003f + rnd() * 0.006f)) }
+        ripples(p, w * 0.86f, h * 0.24f, m * 0.30f, a(gold, 0x40), max(1f, m * 0.004f))
+        ripples(p, w * 0.16f, h * 0.86f, m * 0.26f, a(gold, 0x38), max(1f, m * 0.004f))
+        p.glow(w * 0.86f, h * 0.22f, m * 0.40f, a(pink, 0x70))
+        pad(p, w * 0.76f, h * 0.32f, m * 0.14f, a(0xFF1F6B45.toInt(), 0xC0), 190f, a(gold, 0x40))
+        shapla(p, w * 0.87f, h * 0.20f, m * 0.15f, pink, 0xF0)
+        p.glow(w * 0.12f, h * 0.84f, m * 0.34f, a(pink, 0x60))
+        shapla(p, w * 0.12f, h * 0.84f, m * 0.12f, pink, 0xE8, 14f)
+        bud(p, w * 0.58f, h * 0.88f, m * 0.04f, pink, 0xFF2E7D55.toInt(), 0xC0)
+        // fireflies
+        for (k in 0 until 7) { val x = w * rnd(); val y = h * (0.2f + rnd() * 0.7f); p.glow(x, y, m * 0.03f, a(gold, 0x90)); p.fill(a(gold, 0xF0)); p.circle(x, y, m * 0.005f) }
+    }
+    private fun shaplaSun(p: Pen, w: Float, h: Float, m: Float, red: Int, cream: Int) {
+        // the flag's red disc sits a little towards the hoist; soft waves of the river below
+        val sx = w * 0.45f; val sy = h * 0.50f; val sr = m * 0.36f
+        p.glow(sx, sy, sr * 1.9f, a(red, 0x58))
+        p.fill(a(red, 0xD0)); p.circle(sx, sy, sr)
+        p.fill(a(mix(red, WHITE, 0.25f), 0x50)); p.circle(sx - sr * 0.18f, sy - sr * 0.2f, sr * 0.72f)
+        val lw = max(1f, m * 0.006f)
+        for (i in 0..3) {
+            val y0 = h * (0.70f + i * 0.08f); val amp = m * 0.02f; val seg = w / 6f
+            p.moveTo(0f, y0); for (k in 0 until 6) p.quadTo(seg * k + seg / 2f, y0 + if (k % 2 == 0) -amp else amp, seg * (k + 1), y0)
+            p.fill(a(cream, 0x30 + i * 0x10)); p.strokePath(lw)
+        }
+        shapla(p, w * 0.90f, h * 0.84f, m * 0.14f, cream, 0xD8)
+        shapla(p, w * 0.08f, h * 0.20f, m * 0.10f, cream, 0xC0, 10f)
+        bud(p, w * 0.78f, h * 0.92f, m * 0.04f, cream, mix(cream, 0xFF006A4E.toInt(), 0.5f), 0xB0)
+        // paddy grains of the national emblem, scattered faintly
+        seed = 1472
+        for (k in 0 until 12) { val x = w * rnd(); val y = h * rnd(); p.fill(a(cream, 0x28 + (rnd() * 0x30).toInt())); petal(p, x, y, rnd() * 360f, m * 0.03f, m * 0.008f) }
+    }
+    /** One krishnachura flower: four scarlet petals and the fifth, the streaked one, with long red stamens. */
+    private fun kFlower(p: Pen, cx: Float, cy: Float, r: Float, scarlet: Int, rot: Float, alpha: Int) {
+        for (k in 0 until 5) {
+            p.save(); p.rotate(rot + k * 72f, cx, cy)
+            val c = if (k == 0) mix(scarlet, 0xFFFFE9B0.toInt(), 0.55f) else scarlet
+            p.fill(a(c, alpha)); p.oval(cx - r * 0.42f, cy - r * 1.05f, cx + r * 0.42f, cy - r * 0.15f)
+            if (k == 0) { p.fill(a(scarlet, alpha)); p.line(cx, cy - r * 0.25f, cx, cy - r * 0.85f, max(1f, r * 0.08f)) }
+            p.restore()
+        }
+        p.fill(a(mix(scarlet, 0xFF000000.toInt(), 0.3f), alpha))
+        for (k in 0 until 6) {
+            val ang = Math.toRadians((rot + 200f + k * 14f).toDouble())
+            p.line(cx, cy, cx + r * 1.15f * cos(ang).toFloat(), cy + r * 1.15f * sin(ang).toFloat(), max(1f, r * 0.05f))
+        }
+        p.fill(a(GOLD, alpha)); p.circle(cx, cy, r * 0.12f)
+    }
+    /** A feathery compound leaf: a midrib with small leaflets on both sides. */
+    private fun fern(p: Pen, x0: Float, y0: Float, deg: Float, len: Float, leaf: Int) {
+        p.save(); p.rotate(deg, x0, y0)
+        p.fill(leaf); p.line(x0, y0, x0 + len, y0, max(1f, len * 0.02f))
+        val n = 9
+        for (i in 1..n) {
+            val x = x0 + len * i / (n + 1f); val l = len * 0.11f * (1.1f - i / (n + 2f))
+            p.oval(x - l * 0.35f, y0 - l * 1.1f, x + l * 0.35f, y0 - l * 0.1f); p.oval(x - l * 0.35f, y0 + l * 0.1f, x + l * 0.35f, y0 + l * 1.1f)
+        }
+        p.restore()
+    }
+    private fun krishnachura(p: Pen, w: Float, h: Float, m: Float, scarlet: Int, leaf: Int) {
+        p.glow(w * 0.92f, h * 0.10f, m * 0.7f, a(scarlet, 0x38))
+        p.glow(w * 0.05f, h * 0.95f, m * 0.5f, a(scarlet, 0x28))
+        // branch from the top-right corner
+        p.fill(a(0xFF6B3A24.toInt(), 0xB0)); p.moveTo(w * 1.02f, -h * 0.02f); p.quadTo(w * 0.84f, h * 0.10f, w * 0.70f, h * 0.06f); p.strokePath(max(1.5f, m * 0.012f))
+        fern(p, w * 0.86f, h * 0.06f, 155f, m * 0.30f, a(leaf, 0x90)); fern(p, w * 0.78f, h * 0.08f, 120f, m * 0.24f, a(leaf, 0x80))
+        fern(p, w * 0.95f, h * 0.03f, 100f, m * 0.26f, a(leaf, 0x88))
+        kFlower(p, w * 0.90f, h * 0.15f, m * 0.065f, scarlet, 10f, 0xF0); kFlower(p, w * 0.80f, h * 0.10f, m * 0.055f, scarlet, 40f, 0xE8)
+        kFlower(p, w * 0.72f, h * 0.17f, m * 0.05f, scarlet, -20f, 0xE0); kFlower(p, w * 0.95f, h * 0.30f, m * 0.05f, scarlet, 70f, 0xE0)
+        kFlower(p, w * 0.84f, h * 0.26f, m * 0.045f, scarlet, 25f, 0xD8)
+        // a sprig in the bottom-left corner
+        fern(p, -w * 0.01f, h * 0.90f, -25f, m * 0.28f, a(leaf, 0x88)); fern(p, w * 0.02f, h * 0.98f, -55f, m * 0.22f, a(leaf, 0x80))
+        kFlower(p, w * 0.08f, h * 0.80f, m * 0.055f, scarlet, 15f, 0xE8); kFlower(p, w * 0.17f, h * 0.88f, m * 0.045f, scarlet, 50f, 0xE0)
+        // fallen petals
+        seed = 1473
+        for (k in 0 until 16) {
+            val x = w * rnd(); val y = h * rnd(); val r = m * (0.012f + rnd() * 0.016f)
+            p.save(); p.rotate(rnd() * 180f, x, y); p.fill(a(scarlet, 0x38 + (rnd() * 0x50).toInt())); p.oval(x - r, y - r * 0.6f, x + r, y + r * 0.6f); p.restore()
+        }
+    }
+    private fun lotusPond(p: Pen, w: Float, h: Float, m: Float, padC: Int, pink: Int) {
+        p.glow(w * 0.3f, h * 0.2f, m * 0.8f, a(0xFF7FE0D6.toInt(), 0x30))
+        p.glow(w * 0.8f, h * 0.9f, m * 0.7f, a(0xFF7FE0D6.toInt(), 0x24))
+        val lw = max(1f, m * 0.004f)
+        ripples(p, w * 0.30f, h * 0.55f, m * 0.30f, a(WHITE, 0x2A), lw)
+        ripples(p, w * 0.75f, h * 0.20f, m * 0.24f, a(WHITE, 0x24), lw)
+        val vein = a(mix(padC, WHITE, 0.3f), 0x60)
+        pad(p, w * 0.88f, h * 0.22f, m * 0.15f, a(padC, 0xC8), 160f, vein)
+        pad(p, w * 0.72f, h * 0.10f, m * 0.09f, a(mix(padC, 0xFF0B3B2B.toInt(), 0.3f), 0xB8), 60f, vein)
+        pad(p, w * 0.10f, h * 0.80f, m * 0.16f, a(padC, 0xC0), 300f, vein)
+        pad(p, w * 0.30f, h * 0.94f, m * 0.10f, a(mix(padC, 0xFF0B3B2B.toInt(), 0.3f), 0xB0), 230f, vein)
+        pad(p, w * 0.55f, h * 0.88f, m * 0.07f, a(padC, 0xA8), 100f, vein)
+        pad(p, w * 0.95f, h * 0.70f, m * 0.08f, a(padC, 0xA0), 200f, vein)
+        shapla(p, w * 0.83f, h * 0.30f, m * 0.11f, pink, 0xF0, 8f)
+        shapla(p, w * 0.16f, h * 0.74f, m * 0.12f, pink, 0xF0, -6f)
+        shapla(p, w * 0.52f, h * 0.93f, m * 0.06f, pink, 0xE0, 20f)
+        bud(p, w * 0.40f, h * 0.80f, m * 0.035f, pink, padC, 0xC0)
+        // light glints on the water
+        seed = 1474
+        for (k in 0 until 18) { val x = w * rnd(); val y = h * rnd(); p.fill(a(WHITE, 0x20 + (rnd() * 0x40).toInt())); p.line(x, y, x + m * (0.02f + rnd() * 0.04f), y, lw) }
     }
 
     // ------------------------------------------------------------------ v3.24 winter

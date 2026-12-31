@@ -283,7 +283,7 @@ object ShapeTheme {
             KeyShape.NEUMORPH -> dim(key, if (t.dark) 0.18f else 0.06f)
             else -> t.keyPressed
         }
-        return Theme(t.bg, key, pressed, special, t.text, t.hint, t.accent, t.accentText, t.strip, 0, if (s == KeyShape.FLAT) 0 else t.border, t.dark, t.bg2, t.art, t.ink1, t.ink2)
+        return Theme(t.bg, key, pressed, special, t.text, t.hint, t.accent, t.accentText, t.strip, 0, if (s == KeyShape.FLAT) 0 else t.border, t.dark, t.bg2, t.art, t.ink1, t.ink2, t.stripA)
     }
     private fun dim(c: Int, k: Float): Int {
         fun ch(v: Int) = (v * (1f - k)).toInt().coerceIn(0, 255)
@@ -299,7 +299,7 @@ object ShapeTheme {
 object ThemeSig {
     fun of(t: Theme): Int {
         var h = 17
-        for (v in intArrayOf(t.bg, t.key, t.keyPressed, t.special, t.text, t.hint, t.accent, t.accentText, t.strip, t.shadow, t.border, if (t.dark) 1 else 0, t.bg2, t.art, t.ink1, t.ink2)) h = h * 31 + v
+        for (v in intArrayOf(t.bg, t.key, t.keyPressed, t.special, t.text, t.hint, t.accent, t.accentText, t.strip, t.shadow, t.border, if (t.dark) 1 else 0, t.bg2, t.art, t.ink1, t.ink2, t.stripA)) h = h * 31 + v
         return h
     }
 }

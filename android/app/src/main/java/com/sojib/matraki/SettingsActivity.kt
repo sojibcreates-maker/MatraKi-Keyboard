@@ -561,6 +561,7 @@ class SettingsActivity : Activity() {
         wrap.setOnClickListener {
             prefs.theme = id; prefs.themeRecent = ThemeCats.pushRecent(prefs.themeRecent, id)
             Themes.classicLook[id]?.let { (shape, rgb) -> prefs.keyShape = shape; if (rgb) prefs.rgbLabels = true }
+            Themes.shaplaLook[id]?.let { prefs.keyShape = it }
             tab = 1; buildShell()
         }
         return wrap
@@ -576,7 +577,7 @@ class SettingsActivity : Activity() {
         Entry("smart", R.drawable.ic_auto_fix_high, "স্মার্ট টুলস", "ক্যালকুলেটর, মুদ্রা, ইউনিট, তারিখ, রিরাইট", "calculator currency qar bdt dollar riyal taka rate unit date emoji rewrite ai @today = smart মুদ্রা টাকা রিয়াল ডলার রিরাইট", "Smart tools", "Calculator, currency, units, date, rewrite"),
         Entry("myinfo", R.drawable.ic_edit, "আমার তথ্য", "নাম, ফোন, ইমেইল, ঠিকানা: লেখার সময় এক ট্যাপে", "my details personal info name phone email address autofill quick fill আমার তথ্য নাম ফোন ইমেইল ঠিকানা", "My details", "Names, phones, e-mails, addresses in one tap"),
         Entry("snippets", R.drawable.ic_edit, "নিজের শর্টকাট", "!salam, !jobbn ও আপনার নিজস্ব লেখা", "snippet shortcut text expansion !", "My shortcuts", "!salam, !jobbn and your own text"),
-        Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, ভাগ করা কিবোর্ড, লং-প্রেস", "height size split tablet landscape one hand number row emoji row long press ইমোজি উচ্চতা ভাগ ট্যাবলেট", "Height & one-handed mode", "Size, split keyboard, long press"),
+        Entry("layout", R.drawable.ic_view_compact, "উচ্চতা ও এক হাতের মোড", "কিবোর্ডের আকার, ভাগ করা কিবোর্ড, লং-প্রেস", "height size split tablet landscape one hand number row emoji row long press ইমোজি উচ্চতা ভাগ ট্যাবলেট logo animation লোগো এনিমেশন শাপলা", "Height & one-handed mode", "Size, split keyboard, long press"),
         Entry("toolbar", R.drawable.ic_view_compact, "টুলবার", "কোন ৬টি শর্টকাট থাকবে, কোন ক্রমে", "toolbar shortcut tools qr find replace secret টুলবার শর্টকাট কিউআর খুঁজুন গোপন", "Toolbar", "Which 6 shortcuts, in which order"),
         Entry("sound", R.drawable.ic_volume_up, "শব্দ ও কম্পন", "হ্যাপটিক ও কী-এর শব্দ", "sound vibration haptic", "Sound & vibration", "Haptic feedback and key sound"),
         Entry("privacy", R.drawable.ic_visibility_off, "প্রাইভেসি ও ডেটা", "প্রাইভেট মোড, শেখা শব্দ ও ক্লিপবোর্ড মুছুন", "privacy private incognito clear data clipboard translate অনুবাদ ক্লিপবোর্ড প্রাইভেট ইনকগনিটো তালা পাসওয়ার্ড", "Privacy & data", "Private mode, clear learned words & clipboard"),
@@ -786,6 +787,7 @@ class SettingsActivity : Activity() {
                 heightControl(c)
                 pill(c, L("সংখ্যার সারি", "Number row"), prefs.numberRow) { prefs.numberRow = it }
                 pill(c, L("মাত্রা-কী লোগো (টুলবারের বাম পাশে)", "MatraKi logo (left of toolbar)"), prefs.showLogo) { prefs.showLogo = it }
+                pill(c, L("লোগো এনিমেশন", "Logo animation"), prefs.logoAnim, L("কিবোর্ড খোলা থাকলে টুলবারের শাপলা লোগো বারবার ফোটে। ফোনে এনিমেশন বন্ধ বা ব্যাটারি সেভার চালু থাকলে স্থির লোগো", "The shapla logo on the toolbar keeps blooming while the keyboard is open. A still logo when the phone's animations are off or battery saver is on")) { prefs.logoAnim = it }
                 pill(c, L("ইমোজি সারি", "Emoji row"), prefs.emojiRow, L("যে ইমোজি বেশি ব্যবহার করেন সেগুলো আগে আসবে", "Your most-used emoji come first")) { prefs.emojiRow = it }
                 c.addView(small(L("এক হাতের মোড", "One-handed mode")).apply { setPadding(0, dp(12), 0, dp(4)) })
                 segmented(c, listOf(L("বন্ধ", "Off") to 0, L("বাম হাত", "Left") to 1, L("ডান হাত", "Right") to 2), prefs.oneHand) { prefs.oneHand = it; openSub(e) }
@@ -1188,7 +1190,8 @@ class SettingsActivity : Activity() {
     // =============================================================== v4.2 themes browser
     /** Search, category chips (সব, ★ প্রিয়, সাধারণ/লাইট, ডার্ক, রঙিন/গ্রেডিয়েন্ট, ক্লাসিক, ছবি/কাস্টম), recently used, favourites. */
     private fun themeBrowser(col: LinearLayout) {
-        val subs = mapOf("modern" to L("পরিষ্কার, আধুনিক রং ও গ্রেডিয়েন্ট", "Clean modern colours and gradients"),
+        val subs = mapOf("shapla" to L("নতুন আইকনের শাপলা: দিনের পুকুর, রাতের জোনাকি, লাল সূর্য, কৃষ্ণচূড়া, পদ্মপাতা; প্রতিটার সাথে মানানসই কী-শেপ", "The new icon's water lily: a day pond, fireflies at night, the red sun, krishnachura, lily pads; each sets a matching key shape"),
+            "modern" to L("পরিষ্কার, আধুনিক রং ও গ্রেডিয়েন্ট", "Clean modern colours and gradients"),
             "color" to L("হালকা ও গাঢ় রঙিন থিম", "Soft and deep colour themes"),
             "bd" to L("শহীদ মিনার, স্মৃতিসৌধ, বিজয়ের আতশবাজি; পতাকার সবুজ ও লাল", "Shaheed Minar, National Memorial, victory fireworks; flag green and red"),
             "fest" to L("আলপনা, গাঁদা ফুল, কদম ফুল, ধানের শীষ, ঘুড়ি", "Alpona, marigolds, kadam flowers, paddy, kites"),

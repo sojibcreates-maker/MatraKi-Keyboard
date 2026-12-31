@@ -7,7 +7,9 @@ import android.graphics.Color
 class Theme(val bg: Int, val key: Int, val keyPressed: Int, val special: Int, val text: Int, val hint: Int,
             val accent: Int, val accentText: Int, val strip: Int, val shadow: Int, val border: Int = 0, val dark: Boolean = true,
             /** v3.15: second background colour (vertical gradient, 0 = solid), procedural art id ([ThemeArt]) and its two ink colours */
-            val bg2: Int = 0, val art: Int = 0, val ink1: Int = 0, val ink2: Int = 0)
+            val bg2: Int = 0, val art: Int = 0, val ink1: Int = 0, val ink2: Int = 0,
+            /** v4.5: opacity of the toolbar strip over an art / gradient background ([Themes.overlay]) */
+            val stripA: Int = 0x70)
 
 object Themes {
     private fun t(bg: Long, key: Long, kp: Long, sp: Long, tx: Long, hint: Long, acc: Long, accT: Long, strip: Long, sh: Long, br: Long, dark: Boolean) =
@@ -38,14 +40,20 @@ object Themes {
         return Theme(b, k, mix(k, t, if (dark) 0.18f else 0.10f), mix(k, b, if (dark) 0.40f else 0.30f), t, hint.toInt(), acc.toInt(), accT.toInt(),
             mix(b, k, 0.5f), if (dark) 0x55000000 else 0x1A000000, mix(k, t, if (dark) 0.14f else 0.10f), dark, bg2.toInt(), art, ink1.toInt(), ink2.toInt())
     }
+    /** v4.5 shapla themes: [art] plus an own toolbar strip colour [strip] at opacity [stripA] (0 = the usual mix). */
+    private fun sart(bg: Long, bg2: Long, key: Long, tx: Long, hint: Long, acc: Long, accT: Long, dark: Boolean, art: Int, ink1: Long, ink2: Long, strip: Long, stripA: Int): Theme {
+        val b = art(bg, bg2, key, tx, hint, acc, accT, dark, art, ink1, ink2)
+        return Theme(b.bg, b.key, b.keyPressed, b.special, b.text, b.hint, b.accent, b.accentText, if (strip == 0L) b.strip else strip.toInt(), b.shadow, b.border, b.dark,
+            b.bg2, b.art, b.ink1, b.ink2, stripA)
+    }
     /** Brighter top of a filled key's gradient (number row). */
     fun lift(key: Int, text: Int, dark: Boolean): Int = (key and 0xFF000000.toInt()) or (mix(key, text, if (dark) 0.12f else 0.05f) and 0x00FFFFFF)
     /** Gradient / art themes: see-through keys over the picture (high alpha keeps text readable). */
     fun overlay(b: Theme): Theme {
         if (b.bg2 == 0 && b.art == 0) return b
         fun g(c: Int, al: Int) = (c and 0x00FFFFFF) or (al shl 24)
-        return Theme(0, g(b.key, KEY_A), g(b.keyPressed, 0xF2), g(b.special, SPECIAL_A), b.text, b.hint, b.accent, b.accentText, g(b.strip, 0x70), 0, g(b.border, 0x90), b.dark,
-            b.bg2, b.art, b.ink1, b.ink2)
+        return Theme(0, g(b.key, KEY_A), g(b.keyPressed, 0xF2), g(b.special, SPECIAL_A), b.text, b.hint, b.accent, b.accentText, g(b.strip, b.stripA), 0, g(b.border, 0x90), b.dark,
+            b.bg2, b.art, b.ink1, b.ink2, b.stripA)
     }
     const val KEY_A = 0xE2
     const val SPECIAL_A = 0xDA
@@ -136,8 +144,17 @@ object Themes {
         "c_frost" to ("ফ্রস্ট স্নো" to art(0xFFDCEFFC, 0xFFBFE1F7, 0xFFFFFFFF, 0xFF12324F, 0xFF55708A, 0xFF2F7BC8, 0xFFFFFFFF, false, ThemeArt.SNOWFALL, 0xFFFFFFFF, 0xFF9FD0F2)),
         "c_choco" to ("ক্লাসিক চকলেট" to art(0xFF4A2A18, 0xFF2E190D, 0xFF6B3F24, 0xFFFFF1E0, 0xFFD9B99A, 0xFFF0A040, 0xFF2A160A, true, ThemeArt.GEOMETRIC, 0xFF8A5530, 0xFFC98A4B)),
         "c_rgb" to ("RGB ওয়েভ" to t(0xFF0E1014, 0xFF1D2027, 0xFF2D323C, 0xFF171A20, 0xFFF2F4F8, 0xFF8D95A3, 0xFF7C5CFF, 0xFFFFFFFF, 0xFF0E1014, 0x66000000, 0xFF2A2E37, true)),
-        "c_cyber" to ("সাইবার ম্যাট্রিক্স" to art(0xFF04140A, 0xFF082414, 0xFF061C0F, 0xFF5CFF8A, 0xFF2FA85A, 0xFF39FF6A, 0xFF04140A, true, ThemeArt.NEON_GRID, 0xFF0F5A2A, 0xFF1E7A3C))
+        "c_cyber" to ("সাইবার ম্যাট্রিক্স" to art(0xFF04140A, 0xFF082414, 0xFF061C0F, 0xFF5CFF8A, 0xFF2FA85A, 0xFF39FF6A, 0xFF04140A, true, ThemeArt.NEON_GRID, 0xFF0F5A2A, 0xFF1E7A3C)),
+        // ---- v4.5 shapla (from the new icon: water lily pink, Bangladesh green, the red disc, gold ring)
+        "s_shapla" to ("শাপলা" to sart(0xFFE6F3E6, 0xFFFFF8EA, 0xFFFFFFFF, 0xFF143323, 0xFF5D7366, 0xFFD62839, 0xFFFFFFFF, false, ThemeArt.SHAPLA, 0xFFEC6A9C, 0xFF3F8F5A, 0, 0x70)),
+        "s_shapla_night" to ("শাপলা রাত" to sart(0xFF06261A, 0xFF03140D, 0xFF10392A, 0xFFF6F1E4, 0xFFA3C5B3, 0xFFE8B84A, 0xFF1A1405, true, ThemeArt.SHAPLA_NIGHT, 0xFFFF7EB6, 0xFFE8B84A, 0, 0x70)),
+        "s_lalsobuj" to ("লাল-সবুজ শাপলা" to sart(0xFF00704F, 0xFF00553C, 0xFFFFF8E8, 0xFF10291E, 0xFF5B6F63, 0xFFE8283E, 0xFFFFFFFF, false, ThemeArt.SHAPLA_SUN, 0xFFF42A41, 0xFFFFF4DC, 0xFFFBF4E2, 0xF2)),
+        "s_krishnachura" to ("কৃষ্ণচূড়া" to sart(0xFFFFF6E7, 0xFFFBE7D0, 0xFFFFFFFF, 0xFF3A140A, 0xFF85574A, 0xFF1E7A4C, 0xFFFFFFFF, false, ThemeArt.KRISHNACHURA, 0xFFE8361F, 0xFF4C9A4A, 0, 0x70)),
+        "s_padma" to ("পদ্মপুকুর" to sart(0xFF0C5C62, 0xFF063A40, 0xFF145A60, 0xFFF4FCFB, 0xFFB2DCD8, 0xFFE0457F, 0xFFFFFFFF, true, ThemeArt.LOTUS_POND, 0xFF3FA36B, 0xFFF59AC0, 0, 0x70))
     )
+    /** v4.5 shapla themes: the key shape each one brings (set when the theme is picked; the user can change it after). */
+    val shaplaLook = mapOf("s_shapla" to KeyShape.SQUIRCLE, "s_shapla_night" to KeyShape.GLASS, "s_lalsobuj" to KeyShape.SOFT3D,
+        "s_krishnachura" to KeyShape.OCTAGON, "s_padma" to KeyShape.GLASS)
     /** v4.1 classic themes: the key shape each one sets, and whether it turns the RGB-wave letters on. */
     val classicLook = mapOf("c_dotpop" to (KeyShape.PIXEL to false), "c_pixel" to (KeyShape.PIXEL to false), "c_typewriter" to (KeyShape.TYPEWRITER to false),
         "c_vintage" to (KeyShape.TYPEWRITER to false), "c_matcha" to (KeyShape.SOFT3D to false), "c_pink" to (KeyShape.SOFT3D to false),
@@ -145,6 +162,7 @@ object Themes {
     class Group(val id: String, val bn: String, val en: String, val ids: List<String>)
     /** v3.15 Settings › থিম sections (every theme id appears exactly once; «নিজের ছবি» holds the custom colour + photo builders). */
     val groups = listOf(
+        Group("shapla", "শাপলা", "Shapla", listOf("s_shapla", "s_shapla_night", "s_lalsobuj", "s_krishnachura", "s_padma")),
         Group("modern", "মডার্ন", "Modern", listOf("auto", "m4_light", "m4_dark", "onyx", "paper", "amoled", "aurora", "sunset", "ocean", "neon", "nord", "frost", "blossom", "graphite", "snow", "midnight")),
         Group("classic", "ক্লাসিক থিম", "Classic themes", listOf("c_dotpop", "c_pixel", "c_typewriter", "c_vintage", "c_matcha", "c_pink", "c_frost", "c_choco", "c_rgb", "c_cyber")),
         Group("winter", "শীতকাল", "Winter", listOf("w_snow", "w_fog", "w_khejur", "w_pitha", "w_pine")),
@@ -170,7 +188,8 @@ object Themes {
         "q_flag" to "Qatar Flag", "q_doha" to "Doha Nights", "q_dunes" to "Desert Sunset", "q_national" to "18 December · Qatar National Day", "q_pearl" to "Pearls & Sea",
         "w_snow" to "Snowfall", "w_fog" to "Winter morning · Fog", "w_khejur" to "Date-palm sap", "w_pitha" to "Pitha festival", "w_pine" to "Winter night",
         "c_dotpop" to "Dot pop", "c_pixel" to "Pixel retro", "c_typewriter" to "Typewriter classic", "c_vintage" to "Vintage typewriter", "c_matcha" to "Warm earth & matcha",
-        "c_pink" to "Pookie pink", "c_frost" to "Frost snow", "c_choco" to "Classic chocolate", "c_rgb" to "RGB wave", "c_cyber" to "Cyber matrix")
+        "c_pink" to "Pookie pink", "c_frost" to "Frost snow", "c_choco" to "Classic chocolate", "c_rgb" to "RGB wave", "c_cyber" to "Cyber matrix",
+        "s_shapla" to "Shapla · water lily", "s_shapla_night" to "Shapla night", "s_lalsobuj" to "Red & green shapla", "s_krishnachura" to "Krishnachura", "s_padma" to "Lotus pond")
 }
 
 val DEFAULT_EMOJI = listOf("❤️", "😂", "🥰", "😍", "😊", "👍", "🙏", "🤲", "😭", "🤣", "🥺", "🔥")
@@ -221,6 +240,8 @@ class Prefs(ctx: Context) {
     var spellFix: Boolean get() = sp.getBoolean("spell_fix", true); set(v) = sp.edit().putBoolean("spell_fix", v).apply()
     var banglaFont: Boolean get() = sp.getBoolean("tiro_font", true); set(v) = sp.edit().putBoolean("tiro_font", v).apply()
     var showLogo: Boolean get() = sp.getBoolean("show_logo", true); set(v) = sp.edit().putBoolean("show_logo", v).apply()
+    /** v4.5 «লোগো এনিমেশন»: the toolbar logo loops the shapla animation while the keyboard is shown */
+    var logoAnim: Boolean get() = sp.getBoolean("logo_anim", true); set(v) = sp.edit().putBoolean("logo_anim", v).apply()
     var emojiRow: Boolean get() = sp.getBoolean("emoji_row", true); set(v) = sp.edit().putBoolean("emoji_row", v).apply()
     private var freqCache: LinkedHashMap<String, Int>? = null
     private var freqRaw: String? = null
