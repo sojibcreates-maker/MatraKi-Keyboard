@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import javax.imageio.ImageIO
 
 /** v4.5: the toolbar logo loop (timing, switches, sprite table) and the five shapla themes. */
 class V45Test {
@@ -64,28 +63,32 @@ class V45Test {
     @Test fun toolbarAtlas() {
         val png = f("src/main/assets/splash/matraki_toolbar.png")
         assertTrue("small", png.length() < 200_000)
-        val img = ImageIO.read(png)
+        // PNG IHDR: width and height, big-endian, at bytes 16..23 (javax.imageio is not on the unit-test classpath)
+        val hdr = png.readBytes()
+        fun be(o: Int) = ((hdr[o].toInt() and 255) shl 24) or ((hdr[o + 1].toInt() and 255) shl 16) or ((hdr[o + 2].toInt() and 255) shl 8) or (hdr[o + 3].toInt() and 255)
+        class Sz(val width: Int, val height: Int)
+        val img = Sz(be(16), be(20))
         assertEquals(ToolbarLogoAtlas.W, img.width); assertEquals(ToolbarLogoAtlas.H, img.height)
         assertTrue("decoded ≤ 1 MB", img.width.toLong() * img.height * 4 <= 1_000_000)
-        val r = ToolbarLogoAtlas.ROWS
-        assertEquals(40 * 6, r.size)
-        for (i in 0 until 40) {
-            val k = i * 6
-            assertTrue(r[k + 2] > 0 && r[k + 3] > 0 && r[k] >= 1 && r[k + 1] >= 1)
+        val r = ToolbarLogoAtlas.ROWS; val S = ToolbarLogoAtlas.STRIDE; val sp = SplashAtlas.ROWS
+        assertEquals(43 * S, r.size)
+        val inAtlas = (0 until 43).filter { r[it * S + 2] > 0 }
+        assertEquals("no texts, no tile shadow", (0 until 43).toSet() - setOf(SplashView.TILE_SH, SplashView.TEXT_BN, SplashView.TEXT_EN), inAtlas.toSet())
+        for (i in inAtlas) {
+            val k = i * S
+            assertEquals(4, r[k + 6])
+            assertTrue(r[k + 3] > 0 && r[k] >= 1 && r[k + 1] >= 1)
             assertTrue("inside $i", r[k] + r[k + 2] <= img.width && r[k + 1] + r[k + 3] <= img.height)
-            // the sprite covers the same canvas box as in the splash (padded up to a multiple of 4 px)
-            val j = if (i == 0) 0 else i + 1
-            val sw = SplashAtlas.ROWS[j * 6 + 2]; val sh = SplashAtlas.ROWS[j * 6 + 3]
-            assertEquals(SplashAtlas.ROWS[j * 6 + 4], r[k + 4]); assertEquals(SplashAtlas.ROWS[j * 6 + 5], r[k + 5])
-            assertTrue(r[k + 2] * 4 in sw until sw + 4); assertTrue(r[k + 3] * 4 in sh until sh + 4)
+            // covers the same canvas box as the splash sprite (padded up to a multiple of 4 px)
+            assertEquals(sp[k + 4], r[k + 4]); assertEquals(sp[k + 5], r[k + 5])
+            assertTrue("w $i", Math.abs(r[k + 2] * 4 - sp[k + 2] * sp[k + 6]) < 4); assertTrue("h $i", Math.abs(r[k + 3] * 4 - sp[k + 3] * sp[k + 6]) < 4)
         }
         // the sprites do not overlap (2 px gaps)
-        for (a in 0 until 40) for (b in a + 1 until 40) {
-            val x = a * 6; val y = b * 6
+        for (a in inAtlas) for (b in inAtlas) if (a < b) {
+            val x = a * S; val y = b * S
             val sep = r[x] + r[x + 2] <= r[y] || r[y] + r[y + 2] <= r[x] || r[x + 1] + r[x + 3] <= r[y + 1] || r[y + 1] + r[y + 3] <= r[x + 1]
             assertTrue("overlap $a $b", sep)
         }
-        assertEquals(0, ToolbarLogoAtlas.TILE); assertEquals(39, ToolbarLogoAtlas.GLOSS)
     }
 
     @Test fun shaplaThemes() {

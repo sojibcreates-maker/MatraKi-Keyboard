@@ -255,5 +255,15 @@ class ScreenshotTest {
         val c = Canvas(sheet); c.drawColor(0xFFF8F0F1.toInt())
         times.forEachIndexed { i, ms -> v.paintFrame(c, atlas, ms, (i % 7) * cell + 16f, (i / 7) * cell + 16f, cell - 32, cell - 32) }
         File(out, "v45-toolbar-logo-frames.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // the splash atlas (v4.5: shadows at 1/4) through the same painter: icon at 6 moments + the final texts
+        val sa = ctx.assets.open("splash/matraki_splash.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+        val lp = LogoPainter(SplashAtlas.ROWS).apply { bmp = sa }
+        val sp = Bitmap.createBitmap(6 * 300, 380, Bitmap.Config.ARGB_8888); val sc = Canvas(sp); sc.drawColor(SplashView.BG)
+        listOf(0.5f, 1.0f, 1.5f, 2.0f, 2.6f, 4.5f).forEachIndexed { i, t ->
+            sc.save(); sc.translate(i * 300f + 30f, 20f); sc.scale(240f / SplashAtlas.CANVAS, 240f / SplashAtlas.CANVAS)
+            lp.icon(sc, t, 1f, 1f, 1f, true); lp.sparkles(sc, t, 1f); sc.restore()
+            if (i == 5) { lp.text(sc, SplashView.TEXT_BN, i * 300f + 150f, 300f, 240f / SplashAtlas.CANVAS, 1f); lp.text(sc, SplashView.TEXT_EN, i * 300f + 150f, 345f, 240f / SplashAtlas.CANVAS, 1f) }
+        }
+        File(out, "v45-splash-frames.png").outputStream().use { sp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

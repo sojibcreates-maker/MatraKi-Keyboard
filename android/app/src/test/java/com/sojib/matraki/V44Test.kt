@@ -10,14 +10,18 @@ class V44Test {
     private fun f(p: String) = listOf(File(p), File("app/$p")).first { it.exists() }
 
     @Test fun atlasTableMatchesSprites() {
-        assertEquals(43 * 6, SplashAtlas.ROWS.size)
+        // v4.5: 7 ints per sprite (… , s), soft shadows at 1/4 → about half the decoded size of the 4.4 atlas
+        val S = SplashAtlas.STRIDE
+        assertEquals(7, S); assertEquals(43 * S, SplashAtlas.ROWS.size)
         assertTrue(f("src/main/assets/splash/matraki_splash.png").length() > 100_000)
-        // every sprite fits inside the atlas width and has a size
+        assertTrue("decoded < 8 MB", SplashAtlas.W.toLong() * SplashAtlas.H * 4 < 8_000_000)
         for (i in 0 until 43) {
-            val k = i * 6
+            val k = i * S
             assertTrue(SplashAtlas.ROWS[k + 2] > 0 && SplashAtlas.ROWS[k + 3] > 0)
-            assertTrue(SplashAtlas.ROWS[k] + SplashAtlas.ROWS[k + 2] <= 1024)
+            assertTrue(SplashAtlas.ROWS[k] + SplashAtlas.ROWS[k + 2] <= SplashAtlas.W && SplashAtlas.ROWS[k + 1] + SplashAtlas.ROWS[k + 3] <= SplashAtlas.H)
+            assertTrue(SplashAtlas.ROWS[k + 6] in setOf(1, 4))
         }
+        assertEquals(4, SplashAtlas.ROWS[SplashView.TILE_SH * S + 6]); assertEquals(1, SplashAtlas.ROWS[SplashView.TILE * S + 6])
         assertTrue(SplashAtlas.MA_X0 < SplashAtlas.MA_X1)
     }
 

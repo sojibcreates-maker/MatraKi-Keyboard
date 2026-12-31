@@ -106,36 +106,16 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         const val ICON = 600f; const val ICX = 540f; const val ICY = 425f
     }
 
-    /** 2x2 matrix, column-vector convention (out = M * in), like numpy in anim.py */
-    private class M2(val a: Float, val b: Float, val c: Float, val d: Float) {
-        operator fun times(o: M2) = M2(a * o.a + b * o.c, a * o.b + b * o.d, c * o.a + d * o.c, c * o.b + d * o.d)
-        fun t() = M2(a, c, b, d)
-    }
-    private fun rot(deg: Float): M2 { val r = Math.toRadians(deg.toDouble()); return M2(cos(r).toFloat(), -sin(r).toFloat(), sin(r).toFloat(), cos(r).toFloat()) }
-    private fun diag(x: Float, y: Float) = M2(x, 0f, 0f, y)
-    private val vals = FloatArray(9)
-    /** affine about a pivot: out = piv + M (in - piv) */
-    private fun about(m: M2, px: Float, py: Float): Matrix {
-        vals[0] = m.a; vals[1] = m.b; vals[2] = px - (m.a * px + m.b * py)
-        vals[3] = m.c; vals[4] = m.d; vals[5] = py - (m.c * px + m.d * py)
-        vals[6] = 0f; vals[7] = 0f; vals[8] = 1f
-        return Matrix().apply { setValues(vals) }
-    }
-    private fun petalM(ang: Float, u: Float, w0: Float = 0.35f, spin: Float = -38f): M2 {
-        val s = max(0f, eBack(u, 1.5f)); val w = w0 + (1f - w0) * eOut3(u); val A = rot(ang)
-        return rot(spin * (1f - eOut3(u))) * A * diag(w * s, s) * A.t()
-    }
-
-    private val C = SplashAtlas.CANVAS
-    private val rows = SplashAtlas.ROWS
-    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    // v4.5: drawing moved to [LogoPainter] (shared with the toolbar loop): no allocation per frame. The atlas keeps the soft
+    // shadows at 1/4 (7 MB decoded instead of 14 MB) and, on a hardware canvas (API 26+), is moved to a HARDWARE bitmap on
+    // the first frame, so its pixels live only on the GPU.
+    private val painter = LogoPainter(SplashAtlas.ROWS).apply { bmp = atlas }
+    private var bmp: Bitmap = atlas
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val src = Rect(); private val dst = RectF()
-    private val tileClip = Path().apply { addRoundRect(RectF(0f, 0f, C, C), C * 0.225f, C * 0.225f, Path.Direction.CW) }
+    private val lift = RadialGradient(ICX, ICY, 1300f, intArrayOf(0x6EFFFFFF, 0x29FFFFFF, 0x02FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.4f, 0.8f, 1f), Shader.TileMode.CLAMP)
     private var start = -1L
     private var fadeFrom = -1f
     private var finished = false
-    private var alphaG = 1f
 
     init {
         isFocusable = true; isFocusableInTouchMode = true; isClickable = true
@@ -149,26 +129,32 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
     override fun onTouchEvent(event: MotionEvent): Boolean { if (event.actionMasked == MotionEvent.ACTION_DOWN) skip(); return true }
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean { skip(); return true }
 
+    private fun release() { painter.bmp = null; if (!bmp.isRecycled) bmp.recycle(); if (bmp !== atlas && !atlas.isRecycled) atlas.recycle() }
     private fun finish() {
         if (finished) return
         finished = true
         post {
             (parent as? ViewGroup)?.removeView(this)
-            atlas.recycle()
+            release()
             onDone()
         }
     }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); if (!finished) { finished = true; release() } }
 
     override fun onDraw(canvas: Canvas) {
         if (finished) return
-        if (start < 0) start = SystemClock.uptimeMillis()
+        if (start < 0) {
+            start = SystemClock.uptimeMillis()
+            if (android.os.Build.VERSION.SDK_INT >= 26 && canvas.isHardwareAccelerated && atlas.config != Bitmap.Config.HARDWARE) {
+                runCatching { atlas.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()?.let { hw -> bmp = hw; painter.bmp = hw; atlas.recycle() }
+            }
+        }
         val e = now()
         val playEnd = if (reduced) 0.8f else PLAY_END
         if (fadeFrom < 0 && e >= playEnd) fadeFrom = playEnd
         var a = 1f
         if (fadeFrom >= 0) a = 1f - eIo3(cl((e - fadeFrom) / FADE))
         if (fadeFrom >= 0 && e - fadeFrom >= FADE) { finish(); return }
-        alphaG = a
         val t = if (reduced) 4.5f else min(e, 4.5f)
         // background over the whole view, the 1080 scene square fitted and centred
         fill.shader = null; fill.color = BG; fill.alpha = (255 * a).toInt()
@@ -177,150 +163,25 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         canvas.scale(side / 1080f, side / 1080f)
-        scene(canvas, t)
+        scene(canvas, t, a)
         canvas.restore()
         postInvalidateOnAnimation()
     }
 
-    private fun sprite(cv: Canvas, i: Int, opacity: Float, m: Matrix? = null) {
-        val o = opacity * alphaG
-        if (o <= 0.002f) return
-        val k = i * 6
-        src.set(rows[k], rows[k + 1], rows[k] + rows[k + 2], rows[k + 1] + rows[k + 3])
-        dst.set(rows[k + 4].toFloat(), rows[k + 5].toFloat(), (rows[k + 4] + rows[k + 2]).toFloat(), (rows[k + 5] + rows[k + 3]).toFloat())
-        bmpPaint.alpha = (255 * min(1f, o)).toInt()
-        if (m != null) { cv.save(); cv.concat(m) }
-        cv.drawBitmap(atlas, src, dst, bmpPaint)
-        if (m != null) cv.restore()
-    }
-    private fun text(cv: Canvas, i: Int, cx: Float, cy: Float, opacity: Float) {
-        val o = opacity * alphaG
-        if (o <= 0.002f) return
-        val k = i * 6; val f = ICON / C
-        src.set(rows[k], rows[k + 1], rows[k] + rows[k + 2], rows[k + 1] + rows[k + 3])
-        dst.set(cx + rows[k + 4] * f, cy + rows[k + 5] * f, cx + (rows[k + 4] + rows[k + 2]) * f, cy + (rows[k + 5] + rows[k + 3]) * f)
-        bmpPaint.alpha = (255 * min(1f, o)).toInt()
-        cv.drawBitmap(atlas, src, dst, bmpPaint)
-    }
-    private fun argb(a: Float, r: Int, g: Int, b: Int) = Color.argb((255 * cl(a)).toInt(), r, g, b)
-
-    private fun scene(cv: Canvas, t: Float) {
+    private fun scene(cv: Canvas, t: Float, alphaG: Float) {
         // very subtle centre lift on the off-white background
-        fill.shader = RadialGradient(ICX, ICY, 1300f, intArrayOf(argb(0.43f * alphaG, 255, 255, 255), argb(0.16f * alphaG, 255, 255, 255),
-            argb(0.008f * alphaG, 255, 255, 255), 0x00FFFFFF), floatArrayOf(0f, 0.4f, 0.8f, 1f), Shader.TileMode.CLAMP)
-        fill.alpha = 255
-        cv.drawRect(0f, 0f, 1080f, 1080f, fill); fill.shader = null
+        fill.shader = lift; fill.alpha = (255 * alphaG).toInt()
+        cv.drawRect(0f, 0f, 1080f, 1080f, fill); fill.shader = null; fill.alpha = 255
         val s = 0.85f + 0.15f * eBack(prog(t, 0f, 0.6f), 2.2f)
         val op = eOut3(prog(t, 0f, 0.3f))
+        val C = SplashAtlas.CANVAS
         cv.save()
         cv.translate(ICX, ICY); cv.scale(s, s); cv.translate(-ICON / 2f, -ICON / 2f); cv.scale(ICON / C, ICON / C)
-        icon(cv, t, op)
+        painter.icon(cv, t, op, 1f, alphaG, true)
+        painter.sparkles(cv, t, alphaG)
         cv.restore()
-        sparkles(cv, t, s)
         val u1 = eOut3(prog(t, 3.0f, 3.6f)); val u2 = eOut3(prog(t, 3.12f, 3.6f))
-        text(cv, TEXT_BN, ICX, 818f + 34f * (1f - u1), u1)
-        text(cv, TEXT_EN, ICX, 918f + 26f * (1f - u2), u2)
-    }
-
-    private fun icon(cv: Canvas, t: Float, op: Float) {
-        val c = C / 2f
-        sprite(cv, TILE_SH, op); sprite(cv, TILE, op)
-        cv.save(); cv.clipPath(tileClip)
-        // petals: back ring then front ring, staggered spiral
-        for (ring in 0..1) {
-            val spr = if (ring == 0) BACK0 else FRONT0; val sh = if (ring == 0) BACK_SH0 else FRONT_SH0
-            val n0 = if (ring == 0) 0.40f else 0.80f; val base = if (ring == 0) 22.5f else 0f
-            val st = if (ring == 0) 0.055f else 0.05f; val dur = if (ring == 0) 0.55f else 0.50f
-            for (i in 0 until 8) {
-                val u = prog(t, n0 + i * st, n0 + i * st + dur)
-                if (u <= 0f) continue
-                val m = about(petalM(base + i * 45f, u), c, c)
-                val o = cl(u * 4f)
-                sprite(cv, sh + i, op * o * cl(u * 1.5f), m)
-                sprite(cv, spr + i, op * o, m)
-            }
-        }
-        // red disc pop 0 -> 1.08 -> 1, gold ring sweep with a travelling glint
-        val ud = prog(t, 1.2f, 1.8f)
-        if (ud > 0f) {
-            val ds = if (ud < 0.6f) 1.08f * eOut3(ud / 0.6f) else 1.08f - 0.08f * eIo3((ud - 0.6f) / 0.4f)
-            val dsc = max(ds, 1e-3f)
-            val m = about(diag(dsc, dsc), c, c)
-            sprite(cv, DISC_SH, op * cl(ud * 4f), m)
-            sprite(cv, DISC, op * cl(ud * 6f), m)
-            val v = prog(t, 1.35f, 1.85f)
-            if (v > 0f) {
-                val sw = eIo3(v) * 2f * PI.toFloat()
-                if (v < 1f) {
-                    cv.save()
-                    val pie = Path().apply { moveTo(c, c); arcTo(RectF(c - C, c - C, c + C, c + C), -90f, Math.toDegrees(sw.toDouble()).toFloat(), false); close() }
-                    cv.clipPath(pie)
-                    sprite(cv, RING, op, m)
-                    cv.restore()
-                    val r2 = 0.215f * C * ds
-                    val hx = c + r2 * sin(sw); val hy = c - r2 * cos(sw)
-                    val sig = 0.012f * C; val ga = 0.9f * sin(PI.toFloat() * v) * op * alphaG
-                    fill.shader = RadialGradient(hx, hy, 3f * sig, intArrayOf(argb(ga, 255, 242, 204), argb(ga * 0.37f, 255, 242, 204),
-                        argb(ga * 0.02f, 255, 242, 204), 0x00FFF2CC), floatArrayOf(0f, 0.33f, 0.66f, 1f), Shader.TileMode.CLAMP)
-                    cv.drawCircle(hx, hy, 3f * sig, fill); fill.shader = null
-                } else sprite(cv, RING, op, m)
-            }
-        }
-        // «ম»: the headstroke wipes in left to right, then the body grows from under it
-        val mp = prog(t, 1.7f, 2.02f); val bp = prog(t, 1.88f, 2.4f)
-        if (mp > 0f || bp > 0f) {
-            val py = SplashAtlas.MA_CUT
-            val bs = if (bp > 0f) 0.55f + 0.45f * eBack(bp, 1.6f) else 0.55f
-            val mb = about(diag(bs, bs), c, py)
-            sprite(cv, MA_SH, op * min(1f, 0.3f * cl(mp * 2f) + 0.7f * eOut3(bp)), mb)
-            if (mp > 0f) {
-                val x0 = SplashAtlas.MA_X0; val x1 = SplashAtlas.MA_X1; val soft = 0.03f * C
-                val xw = x0 - soft + (x1 - x0 + 2f * soft) * eIo3(mp)
-                cv.save(); cv.clipRect(0f, 0f, xw, C); sprite(cv, MA_MATRA, op); cv.restore()
-            }
-            if (bp > 0f) sprite(cv, MA_BODY, op * eOut3(cl(bp * 1.6f)), mb)
-        }
-        sprite(cv, GLOSS, op * eOut3(prog(t, 2.0f, 2.45f)))
-        // glossy light sweep across the tile: q = (x + 0.55 y) / size
-        val us = prog(t, 2.4f, 3.0f)
-        if (us > 0f && us < 1f) {
-            val pos = -0.35f + 2.2f * eIo3(us)
-            val k = C / (1f + 0.55f * 0.55f)
-            val qa = pos - 0.4f; val qb = pos + 0.4f
-            val n = 33; val cols = IntArray(n); val stops = FloatArray(n)
-            for (i in 0 until n) {
-                val f = i / (n - 1f); val q = qa + (qb - qa) * f
-                val band = 0.42f * exp(-((q - pos) / 0.10f).pow(2)) + 0.35f * exp(-((q - pos - 0.05f) / 0.022f).pow(2))
-                cols[i] = argb(band * op * alphaG, 255, 255, 255); stops[i] = f
-            }
-            fill.shader = LinearGradient(qa * k, qa * k * 0.55f, qb * k, qb * k * 0.55f, cols, stops, Shader.TileMode.CLAMP)
-            cv.drawRect(0f, 0f, C, C, fill); fill.shader = null
-        }
-        cv.restore()
-    }
-
-    private val sparks = arrayOf(floatArrayOf(0.33f, -0.33f, 2.52f, 0.060f), floatArrayOf(-0.30f, 0.33f, 2.66f, 0.048f), floatArrayOf(0.07f, -0.16f, 2.80f, 0.040f))
-    private fun sparkles(cv: Canvas, t: Float, s: Float) {
-        for (k in sparks) {
-            val u = prog(t, k[2], k[2] + 0.5f)
-            if (u <= 0f || u >= 1f) continue
-            val env = sin(PI.toFloat() * u).pow(1.2f)
-            val r = k[3] * ICON * s * (0.4f + 0.6f * env)
-            val a = env * alphaG
-            cv.save()
-            cv.translate(ICX + k[0] * ICON * s, ICY + k[1] * ICON * s)
-            cv.rotate(20f * u)
-            val L = r * 0.95f; val w = r * 0.09f
-            val star = Path().apply {
-                moveTo(L, 0f); quadTo(w, w, 0f, L); quadTo(-w, w, -L, 0f); quadTo(-w, -w, 0f, -L); quadTo(w, -w, L, 0f); close()
-            }
-            fill.shader = RadialGradient(0f, 0f, L, intArrayOf(argb(a, 255, 255, 247), argb(a * 0.78f, 255, 255, 247), 0x00FFFFF7),
-                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            cv.drawPath(star, fill)
-            fill.shader = RadialGradient(0f, 0f, r * 0.34f, intArrayOf(argb(a, 255, 255, 247), argb(a * 0.59f, 255, 255, 247), 0x00FFFFF7),
-                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-            cv.drawCircle(0f, 0f, r * 0.34f, fill); fill.shader = null
-            cv.restore()
-        }
+        painter.text(cv, TEXT_BN, ICX, 818f + 34f * (1f - u1), ICON / C, u1 * alphaG)
+        painter.text(cv, TEXT_EN, ICX, 918f + 26f * (1f - u2), ICON / C, u2 * alphaG)
     }
 }
