@@ -64,17 +64,19 @@ jobs:
           codesign --force --sign - --entitlements ios/Keyboard/MatraKiKeyboard.entitlements Payload/MatraKi.app/PlugIns/MatraKiKeyboard.appex
           codesign --force --sign - --entitlements ios/App/MatraKi.entitlements Payload/MatraKi.app
           codesign -d --entitlements - Payload/MatraKi.app || true
-          zip -qry MatraKi-ios-1.0-unsigned.ipa Payload
-          ls -la MatraKi-ios-1.0-unsigned.ipa
-          shasum -a 256 MatraKi-ios-1.0-unsigned.ipa | tee MatraKi-ios-1.0-unsigned.ipa.sha256
+          VER=$(grep -E '^ +MARKETING_VERSION:' ios/project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          IPA="MatraKi-ios-${VER}-unsigned.ipa"
+          zip -qry "$IPA" Payload
+          ls -la "$IPA"
+          shasum -a 256 "$IPA" | tee "$IPA.sha256"
           du -sh Payload/MatraKi.app Payload/MatraKi.app/PlugIns/MatraKiKeyboard.appex
 
       - uses: actions/upload-artifact@v4
         with:
           name: matraki-ios-ipa
           path: |
-            MatraKi-ios-1.0-unsigned.ipa
-            MatraKi-ios-1.0-unsigned.ipa.sha256
+            MatraKi-ios-*-unsigned.ipa
+            MatraKi-ios-*-unsigned.ipa.sha256
 
       - uses: actions/upload-artifact@v4
         if: always()
