@@ -1,15 +1,15 @@
 {
-  "versionCode": 45,
-  "versionName": "4.3",
-  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.3",
+  "versionCode": 46,
+  "versionName": "4.4",
+  "apkUrl": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.4",
   "apkMirror": "",
-  "apkDirect": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.3/MatraKi-Keyboard-v4.3.apk",
+  "apkDirect": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.4/MatraKi-Keyboard-v4.4.apk",
   "certSha256": "d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00",
   "resignedAfter": 37,
   "minSdk": 24,
-  "date": "2026-12-30",
-  "notes_bn": "৪.৩: নতুন যা এল\n↶ আনডু/রিডু: লেখা শব্দ, পেস্ট আর মুছে ফেলা ফেরান — যেকোনো অ্যাপে। টুলবারের ↶ চাপুন, চেপে ধরলে রিডু (সেটিংস › «আনডু বোতাম»)\nস্মার্ট টাচ: দুই কী-এর মাঝে চাপলে যে অক্ষর শব্দে বেশি মানায় সেটাই বসে, আর আপনি কোথায় চাপেন কিবোর্ড শিখে নেয়; গ্লাইড টাইপিং আগের মতোই\nTalkBack: প্রতিটি কী এখন বাংলায় নাম বলে (ই-কার, হসন্ত, মুছুন, স্পেস …); দুবার ট্যাপে বসে\nযে ঘর «সাজেশন নয়» বলে সেখানেও শব্দের সাজেশন দেখায়, কিন্তু নিজে থেকে কিছু বদলায় না; পাসওয়ার্ড ও ইনকগনিটো ঘরে কিছুই শেখে না\nঅনেক দিন না লেখা শেখা শব্দ ধীরে ধীরে পেছনে যায় (মুছে যায় না)\nক্লিপবোর্ড: সব থিমে (ছবি/গ্রেডিয়েন্ট থিমসহ) এখন পড়া যায় — আর সাদা হয়ে যায় না; কয়েকটা বেছে «একসাথে বসান» বা «এক করে রাখুন»; OTP কোড ঢাকা থাকে ও ১০ মিনিটে মুছে যায়; কার্ড/পাসওয়ার্ডের মতো লেখা রাখা হয় না\n\n⚠ v3.24 বা পুরোনো থেকে একবারের জন্য: আগে সেটিংস › ব্যাকআপ ও রিস্টোর › «ব্যাকআপ ফাইল সেভ করুন», তারপর পুরোনো মাত্রা-কী আনইনস্টল করে MatraKi-Keyboard-v4.3.apk ইনস্টল করুন, শেষে ব্যাকআপ রিস্টোর করুন। v4.x থেকে আপডেট অ্যাপের ভেতরেই হবে",
-  "notes_en": "4.3: what's new\n↶ Undo/redo: brings back typed words, pastes and deletions in any app. Tap ↶ in the toolbar, hold it to redo (Settings › «Undo button»)\nSmart touch: a tap between two keys types the letter that fits the word, and the keyboard learns where you tap; glide typing is unchanged\nTalkBack: every key now speaks a Bangla name (ই-কার, হসন্ত, delete, space …); double-tap types it\nFields that ask for «no suggestions» still show suggestions but never change your text by themselves; password and incognito fields never learn\nLearned words you haven't typed for months slowly rank lower (they are not deleted)\nClipboard: readable in every theme, photo and gradient themes included (no more white panel); pick several to «Paste together» or «Merge into one»; OTP codes are masked and removed after 10 minutes; card- or password-like text is never kept\n\n⚠ Coming from v3.24 or older, once: Settings › Backup & restore › «Save backup file», uninstall the old MatraKi, install MatraKi-Keyboard-v4.3.apk, then restore the backup. From v4.x the update installs inside the app",
-  "sha256": "c4079bcd142fca289f11a03fb502108c10d29225ee44b05b86957aea772618b9",
-  "size": 13247990
+  "date": "2026-12-31",
+  "notes_bn": "৪.৪: নতুন যা এল\n🌸 নতুন শাপলা আইকন: সবুজের ওপর শাপলা ফুল, মাঝে লাল বৃত্তে সাদা «ম» — হোম স্ক্রিন, অ্যাপের ভেতর আর কিবোর্ডের লোগোতে। Android 8+ ফোনে আইকন এখন লঞ্চারের নিজের আকারে (গোল, স্কুইর্কল …) বসে, চারপাশে সাদা বৃত্ত আর আসে না; Android 13+-এ «থিমড আইকন» চালু থাকলে এক রঙের শাপলা\n✨ শুরুতে লোগো এনিমেশন: অ্যাপ খুললে একবার — পাপড়ি ফোটে, লাল বৃত্ত আসে, সোনালি রিং আঁকা হয়, «ম» লেখা হয়, তারপর «মাত্রা-কী» নাম। প্রায় ৪ সেকেন্ড; ছুঁলেই বন্ধ। কিবোর্ড এতে একটুও দেরি করে না\nফোনে «এনিমেশন বন্ধ» (Remove animations) থাকলে শুধু এক ঝলক লোগো দেখায়\n\n⚠ v3.24 বা পুরোনো থেকে একবারের জন্য: আগে সেটিংস › ব্যাকআপ ও রিস্টোর › «ব্যাকআপ ফাইল সেভ করুন», তারপর পুরোনো মাত্রা-কী আনইনস্টল করে MatraKi-Keyboard-v4.4.apk ইনস্টল করুন, শেষে ব্যাকআপ রিস্টোর করুন। v4.x থেকে আপডেট অ্যাপের ভেতরেই হবে",
+  "notes_en": "4.4: what's new\n🌸 New shapla icon: a water lily on Bangladesh green with a white «ম» on a red disc — home screen, inside the app and the keyboard's logo. On Android 8+ the icon now takes your launcher's own shape (circle, squircle …) instead of sitting in a white circle; with themed icons on Android 13+ it becomes a one-colour shapla\n✨ Logo animation at launch: once when you open the app — the petals bloom, the red disc pops, the gold ring draws, «ম» writes itself, then the name «মাত্রা-কী». About 4 seconds; a tap skips it. The keyboard is never held up by it\nWith the phone's animations removed it just shows the logo for a moment\n\n⚠ Coming from v3.24 or older, once: Settings › Backup & restore › «Save backup file», uninstall the old MatraKi, install MatraKi-Keyboard-v4.4.apk, then restore the backup. From v4.x the update installs inside the app",
+  "sha256": "a54f823e0a10ff6cafde72ab283db4e376109dfe8d9300f1d0672466125cd4fe",
+  "size": 14345513
 }
