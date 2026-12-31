@@ -886,6 +886,187 @@ details.q .ans{padding:0 20px 20px;font-size:15px}
 h2 br{display:none}
 .cta .btn{white-space:normal;height:auto;min-height:54px;padding:12px 22px;flex-wrap:wrap;justify-content:center;row-gap:2px;text-align:center}
 }
+.osk.dark::after{content:none;display:none}
+.osk-brand{display:flex;align-items:center;gap:8px;min-width:0}
+.osk-logo{display:none;width:24px;height:24px;border-radius:7px;flex:none}
+.osk .osk-tools{position:relative;z-index:2;max-width:none;margin:0 0 8px;padding:5px;gap:8px;flex-wrap:nowrap;border-radius:12px;
+background:var(--chip);box-shadow:inset 0 0 0 1px var(--t-border)}
+.osk .osk-tools .kb-cands{flex:1 1 auto;min-width:0;min-height:32px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px}
+.osk .osk-tools .kb-cands::-webkit-scrollbar{display:none}
+.osk .kb-cands:empty::before{content:"সাজেশন এখানে আসবে — লিখতে শুরু করুন";font:400 14px/32px "Tiro Bangla",serif;color:var(--t-sub);padding-left:8px;white-space:nowrap}
+.osk .kb-cand{flex:none;white-space:nowrap;height:32px;padding:0 12px;border-radius:999px;background:transparent;border:0;color:var(--t-text);font:400 15.5px/1 "Tiro Bangla","Inter",sans-serif;font-synthesis:none}
+.osk .kb-cand span:last-child{padding-top:2px}
+.osk .kb-cand .num{font:400 11px "Inter",sans-serif;color:var(--t-sub)}
+.osk .kb-cand:first-child{background:var(--t-accent);color:var(--t-onAccent)}
+.osk .kb-cand:first-child .num{color:inherit;opacity:.8}
+.osk .kb-cand:hover{box-shadow:inset 0 0 0 1px var(--t-accent)}
+.osk .osk-chips{flex:none;flex-wrap:nowrap;gap:4px}
+.osk .osk-chip{height:32px;padding:0 11px;border:0;border-radius:999px;background:transparent;color:var(--t-text);font-size:14px}
+.osk .osk-chip b,.osk .osk-chip svg{color:var(--t-accent)}
+.osk .osk-chip:hover{background:var(--chip-hover);color:var(--t-text)}
+.osk .osk-chip.on{background:var(--t-accent);color:var(--t-onAccent)}
+.osk.min .osk-tools{margin-bottom:6px}
+.pp-gl{display:block;margin:4px 2px 8px}
+.pp-grid+.pp-gl{margin-top:14px}
+.osk[data-skin]{--hh:46px;padding:0 10px 10px;border-radius:20px}
+.osk[data-skin] .osk-bg{border-radius:20px}
+.osk[data-skin] .osk-head{padding-left:4px}
+.osk[data-skin] .osk-logo{display:block}
+.osk[data-skin] .osk-title{font-size:19px;padding-top:3px}
+.osk[data-skin] .osk-lay select{height:32px;font-size:15px;padding:2px 32px 0 14px}
+.osk[data-skin] .osk-lay svg{right:10px;width:16px;height:16px}
+.osk[data-skin] .osk-hb{width:32px;height:32px}
+.osk[data-skin] .osk-hb svg{width:18px;height:18px}
+.osk[data-skin] .osk-row{gap:.55cqw;height:5.5cqw}
+.osk[data-skin] .osk-row+.osk-row{margin-top:.6cqw}
+.osk[data-skin] .ok>*{--rr:calc(var(--m)*.22)}
+.osk[data-skin][data-shape="pill"] .ok>*{--rr:calc(var(--m)*.5)}
+.osk[data-skin][data-shape="flat"] .ok>*{--rr:calc(var(--m)*.08)}
+.osk[data-skin][data-shape="cut"] .ok>*{--rr:calc(var(--m)*.10)}
+.osk[data-skin] .kh{opacity:1}
+.osk[data-skin] .ok.pressed>*:not(.ks){transform:translateY(1px)}
+.osk[data-skin] .ok.pressed .ks{transform:translateY(1px)}
+.osk[data-skin] .ok:hover .kf::after{background:rgba(0,0,0,.035)}
+.osk[data-skin].dark .ok:hover .kf::after{background:rgba(255,255,255,.06)}
+.osk[data-skin="a"]{box-shadow:0 28px 56px -30px rgba(20,51,35,.42),0 0 0 1px rgba(20,51,35,.07)}
+.osk[data-skin="a"] .osk-title{color:#143323}
+.osk[data-skin="a"] .osk-lay select,.osk[data-skin="a"] .osk-hb:not(.osk-x){background:#fff;box-shadow:0 0 0 1px rgba(20,51,35,.12),0 2px 4px -2px rgba(20,51,35,.18);color:#143323}
+.osk[data-skin="a"] .osk-hb.on{background:#006A4E;color:#fff}
+.osk[data-skin="a"] .osk-x{color:#143323}
+.osk[data-skin="a"] .osk-tools{background:rgba(255,255,255,.66);box-shadow:inset 0 0 0 1px rgba(20,51,35,.08);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.osk[data-skin="a"] .kb-cands:empty::before{color:#4A6656}
+.osk[data-skin="a"] .kb-cand:first-child{background:#006A4E;color:#fff}
+.osk[data-skin="a"] .kb-cand:hover{box-shadow:inset 0 0 0 1px #006A4E}
+.osk[data-skin="a"] .osk-chip b,.osk[data-skin="a"] .osk-chip svg{color:#006A4E}
+.osk[data-skin="a"] .osk-chip:hover{background:#E3F1E4}
+.osk[data-skin="a"] .osk-chip.on{background:#006A4E;color:#fff}.osk[data-skin="a"] .osk-chip.on b,.osk[data-skin="a"] .osk-chip.on svg{color:#fff}
+.osk[data-skin="a"] .ks{background:rgba(20,51,35,.20);transform:translateY(1.5px);box-shadow:0 5px 9px -5px rgba(20,51,35,.32)}
+.osk[data-skin="a"] .kf{background:linear-gradient(#fff,#FAFCF8);box-shadow:inset 0 0 0 1px rgba(20,51,35,.07),inset 0 1px 0 #fff}
+.osk[data-skin="a"] .ok:where(:not(.k-char):not(.k-space)) .kf{background:linear-gradient(#F1F7EF,#E6F0E5)}
+.osk[data-skin="a"] .ok:where(:not(.k-char):not(.k-space)){color:#1F5C3F}
+.osk[data-skin="a"] .ok.k-enter .kf,.osk[data-skin="a"] .ok.k-lang .kf{background:radial-gradient(130% 110% at 28% 0%,#D92E42 0%,#D02436 52%,#B01A2B 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(120,10,20,.25)}
+.osk[data-skin="a"] .ok.k-enter,.osk[data-skin="a"] .ok.k-lang{color:#fff}
+.osk[data-skin="a"] .ok.k-enter .ks,.osk[data-skin="a"] .ok.k-lang .ks{background:rgba(140,14,28,.45)}
+.osk[data-skin="a"] .ok.on .kf{background:linear-gradient(#0B7A5A,#006A4E)}
+.osk[data-skin="a"] .ok.on{color:#fff}
+.osk[data-skin="a"] .ok.pressed .kf{background:#DCEFDF}
+.osk[data-skin="a"] .ok.pressed{color:#143323}
+.osk[data-skin="a"] .ok.k-enter.pressed .kf,.osk[data-skin="a"] .ok.k-lang.pressed .kf{background:#B71C2E}
+.osk[data-skin="a"] .ok.k-enter.pressed,.osk[data-skin="a"] .ok.k-lang.pressed{color:#fff}
+.osk[data-skin="a"] .kbar{background:#006A4E;opacity:.85}
+.osk[data-skin="a"] .kl{color:#4A6656}
+.osk[data-skin="b"]{box-shadow:0 30px 70px -30px rgba(0,0,0,.65),0 0 0 1px rgba(232,184,74,.20)}
+.osk[data-skin="b"] .osk-logo{box-shadow:0 0 14px rgba(255,126,182,.55)}
+.osk[data-skin="b"] .osk-title{color:#F6F1E4}
+.osk[data-skin="b"] .osk-lay select,.osk[data-skin="b"] .osk-hb:not(.osk-x){background:rgba(6,34,23,.82);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#F6F1E4}
+.osk[data-skin="b"] .osk-lay svg{color:#F6F1E4}
+.osk[data-skin="b"] .osk-hb.on{background:#E8B84A;color:#1A1405}
+.osk[data-skin="b"] .osk-x{color:#F6F1E4}
+.osk[data-skin="b"] .osk-tools{background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.osk[data-skin="b"] .kb-cands:empty::before{color:#B5D1C1}
+.osk[data-skin="b"] .kb-cand{color:#F6F1E4}
+.osk[data-skin="b"] .kb-cand .num{color:#B5D1C1}
+.osk[data-skin="b"] .kb-cand:first-child{background:linear-gradient(#F2C75C,#DDA93A);color:#1A1405}
+.osk[data-skin="b"] .kb-cand:first-child .num{color:#1A1405}
+.osk[data-skin="b"] .kb-cand:hover{box-shadow:inset 0 0 0 1px rgba(232,184,74,.7)}
+.osk[data-skin="b"] .osk-chip{color:#F6F1E4}
+.osk[data-skin="b"] .osk-chip b,.osk[data-skin="b"] .osk-chip svg{color:#E8B84A}
+.osk[data-skin="b"] .osk-chip:hover{background:rgba(255,255,255,.08);color:#F6F1E4}
+.osk[data-skin="b"] .osk-chip.on{background:#D62839;color:#fff}.osk[data-skin="b"] .osk-chip.on b,.osk[data-skin="b"] .osk-chip.on svg{color:#fff}
+.osk[data-skin="b"] .ks{background:rgba(0,0,0,.40);transform:translateY(1.5px);box-shadow:none}
+.osk[data-skin="b"] .kf{background:linear-gradient(rgba(255,255,255,.12),rgba(255,255,255,.06));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),inset 0 1px 0 rgba(255,255,255,.14)}
+.osk[data-skin="b"] .ok:where(:not(.k-char):not(.k-space)) .kf{background:linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.03));box-shadow:inset 0 0 0 1px rgba(232,184,74,.30),inset 0 1px 0 rgba(255,255,255,.08)}
+.osk[data-skin="b"] .ok:where(:not(.k-char):not(.k-space)){color:#F8E2A6}
+.osk[data-skin="b"] .ok.k-enter .kf{background:linear-gradient(#F4CB63,#DCA434);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 16px -4px rgba(232,184,74,.55)}
+.osk[data-skin="b"] .ok.k-enter{color:#1A1405}
+.osk[data-skin="b"] .ok.k-lang .kf{background:radial-gradient(130% 110% at 28% 0%,#D92E42,#D02436 55%,#AE1A2B);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 16px -4px rgba(214,40,57,.6)}
+.osk[data-skin="b"] .ok.k-lang{color:#fff}
+.osk[data-skin="b"] .ok.on .kf{background:linear-gradient(#F4CB63,#DCA434)}
+.osk[data-skin="b"] .ok.on{color:#1A1405}
+.osk[data-skin="b"] .ok.pressed .kf{background:rgba(255,126,182,.34);box-shadow:inset 0 0 0 1px rgba(255,126,182,.7),0 0 18px -2px rgba(255,126,182,.6)}
+.osk[data-skin="b"] .ok.pressed{color:#fff}
+.osk[data-skin="b"] .ok.k-enter.pressed .kf{background:#C99428}
+.osk[data-skin="b"] .ok.k-enter.pressed{color:#1A1405}
+.osk[data-skin="b"] .ok.k-lang.pressed .kf{background:#AE1A2B}
+.osk[data-skin="b"] .kbar{background:#E8B84A;opacity:.9;box-shadow:0 0 8px rgba(232,184,74,.7)}
+.osk[data-skin="b"] .kl{color:#B5D1C1}
+.osk[data-skin="c"],.osk[data-skin="cd"]{border-radius:18px;padding:0 8px 8px}
+.osk[data-skin="c"] .osk-bg,.osk[data-skin="cd"] .osk-bg{border-radius:18px}
+.osk[data-skin="c"]{box-shadow:0 24px 48px -32px rgba(16,24,40,.35),0 0 0 1px #DCE0E5}
+.osk[data-skin="cd"]{box-shadow:0 24px 48px -28px rgba(0,0,0,.6),0 0 0 1px #2C2F33}
+.osk[data-skin="c"] .osk-logo,.osk[data-skin="cd"] .osk-logo{width:22px;height:22px;border-radius:6px}
+.osk[data-skin="c"] .osk-title{color:#16191D;font-size:18px}
+.osk[data-skin="cd"] .osk-title{color:#F2F4F6;font-size:18px}
+.osk[data-skin="c"] .osk-lay select,.osk[data-skin="c"] .osk-hb:not(.osk-x){background:#fff;color:#16191D;box-shadow:0 0 0 1px #D5DAE0}
+.osk[data-skin="cd"] .osk-lay select,.osk[data-skin="cd"] .osk-hb:not(.osk-x){background:#2E3135;color:#F2F4F6;box-shadow:0 0 0 1px #3A3E43}
+.osk[data-skin="cd"] .osk-lay svg{color:#F2F4F6}
+.osk[data-skin="c"] .osk-hb.on{background:#0B7A55;color:#fff}
+.osk[data-skin="cd"] .osk-hb.on{background:#34C88C;color:#03261A}
+.osk[data-skin="c"] .osk-x{color:#3D444C}.osk[data-skin="cd"] .osk-x{color:#C9CFD6}
+.osk[data-skin="c"] .osk-tools,.osk[data-skin="cd"] .osk-tools{background:transparent;box-shadow:none;padding:0 2px 6px;margin-bottom:6px;border-radius:0}
+.osk[data-skin="c"] .osk-tools{border-bottom:1px solid #DDE1E6}
+.osk[data-skin="cd"] .osk-tools{border-bottom:1px solid #2E3135}
+.osk[data-skin="c"] .kb-cand,.osk[data-skin="cd"] .kb-cand{border-radius:10px}
+.osk[data-skin="c"] .kb-cand+.kb-cand,.osk[data-skin="cd"] .kb-cand+.kb-cand{position:relative}
+.osk[data-skin="c"] .kb-cand+.kb-cand::before,.osk[data-skin="cd"] .kb-cand+.kb-cand::before{content:"";position:absolute;left:-3px;top:9px;bottom:9px;width:1px;background:currentColor;opacity:.16}
+.osk[data-skin="c"] .kb-cand:first-child{background:#E3F2EC;color:#075E41}
+.osk[data-skin="cd"] .kb-cand:first-child{background:#173B2D;color:#7BE3B7}
+.osk[data-skin="c"] .kb-cand:first-child .num{color:#075E41}.osk[data-skin="cd"] .kb-cand:first-child .num{color:#7BE3B7}
+.osk[data-skin="c"] .kb-cand:hover{box-shadow:inset 0 0 0 1px #0B7A55}.osk[data-skin="cd"] .kb-cand:hover{box-shadow:inset 0 0 0 1px #34C88C}
+.osk[data-skin="c"] .osk-chip{color:#3D444C;background:#fff;box-shadow:0 0 0 1px #DCE0E5}
+.osk[data-skin="cd"] .osk-chip{color:#D5DAE0;background:#2A2D31;box-shadow:0 0 0 1px #34383D}
+.osk[data-skin="c"] .osk-chip b,.osk[data-skin="c"] .osk-chip svg{color:#0B7A55}
+.osk[data-skin="cd"] .osk-chip b,.osk[data-skin="cd"] .osk-chip svg{color:#34C88C}
+.osk[data-skin="c"] .osk-chip:hover{background:#F3F5F7;color:#16191D}.osk[data-skin="cd"] .osk-chip:hover{background:#34373C;color:#fff}
+.osk[data-skin="c"] .osk-chip.on{background:#0B7A55;color:#fff;box-shadow:none}.osk[data-skin="c"] .osk-chip.on b,.osk[data-skin="c"] .osk-chip.on svg{color:#fff}
+.osk[data-skin="cd"] .osk-chip.on{background:#34C88C;color:#03261A;box-shadow:none}.osk[data-skin="cd"] .osk-chip.on b,.osk[data-skin="cd"] .osk-chip.on svg{color:#03261A}
+.osk[data-skin="c"] .ks{background:rgba(16,24,40,.26);transform:translateY(1px);box-shadow:none}
+.osk[data-skin="cd"] .ks{background:rgba(0,0,0,.55);transform:translateY(1px);box-shadow:none}
+.osk[data-skin="c"] .kf{background:#fff;box-shadow:none}
+.osk[data-skin="cd"] .kf{background:#3B3E43;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.osk[data-skin="c"] .ok:where(:not(.k-char):not(.k-space)) .kf{background:#D3D8DF}
+.osk[data-skin="cd"] .ok:where(:not(.k-char):not(.k-space)) .kf{background:#2A2D31}
+.osk[data-skin="c"] .ok:where(:not(.k-char):not(.k-space)){color:#16191D}
+.osk[data-skin="cd"] .ok:where(:not(.k-char):not(.k-space)){color:#F2F4F6}
+.osk[data-skin="c"] .ok.k-enter .kf{background:#0B7A55}.osk[data-skin="c"] .ok.k-enter{color:#fff}
+.osk[data-skin="cd"] .ok.k-enter .kf{background:#34C88C}.osk[data-skin="cd"] .ok.k-enter{color:#03261A}
+.osk[data-skin="c"] .ok.k-lang{color:#16191D}.osk[data-skin="cd"] .ok.k-lang{color:#F2F4F6}
+.osk[data-skin="c"] .ok.k-lang svg{color:#0B7A55}.osk[data-skin="cd"] .ok.k-lang svg{color:#34C88C}
+.osk[data-skin="c"] .ok.on .kf{background:#16191D}.osk[data-skin="c"] .ok.on{color:#fff}
+.osk[data-skin="cd"] .ok.on .kf{background:#F2F4F6}.osk[data-skin="cd"] .ok.on{color:#16191D}
+.osk[data-skin="c"] .ok.pressed .kf{background:#C4CAD2}.osk[data-skin="c"] .ok.pressed{color:#16191D}
+.osk[data-skin="cd"] .ok.pressed .kf{background:#55595F}.osk[data-skin="cd"] .ok.pressed{color:#fff}
+.osk[data-skin="c"] .ok.k-enter.pressed .kf{background:#06603F}.osk[data-skin="c"] .ok.k-enter.pressed{color:#fff}
+.osk[data-skin="cd"] .ok.k-enter.pressed .kf{background:#27A472}.osk[data-skin="cd"] .ok.k-enter.pressed{color:#03261A}
+.osk[data-skin="c"] .kbar{background:#0B7A55;opacity:.7}.osk[data-skin="cd"] .kbar{background:#34C88C;opacity:.7}
+.osk[data-skin="c"] .kl{color:#545D68}.osk[data-skin="cd"] .kl{color:#A9B1BA}
+@media (max-width:640px){
+.osk .osk-tools{flex-wrap:wrap;gap:4px;padding:4px;margin-bottom:6px}
+.osk .osk-tools .kb-cands{flex:1 1 100%;min-height:32px}
+.osk .osk-chips{flex:1 1 100%;overflow-x:auto;scrollbar-width:none}
+.osk .osk-chip{height:30px;padding:0 9px;font-size:13px}
+.osk[data-skin]{--hh:42px;padding:0 4px 5px;border-radius:16px;margin:10px -8px 0}
+.osk[data-skin] .osk-bg{border-radius:16px}
+.osk[data-skin] .osk-row{height:46px;gap:4px}
+.osk[data-skin] .osk-row+.osk-row{margin-top:7px}
+.osk[data-skin] .osk-title{font-size:17px}
+.osk[data-skin] .osk-lay select{height:30px;font-size:14px}
+.osk[data-skin] .osk-hb{width:30px;height:30px}
+.osk[data-skin="c"] .osk-tools,.osk[data-skin="cd"] .osk-tools{padding:0 0 5px}
+}
+.osk[data-skin="a"] .ok.pressed .kf{background:#CFE8D5;box-shadow:inset 0 0 0 1.5px #3F8F5A}
+.osk[data-skin="a"] .pp-shape.sel,.osk[data-skin="c"] .pp-shape.sel{background:#006A4E;border-color:#006A4E}
+.osk[data-skin="a"] .pp-tile.sel canvas,.osk[data-skin="c"] .pp-tile.sel canvas,.osk[data-skin="a"] .pp-tile.sel:hover canvas,.osk[data-skin="c"] .pp-tile.sel:hover canvas{box-shadow:0 0 0 2px #006A4E}
+.osk[data-skin="b"] .pp-shape.sel,.osk[data-skin="cd"] .pp-shape.sel{background:#143323;border-color:#143323}
+.osk[data-skin="b"] .pp-tile.sel canvas,.osk[data-skin="cd"] .pp-tile.sel canvas,.osk[data-skin="b"] .pp-tile.sel:hover canvas,.osk[data-skin="cd"] .pp-tile.sel:hover canvas{box-shadow:0 0 0 2px #143323}
+.osk[data-skin] .pp-tile.sel .pp-name{color:#006A4E}
+.osk[data-skin="c"] .ok.pressed .kf{box-shadow:inset 0 0 0 1.5px #0B7A55}
+.osk[data-skin="cd"] .ok.pressed .kf{box-shadow:inset 0 0 0 1.5px #34C88C}
+@media (max-width:640px){
+.osk[data-skin="c"] .osk-chips,.osk[data-skin="cd"] .osk-chips{gap:3px}
+.osk[data-skin="c"] .osk-chip,.osk[data-skin="cd"] .osk-chip{padding:0 7px;font-size:12.5px;gap:4px}
+}
 </style>
 </head>
 <body>
@@ -1081,24 +1262,14 @@ h2 br{display:none}
         <div id="liveOutput" class="studio-output" aria-live="polite">...</div>
       </div>
     </div>
-    <div class="osk-tools">
-      <div id="liveCands" class="kb-cands" aria-live="polite"></div>
-      <div class="osk-chips" role="toolbar" aria-label="স্মার্ট টুলস">
-        <button type="button" class="osk-chip" data-act="ins" data-ins="!" title="স্নিপেট — যেমন !salam"><b>!</b><span>স্নিপেট</span></button>
-        <button type="button" class="osk-chip" data-act="ins" data-ins="@" title="তারিখ — যেমন @today"><b>@</b><span>তারিখ</span></button>
-        <button type="button" class="osk-chip" data-act="ins" data-ins="=" title="হিসাব — যেমন =500*15%"><b>=</b><span>হিসাব</span></button>
-        <button type="button" class="osk-chip" data-act="voice" title="ভয়েস টাইপিং"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg><span>ভয়েস</span></button>
-        <button type="button" class="osk-chip" data-act="clear" title="সব মুছুন"><b>✕</b><span>মুছুন</span></button>
-      </div>
-    </div>
-    <div id="liveKeyboard" class="osk" data-theme="rose" data-shape="cut" role="group" aria-label="মাত্রা-কী অন-স্ক্রিন কীবোর্ড">
+    <div id="liveKeyboard" class="osk" data-theme="shapla_light" data-shape="rounded" data-skin="a" role="group" aria-label="মাত্রা-কী অন-স্ক্রিন কীবোর্ড">
       <canvas class="osk-bg" aria-hidden="true"></canvas>
       <div class="osk-head">
-        <span class="osk-title">মাত্রা-কী</span>
+        <span class="osk-brand"><img class="osk-logo" src="assets/osk-logo-96.png" alt="" width="24" height="24"><span class="osk-title">মাত্রা-কী</span></span>
         <div class="osk-hr">
           <label class="osk-lay"><span class="sr">Keyboard layout</span>
-            <select id="layoutSelect">
-              <option value="phonetic">ফোনেটিক · AI</option>
+            <select id="layoutSelect" autocomplete="off">
+              <option value="phonetic" selected>ফোনেটিক</option>
               <option value="probhat">প্রভাত</option>
               <option value="national">জাতীয়</option>
               <option value="munir">মুনীর অপটিমা</option>
@@ -1112,6 +1283,16 @@ h2 br{display:none}
           </label>
           <button type="button" class="osk-hb" id="oskPal" aria-label="থিম বদলান" aria-expanded="false" aria-controls="oskPop"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7"><path d="M88 50a38 34 0 1 1-76 0a38 34 0 1 1 76 0Z"/><circle cx="66" cy="64" r="8"/></g><g fill="currentColor"><circle cx="32" cy="42" r="5.5"/><circle cx="48" cy="31" r="5.5"/><circle cx="66" cy="40" r="5.5"/><circle cx="34" cy="62" r="5.5"/></g></svg></button>
           <button type="button" class="osk-hb osk-x" id="oskClose" aria-label="কীবোর্ড লুকান" aria-expanded="true"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="x" d="M28 28 72 72M28 72 72 28" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round"/><path class="up" d="M30 58 50 38 70 58" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="osk-tools">
+        <div id="liveCands" class="kb-cands" aria-live="polite"></div>
+        <div class="osk-chips" role="toolbar" aria-label="স্মার্ট টুলস">
+          <button type="button" class="osk-chip" data-act="ins" data-ins="!" title="স্নিপেট — যেমন !salam"><b>!</b><span>স্নিপেট</span></button>
+          <button type="button" class="osk-chip" data-act="ins" data-ins="@" title="তারিখ — যেমন @today"><b>@</b><span>তারিখ</span></button>
+          <button type="button" class="osk-chip" data-act="ins" data-ins="=" title="হিসাব — যেমন =500*15%"><b>=</b><span>হিসাব</span></button>
+          <button type="button" class="osk-chip" data-act="voice" title="ভয়েস টাইপিং"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg><span>ভয়েস</span></button>
+          <button type="button" class="osk-chip" data-act="clear" title="সব মুছুন"><b>✕</b><span>মুছুন</span></button>
         </div>
       </div>
       <div class="osk-board" id="oskBoard"></div>
@@ -1419,6 +1600,74 @@ h2 br{display:none}
 <script>
 /* generated by osk_gen.py from OskTheme.h: id, bn, en, group, bgTop, bgMid, bgBottom, key, keyAlt, text, sub, accent, onAccent, border, shadow, head, pattern, shape */
 const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Light", "light", 4294046711, 0, 4293126125, 4294967295, 4292205540, 4279310375, 4284179570, 4280250347, 4294967295, 520821547, 940251947, 4280232247, "none", "rounded"], ["paper", "কাগজ", "Paper", "light", 4294373601, 0, 4293516740, 4294966258, 4293187256, 4281016599, 4285751112, 4287257131, 4294967295, 710558756, 811222052, 4282068512, "paper", "rounded"], ["site", "মাত্রা-কী নীল", "MatraKi Indigo", "light", 4294374907, 0, 4293914104, 4294967295, 4293190132, 4279505451, 4285229192, 4283118537, 4294967295, 605295147, 773067307, 4279505451, "none", "rounded"], ["mint", "পুদিনা", "Mint", "light", 4293129966, 0, 4291357403, 4294967295, 4289978572, 4279188782, 4282019675, 4278943586, 4294967295, 571424046, 806305070, 4279188782, "dots", "pill"], ["sky", "আকাশ", "Sky", "light", 4293193980, 0, 4290763253, 4076863487, 3872580856, 4278920517, 4282803594, 4280510660, 4294967295, 571155781, 856368453, 4278920517, "clouds", "rounded"], ["lavender", "ল্যাভেন্ডার", "Lavender", "light", 4293847291, 0, 4292464371, 4294967295, 4292069361, 4280949582, 4284436360, 4284760271, 4294967295, 573184846, 808065870, 4280949582, "none", "pill"], ["onyx", "গাঢ় অনিক্স", "Dark Onyx", "dark", 4280295974, 0, 4279638043, 4281348920, 4282204487, 4294112502, 4289179061, 4282220272, 4294967295, 654311423, 1711276032, 4293322987, "none", "rounded"], ["amoled", "অ্যামোলেড কালো", "AMOLED Black", "dark", 4278190080, 0, 4278190080, 4279374354, 4280229663, 4294967295, 4288453788, 4278239912, 4278196758, 620756991, 0, 4293980400, "none", "flat"], ["midnight", "মধ্যরাতের নীল", "Midnight Blue", "dark", 4279377981, 0, 4278850344, 4279970896, 4280563810, 4293455615, 4288129228, 4294948167, 4280226816, 817483007, 1711276032, 4292666879, "lines", "rounded"], ["graphite", "গ্রাফাইট", "Graphite", "dark", 4282072643, 0, 4281085747, 4283125589, 4284112742, 4294375158, 4291086542, 4294933061, 4280224515, 822083583, 1493172224, 4293980400, "none", "cut"], ["sunset", "গোধূলি", "Sunset Gradient", "colourful", 4294943324, 4294925950, 4287384528, 3875536895, 3019898879, 4281995312, 4286199648, 4290910299, 4294967295, 1090519039, 1077547056, 4281995312, "sun", "rounded"], ["neon", "নিয়ন সাইবার", "Neon Cyber", "colourful", 4278914078, 0, 4279568940, 4279572282, 4280164432, 4293524479, 4286571519, 4294912982, 4279894038, 3003180543, 2147542527, 4286575615, "grid", "cut"], ["retro", "পুরনো টাইপরাইটার", "Retro Typewriter", "colourful", 4293780427, 0, 4292660650, 4281215784, 4283056184, 4294372824, 4291672463, 4289935663, 4294967295, 4287396444, 1711276032, 4282003234, "typewriter", "pill"], ["candy", "ক্যান্ডি", "Candy", "colourful", 4294959600, 0, 4292733951, 4294967295, 4294955238, 4282064714, 4286467730, 4292226166, 4294967295, 651570294, 819342454, 4282064714, "dots", "pill"], ["rose", "গোলাপ বাগান", "Rose Garden", "photo", 4294830063, 0, 4294430684, 3959422975, 3355443199, 4284092206, 4287247704, 4290910299, 4294967295, 1086462043, 813699136, 4284092206, "roses", "cut"], ["ocean", "সমুদ্র", "Ocean", "photo", 4279136422, 4278869135, 4278464338, 3641125445, 3641391708, 4294967295, 4289321200, 4281263813, 4278199839, 1308622847, 1711276032, 4294967295, "waves", "rounded"], ["forest", "সবুজ বন", "Forest", "photo", 4282150982, 0, 4279711778, 3641649688, 3642640940, 4293982190, 4290107054, 4288402266, 4279246854, 1087829448, 1711276032, 4293982190, "leaves", "rounded"], ["starry", "তারার রাত", "Starry Night", "photo", 4280949598, 4279899202, 4278913572, 3642759762, 3643679848, 4294967295, 4291279093, 4294955366, 4280949248, 1086830837, 1711276032, 4294176511, "stars", "rounded"]];
+/* ── web-only OSK looks (2026-12-31 redesign): shapla light / shapla night / pro / pro dark.
+   Same tuple as OSK_THEMES + [18] = skin id (drives osk_skin.css). Prepended so they lead the picker. ── */
+(function () {
+  const C = (hex, a) => ((((a == null ? 255 : a) & 255) << 24) | parseInt(hex.slice(1), 16)) >>> 0;
+  OSK_THEMES.unshift(
+    ['shapla_light', 'শাপলা', 'Shapla Light', 'new', C('#FFF8EA'), C('#F1F6E9'), C('#DDEEDF'), C('#FFFFFF'), C('#E8F1E7'),
+      C('#143323'), C('#4A6656'), C('#D62839'), C('#FFFFFF'), C('#143323', 22), C('#143323', 60), C('#143323'), 'shapla', 'rounded', 'a'],
+    ['shapla_night', 'শাপলা রাত', 'Shapla Night', 'new', C('#0B3324'), C('#062217'), C('#03140D'), C('#FFFFFF', 22), C('#FFFFFF', 12),
+      C('#F6F1E4'), C('#B5D1C1'), C('#E8B84A'), C('#1A1405'), C('#FFFFFF', 34), C('#000000', 110), C('#F6F1E4'), 'shaplanight', 'rounded', 'b'],
+    ['pro', 'প্রো হালকা', 'Pro Light', 'new', C('#F1F3F5'), 0, C('#E6E9ED'), C('#FFFFFF'), C('#D3D8DF'),
+      C('#16191D'), C('#545D68'), C('#0B7A55'), C('#FFFFFF'), C('#101820', 18), C('#101820', 64), C('#16191D'), 'none', 'rounded', 'c'],
+    ['pro_dark', 'প্রো গাঢ়', 'Pro Dark', 'new', C('#1D1F22'), 0, C('#17191B'), C('#3B3E43'), C('#2A2D31'),
+      C('#F2F4F6'), C('#A9B1BA'), C('#34C88C'), C('#03261A'), C('#FFFFFF', 14), C('#000000', 120), C('#F2F4F6'), 'none', 'rounded', 'cd']
+  );
+})();
+/* shapla art (ported from the Android 4.5 ThemeArt shaplaDay / shaplaNight) */
+function oskShPetal(g, cx, cy, deg, len, wid) {
+  g.save(); g.translate(cx, cy); g.rotate(deg * Math.PI / 180);
+  g.moveTo(0, len * 0.06); g.quadraticCurveTo(-wid * 1.1, -len * 0.45, 0, -len); g.quadraticCurveTo(wid * 1.1, -len * 0.45, 0, len * 0.06);
+  g.restore();
+}
+function oskShFlower(g, cx, cy, r, pink, a, rot) {
+  rot = rot || 0;
+  const P = (n, deg0, len, wid, fill) => { g.beginPath(); for (let k = 0; k < n; k++) oskShPetal(g, cx, cy, deg0 + k * 360 / n, len, wid); g.fillStyle = fill; g.fill(); };
+  P(8, rot + 22.5, r, r * 0.30, 'rgba(255,214,232,' + (a * 0.75) + ')');
+  P(8, rot, r * 0.80, r * 0.27, pink.replace('A', a));
+  P(8, rot, r * 0.62, r * 0.07, 'rgba(255,255,255,' + (a / 3) + ')');
+  g.beginPath(); g.arc(cx, cy, r * 0.17, 0, 7); g.fillStyle = 'rgba(246,199,68,' + a + ')'; g.fill();
+}
+function oskShOutline(g, cx, cy, r, stroke, lw, rot) {
+  g.strokeStyle = stroke; g.lineWidth = lw; g.lineJoin = 'round';
+  g.beginPath(); for (let k = 0; k < 8; k++) oskShPetal(g, cx, cy, rot + 22.5 + k * 45, r, r * 0.30); g.stroke();
+  g.beginPath(); for (let k = 0; k < 8; k++) oskShPetal(g, cx, cy, rot + k * 45, r * 0.78, r * 0.26); g.stroke();
+  g.beginPath(); g.arc(cx, cy, r * 0.15, 0, 7); g.stroke();
+}
+function oskShPad(g, cx, cy, r, notch, fill, stroke, lw) {
+  const d = Math.PI / 180, a0 = (notch + 16) * d, a1 = (notch + 344) * d;
+  g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, a0, a1); g.closePath();
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke();
+    g.beginPath(); for (let i = 1; i < 8; i++) { const t = (notch + 45 * i) * d; g.moveTo(cx, cy); g.lineTo(cx + r * 0.85 * Math.cos(t), cy + r * 0.85 * Math.sin(t)); } g.stroke(); }
+}
+function oskShGlow(g, x, y, r, rgb, a, W, H) {
+  const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); rg.addColorStop(1, 'rgba(' + rgb + ',0)');
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+}
+function oskShaplaArt(g, W, H, pat) {
+  const m = Math.min(W, H), lw = Math.max(1, m * 0.004), rng = new OskRng(1470);
+  if (pat === 'shapla') {                       // A: subtle line art, cream -> soft green
+    oskShGlow(g, W * 0.92, H * 0.06, m * 0.75, '236,106,156', 0.16, W, H);
+    oskShGlow(g, W * 0.04, H * 1.0, m * 0.8, '63,143,90', 0.16, W, H);
+    oskShPad(g, W * 0.80, H * 0.20, m * 0.20, 200, 'rgba(63,143,90,.07)', 'rgba(0,106,78,.16)', lw);
+    oskShOutline(g, W * 0.915, H * 0.12, m * 0.24, 'rgba(214,40,57,.20)', lw * 1.2, 0);
+    oskShPad(g, W * 0.16, H * 0.94, m * 0.18, 330, 'rgba(63,143,90,.07)', 'rgba(0,106,78,.15)', lw);
+    oskShOutline(g, W * 0.05, H * 0.86, m * 0.20, 'rgba(0,106,78,.18)', lw * 1.2, 12);
+    for (let k = 0; k < 9; k++) { const x = W * rng.next(), y = H * rng.next(); oskShOutline(g, x, y, m * (0.03 + rng.next() * 0.03), 'rgba(214,40,57,.08)', lw, rng.next() * 45); }
+  } else {                                      // B: deep green-black, glowing pink shapla, gold fireflies
+    oskShGlow(g, W * 0.5, H * 1.05, m * 1.1, '15,90,60', 0.45, W, H);
+    for (let k = 0; k < 40; k++) { g.beginPath(); g.arc(W * rng.next(), H * rng.next() * 0.85, m * (0.002 + rng.next() * 0.004), 0, 7); g.fillStyle = 'rgba(232,184,74,' + (0.25 + rng.next() * 0.5) + ')'; g.fill(); }
+    [[0.88, 0.16, 0.32], [0.12, 0.88, 0.26]].forEach(c => { g.lineWidth = lw; for (let k = 1; k <= 3; k++) { g.beginPath(); g.ellipse(W * c[0], H * c[1], m * c[2] * k / 3, m * c[2] * k / 3 * 0.42, 0, 0, 7); g.strokeStyle = 'rgba(232,184,74,' + (0.10 * (4 - k) / 3 + 0.04) + ')'; g.stroke(); } });
+    oskShGlow(g, W * 0.70, H * 0.06, m * 0.42, '255,126,182', 0.30, W, H);
+    oskShPad(g, W * 0.62, H * 0.13, m * 0.12, 190, 'rgba(31,107,69,.75)', 'rgba(232,184,74,.22)', lw);
+    oskShFlower(g, W * 0.70, H * 0.05, m * 0.13, 'rgba(255,126,182,A)', 0.95, 0);
+    oskShGlow(g, W * 0.03, H * 0.97, m * 0.26, '255,126,182', 0.20, W, H);
+    oskShFlower(g, W * 0.03, H * 0.97, m * 0.11, 'rgba(255,126,182,A)', 0.55, 14);
+    for (let k = 0; k < 8; k++) { const x = W * rng.next(), y = H * (0.15 + rng.next() * 0.8); oskShGlow(g, x, y, m * 0.035, '246,199,68', 0.55, W, H); g.beginPath(); g.arc(x, y, Math.max(1, m * 0.005), 0, 7); g.fillStyle = 'rgba(255,226,140,.95)'; g.fill(); }
+  }
+}
   /* ── OSK background art: a port of the desktop app's OskPaint.cpp (procedural, no image files) ── */
   function oskRgba(v, aMul) {
     const a = ((v >>> 24) & 255) / 255 * (aMul == null ? 1 : aMul);
@@ -1556,6 +1805,7 @@ const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Li
         dot(cx, cy, m * 0.16, m * 0.16, 'rgba(255,243,200,' + 120 / 255 + ')');
         break;
       }
+      case 'shapla': case 'shaplanight': oskShaplaArt(g, W, H, pat); break;
       case 'lines':
         g.strokeStyle = 'rgba(255,255,255,' + 10 / 255 + ')'; g.lineWidth = 1;
         for (let x = -H; x < W; x += 12) line(x, H, x + H, 0);
@@ -1674,23 +1924,18 @@ const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Li
   function keyShift(def) { const sh = isShift || physShift; return isLetter(def) ? sh !== isCaps : sh; }
   function altOn() { return (isAltGr || physAltGr) && !!fixedMap() && isBangla; }
 
-  /* Legends of a key: OskLayouts::glyphs(); phonetic shows the Bangla big and the Shift Bangla top-right */
+  /* Legends of a key: OskLayouts::glyphs(); phonetic shows the Latin key big and its phonetic Bangla top-right */
   function glyphs(def) {
     const sh = keyShift(def), cur = sh ? def.s : def.k, other = sh ? def.k : def.s, letter = isLetter(def);
     const g = { big: '', corner: '', hint: '', empty: false };
     const fm = fixedMap();
     if (!isBangla) { g.big = cur; if (!letter) g.corner = other; return g; }
     if (!fm) {
-      const bn = PH[cur], ob = PH[other];
-      if (bn && bn !== '\u200c') {
-        g.big = visible(bn);
-        if (ob && ob !== bn && ob !== '\u200c') g.corner = visible(ob);
-        else if (!letter) g.corner = other;
-        if (letter) g.hint = cur;
-      } else {
-        g.big = cur;
-        g.corner = ob && ob !== '\u200c' ? visible(ob) : (letter ? '' : other);
-      }
+      /* Phonetic (default): the Latin key you press is the main legend, its Avro phonetic Bangla sits in the corner */
+      const bn = PH[cur];
+      g.big = cur;
+      if (bn && bn !== '\u200c') g.corner = visible(bn);
+      else if (!letter) g.corner = other;
       return g;
     }
     const alt = altOn();
@@ -1798,11 +2043,11 @@ const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Li
 
   /* ── themes: the app's OskTheme registry ── */
   const THEMES = OSK_THEMES.map(a => ({ id: a[0], bn: a[1], en: a[2], group: a[3], bgTop: a[4], bgMid: a[5], bgBottom: a[6], key: a[7], keyAlt: a[8],
-    text: a[9], sub: a[10], accent: a[11], onAccent: a[12], border: a[13], shadow: a[14], head: a[15], pattern: a[16], shape: a[17] }));
+    text: a[9], sub: a[10], accent: a[11], onAccent: a[12], border: a[13], shadow: a[14], head: a[15], pattern: a[16], shape: a[17], skin: a[18] || '' }));
   const SHAPES = [['', 'থিমের মতো'], ['rounded', 'গোল কোণ'], ['pill', 'পিল'], ['cut', 'কাটা কোণ'], ['flat', 'সমতল']];
-  let theme = THEMES.find(t => t.id === 'rose'), shapeOverride = '';
+  let theme = THEMES.find(t => t.id === 'shapla_light') || THEMES[0], shapeOverride = '';
   try {
-    const st = JSON.parse(localStorage.getItem('mk-osk') || '{}');
+    const st = JSON.parse(localStorage.getItem('mk-osk2') || '{}');
     theme = THEMES.find(t => t.id === st.theme) || theme;
     if (SHAPES.some(s => s[0] === st.shape)) shapeOverride = st.shape;
   } catch (e) {}
@@ -1830,6 +2075,7 @@ const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Li
   function applyTheme() {
     const t = theme, st = liveKeyboardEl.style;
     liveKeyboardEl.dataset.theme = t.id;
+    if (t.skin) liveKeyboardEl.dataset.skin = t.skin; else delete liveKeyboardEl.dataset.skin;
     liveKeyboardEl.dataset.shape = shapeOverride || t.shape;
     faceVars(t.key, 'key', st); faceVars(t.keyAlt, 'alt', st); faceVars((t.accent | 0xFF000000) >>> 0, 'acc', st);
     st.setProperty('--acc-down', rgbaOf(shade(t.accent, 1 / 1.18), 1));
@@ -1843,13 +2089,16 @@ const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Li
     if (!oskPop.hidden) renderPicker();
   }
   function paintBg() { oskPaintBackground(oskCanvas, theme, 14); }
-  function saveTheme() { try { localStorage.setItem('mk-osk', JSON.stringify({ theme: theme.id, shape: shapeOverride })); } catch (e) {} }
+  function saveTheme() { try { localStorage.setItem('mk-osk2', JSON.stringify({ theme: theme.id, shape: shapeOverride })); } catch (e) {} }
 
   function renderPicker() {
     let h = '<div class="pp-row"><span class="pp-lbl">কী-র আকার</span><div class="pp-shapes">' +
       SHAPES.map(s => '<button type="button" class="pp-shape' + (s[0] === shapeOverride ? ' sel' : '') + '" data-shape="' + s[0] + '">' + s[1] + '</button>').join('') +
-      '</div></div><div class="pp-grid">';
+      '</div></div>';
+    let grp = null;
     THEMES.forEach(t => {
+      const g = t.skin ? 'new' : 'all';
+      if (g !== grp) { h += (grp ? '</div>' : '') + '<div class="pp-lbl pp-gl">' + (g === 'new' ? 'নতুন ডিজাইন' : 'আরও থিম') + '</div><div class="pp-grid">'; grp = g; }
       h += '<button type="button" class="pp-tile' + (t.id === theme.id ? ' sel' : '') + '" data-theme="' + t.id + '" aria-label="' + t.en + '"><canvas></canvas>' +
         '<span class="pp-keys"><i style="background:' + oskRgba(t.key) + ';color:' + oskRgba(t.text) + '">ক</i><i style="background:' + oskRgba(t.key) + ';color:' + oskRgba(t.text) + '">খ</i>' +
         '<i style="background:' + oskRgba((t.accent | 0xFF000000) >>> 0) + ';color:' + oskRgba(t.onAccent) + '">↵</i></span><span class="pp-name">' + t.bn + '</span></button>';
@@ -2291,6 +2540,7 @@ const OSK_THEMES = [["clean", "পরিষ্কার সাদা", "Clean Li
       while (engineQueue.length) engineQueue.shift()();
     })));
   }
+  if (layoutSelect) layoutSelect.value = 'phonetic';   // always open on the Phonetic layout
   buildKeyboard();
   applyTheme();
   updateModeLabel();
