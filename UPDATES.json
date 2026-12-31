@@ -32,12 +32,12 @@
     },
     "macos": {
       "open-url": "https://sojibcreates-maker.github.io/MatraKi-Keyboard/#downloads",
-      "latest-version": "1.6.3",
-      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-macos.dmg",
-      "changelog": "MatraKi v1.6.3 for macOS (Apple silicon, ad-hoc signed)",
-      "download-size": 51939202,
-      "download-sha256": "6a57755c53afca8e91f8f1973ce9a0fcd1c3f36c3837a6ecfd8ad1e589e78eaa",
-      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.3/MatraKi-Keyboard-1.6.3-macos-SHA256SUMS.txt"
+      "latest-version": "1.6.4",
+      "download-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-macos.dmg",
+      "changelog": "MatraKi v1.6.4 for macOS (Apple silicon, ad-hoc signed)",
+      "download-size": 52836276,
+      "download-sha256": "84e60a5148e5278a263efb07b668b1041c861f78251b270ee3dc60b01dde5a1b",
+      "checksums-url": "https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-macos-SHA256SUMS.txt"
     }
   }
 }
