@@ -44,6 +44,19 @@ jobs:
           cat > smoke.sh <<'SH'
           set -x
           adb install -r app.apk
+          # v4.4: the launch splash with animations on (the runner turns them off): three frames mid-animation, then
+          # back to the normal flow (animations off again = the splash's reduced-motion path, 0.8 s)
+          adb shell settings put global window_animation_scale 1; adb shell settings put global transition_animation_scale 1
+          adb shell settings put global animator_duration_scale 1
+          adb shell monkey -p com.sojib.matraki -c android.intent.category.LAUNCHER 1 || true
+          sleep 1.2; adb exec-out screencap -p > splash-a.png
+          sleep 0.3; adb exec-out screencap -p > splash-b.png
+          sleep 0.3; adb exec-out screencap -p > splash-c.png
+          sleep 4; adb exec-out screencap -p > splash-after.png
+          adb logcat -d -b crash > splash-crash.txt || true
+          adb shell am force-stop com.sojib.matraki
+          adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
           adb logcat -c
           P=com.sojib.matraki
           # v4.2.1: no up-front grant: the notification prompt (Android 13+) must wait until the intro is gone,
@@ -104,3 +117,5 @@ jobs:
             voice*.txt
             focus0.txt
             screen*.png
+            splash*.png
+            splash-crash.txt
