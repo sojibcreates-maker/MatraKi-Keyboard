@@ -27,6 +27,9 @@ import kotlin.math.sin
  */
 internal class LogoPainter(private val rows: IntArray) {
     var bmp: Bitmap? = null
+    /** splash probe flags ([SplashView.debugMode]): rect clip instead of the rounded tile / ring sweep paths; no glint, sweep, sparkles */
+    var noClip = false
+    var noFx = false
     private val C = SplashAtlas.CANVAS
     private val S = SplashAtlas.STRIDE
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -106,7 +109,7 @@ internal class LogoPainter(private val rows: IntArray) {
         val o0 = op * alpha; val ko = o0 * k
         if (tileShadow) sprite(cv, SplashView.TILE_SH, o0)
         sprite(cv, SplashView.TILE, o0)
-        cv.save(); cv.clipPath(tileClip)
+        cv.save(); if (noClip) cv.clipRect(0f, 0f, C, C) else cv.clipPath(tileClip)
         if (k < 1f) cv.scale(max(k, 1e-3f), max(k, 1e-3f), c, c)
         for (ring in 0..1) {
             val spr = if (ring == 0) SplashView.BACK0 else SplashView.FRONT0
@@ -131,7 +134,8 @@ internal class LogoPainter(private val rows: IntArray) {
             val v = SplashView.prog(t, 1.35f, 1.85f)
             if (v > 0f) {
                 val sw = SplashView.eIo3(v) * 2f * PI.toFloat()
-                if (v < 1f) {
+                if (v < 1f && noClip) sprite(cv, SplashView.RING, ko * v, about(dsc, 0f, 0f, dsc, c, c))
+                else if (v < 1f) {
                     cv.save()
                     pie.rewind(); pie.moveTo(c, c); pie.arcTo(pieOval, -90f, Math.toDegrees(sw.toDouble()).toFloat(), false); pie.close()
                     cv.clipPath(pie)
@@ -139,10 +143,12 @@ internal class LogoPainter(private val rows: IntArray) {
                     cv.restore()
                     val r2 = 0.215f * C * ds
                     val hx = c + r2 * sin(sw); val hy = c - r2 * cos(sw)
+                    if (!noFx) {
                     val rad = 3f * 0.012f * C; val ga = 0.9f * sin(PI.toFloat() * v) * ko
                     fill.shader = glint; fill.alpha = (255 * SplashView.cl(ga)).toInt()
                     cv.save(); cv.translate(hx, hy); cv.scale(rad, rad); cv.drawCircle(0f, 0f, 1f, fill); cv.restore()
                     fill.shader = null; fill.alpha = 255
+                    }
                 } else sprite(cv, SplashView.RING, ko, about(dsc, 0f, 0f, dsc, c, c))
             }
         }
@@ -160,7 +166,7 @@ internal class LogoPainter(private val rows: IntArray) {
         }
         sprite(cv, SplashView.GLOSS, ko * SplashView.eOut3(SplashView.prog(t, 2.0f, 2.45f)))
         val us = SplashView.prog(t, 2.4f, 3.0f)
-        if (us > 0f && us < 1f) {
+        if (us > 0f && us < 1f && !noFx) {
             val pos = -0.35f + 2.2f * SplashView.eIo3(us)
             sweepM.setTranslate(pos * sweepK, pos * sweepK * 0.55f); sweep.setLocalMatrix(sweepM)
             fill.shader = sweep; fill.alpha = (255 * SplashView.cl(ko)).toInt()
@@ -171,6 +177,7 @@ internal class LogoPainter(private val rows: IntArray) {
 
     /** The three sparkles over the icon (icon canvas units, around its centre), faded by [alpha]. */
     fun sparkles(cv: Canvas, t: Float, alpha: Float) {
+        if (noFx) return
         val c = C / 2f
         var j = 0
         while (j < sparks.size) {

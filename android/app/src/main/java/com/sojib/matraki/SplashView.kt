@@ -48,6 +48,18 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         const val FADE = 0.32f
         const val BG = 0xFFF6F7F4.toInt()
 
+        /**
+         * v4.5 probe for the emulator smoke test (no effect unless set from adb): `setprop debug.matraki.splash N`, bits
+         * 1 = keep the atlas a normal bitmap, 2 = rect clips only, 4 = paint each frame on a small software bitmap (30 fps),
+         * 8 = no glint / light sweep / sparkles, 16 = no splash at all.
+         */
+        fun debugMode(): Int = runCatching {
+            val m = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
+            (m.invoke(null, "debug.matraki.splash", "") as String).trim().toIntOrNull() ?: 0
+        }.getOrDefault(0)
+        @Volatile var mode = -1
+        fun mode(): Int { if (mode < 0) mode = debugMode(); return mode }
+
         fun reducedMotion(ctx: Context): Boolean = runCatching {
             val cr = ctx.contentResolver
             Settings.Global.getFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
@@ -63,6 +75,7 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         /** Puts the splash over [a]; [onDone] runs once it is gone. Returns false (and runs nothing) if it can't. */
         fun show(a: Activity, onDone: () -> Unit): Boolean {
             shownInProcess = true
+            if (mode() and 16 != 0) return false
             val bmp = runCatching {
                 a.assets.open("splash/matraki_splash.png").use {
                     BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 })
@@ -109,7 +122,11 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
     // v4.5: drawing moved to [LogoPainter] (shared with the toolbar loop): no allocation per frame. The atlas keeps the soft
     // shadows at 1/4 (7 MB decoded instead of 14 MB) and, on a hardware canvas (API 26+), is moved to a HARDWARE bitmap on
     // the first frame, so its pixels live only on the GPU.
-    private val painter = LogoPainter(SplashAtlas.ROWS).apply { bmp = atlas }
+    private val dbg = mode()
+    private val soft = dbg and 4 != 0
+    private val painter = LogoPainter(SplashAtlas.ROWS).apply { bmp = atlas; noClip = dbg and 2 != 0; noFx = dbg and 8 != 0 }
+    private var off: Bitmap? = null
+    private var offCanvas: Canvas? = null
     private var bmp: Bitmap = atlas
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lift = RadialGradient(ICX, ICY, 1300f, intArrayOf(0x6EFFFFFF, 0x29FFFFFF, 0x02FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.4f, 0.8f, 1f), Shader.TileMode.CLAMP)
@@ -129,7 +146,7 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
     override fun onTouchEvent(event: MotionEvent): Boolean { if (event.actionMasked == MotionEvent.ACTION_DOWN) skip(); return true }
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean { skip(); return true }
 
-    private fun release() { painter.bmp = null; if (!bmp.isRecycled) bmp.recycle(); if (bmp !== atlas && !atlas.isRecycled) atlas.recycle() }
+    private fun release() { off?.recycle(); off = null; offCanvas = null; painter.bmp = null; if (!bmp.isRecycled) bmp.recycle(); if (bmp !== atlas && !atlas.isRecycled) atlas.recycle() }
     private fun finish() {
         if (finished) return
         finished = true
@@ -145,7 +162,7 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         if (finished) return
         if (start < 0) {
             start = SystemClock.uptimeMillis()
-            if (android.os.Build.VERSION.SDK_INT >= 26 && canvas.isHardwareAccelerated && atlas.config != Bitmap.Config.HARDWARE) {
+            if (dbg and 5 == 0 && android.os.Build.VERSION.SDK_INT >= 26 && canvas.isHardwareAccelerated && atlas.config != Bitmap.Config.HARDWARE) {
                 runCatching { atlas.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()?.let { hw -> bmp = hw; painter.bmp = hw; atlas.recycle() }
             }
         }
@@ -162,10 +179,22 @@ internal class SplashView private constructor(ctx: Context, private val atlas: B
         val side = min(width, height).toFloat()
         canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
-        canvas.scale(side / 1080f, side / 1080f)
-        scene(canvas, t, a)
+        if (soft && side > 0f) {
+            val px = min(side, 720f).toInt()
+            if (off == null) off = runCatching { Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }.getOrNull()?.also { offCanvas = Canvas(it) }
+            val ob = off; val oc = offCanvas
+            if (ob != null && oc != null) {
+                ob.eraseColor(0)
+                oc.save(); oc.scale(ob.width / 1080f, ob.height / 1080f); scene(oc, t, a); oc.restore()
+                fill.alpha = 255; fill.isFilterBitmap = true
+                canvas.scale(side / ob.width, side / ob.height); canvas.drawBitmap(ob, 0f, 0f, fill)
+            }
+        } else {
+            canvas.scale(side / 1080f, side / 1080f)
+            scene(canvas, t, a)
+        }
         canvas.restore()
-        postInvalidateOnAnimation()
+        if (soft) postInvalidateDelayed(33) else postInvalidateOnAnimation()
     }
 
     private fun scene(cv: Canvas, t: Float, alphaG: Float) {
