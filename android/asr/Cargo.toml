@@ -1,0 +1,27 @@
+[package]
+name = "matraki_asr"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "MatraKi Android: JNI wrapper around tinyasr (offline Bangla voice typing)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# tinyasr, vendored at android/third_party/tinyasr (upstream commit 388ffb2, Apache-2.0); C API used through extern "C"
+tinyasr = { path = "../third_party/tinyasr", default-features = false, features = ["std", "c-api"] }
+jni-sys = "=0.3.0"
+
+[[example]]
+name = "transcribe"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+# unwind (not abort): a panic inside the recognizer is caught at the JNI boundary and becomes an error for the
+# keyboard instead of killing the keyboard process
+panic = "unwind"

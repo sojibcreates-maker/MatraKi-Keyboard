@@ -985,7 +985,10 @@ class SettingsActivity : Activity() {
                 infoRow(c, L("লেআউট", "Layouts"), L("ফনেটিক · প্রভাত · ইউনিজয় · বর্ণমালা · জাতীয় · বিজয় · ইনস্ক্রিপ্ট · অভ্র ইজি · হাতে লেখা · English", "Phonetic · Probhat · Unijoy · Alphabet · National · Bijoy · Inscript · Avro Easy · Handwriting · English"))
                 linkRow(c, R.drawable.lc_external_link, brass, L("ওপেন সোর্স (GPL-3.0)", "Open source (GPL-3.0)"), "github.com/sojibcreates-maker/MatraKi-Keyboard", "https://github.com/sojibcreates-maker/MatraKi-Keyboard")
                 linkRow(c, R.drawable.lc_external_link, brass, L("প্রাইভেসি নীতি", "Privacy policy"), L("কী ফোনে থাকে, কী বাইরে যায়", "What stays on the phone, what goes out"), "https://sojibcreates-maker.github.io/MatraKi-Keyboard/privacy.html")
-                c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC), bijoy2unicode table (MPL-2.0)").apply { setPadding(0, dp(10), 0, 0) })
+                c.addView(small("wmkeyboard-data (MIT), AOSP LatinIME (Apache 2.0), Tiro Bangla (OFL), Material Icons (Apache 2.0), Lucide (ISC), bijoy2unicode table (MPL-2.0), tinyasr (Apache 2.0, github.com/dkaraush/tinyasr)").apply { setPadding(0, dp(10), 0, 0) })
+                // v4.6 offline voice: the downloadable model and its training data
+                c.addView(small(L("অফলাইন ভয়েস: tinyasr লাইব্রেরি ও বাংলা মডেল TelegramMessenger/TinyASR (Apache License 2.0), মডেল শেখানো হয়েছে YODAS v3 ডেটায় (ESPnet, CC BY 3.0, creativecommons.org/licenses/by/3.0), কথা শনাক্ত করে Silero VAD (MIT)। মডেল অ্যাপের ভেতরে নেই, প্রথমবার ব্যবহারে নামে।",
+                    "Offline voice: the tinyasr library and the Bangla model TelegramMessenger/TinyASR (Apache License 2.0); the model was trained on YODAS v3 (ESPnet, CC BY 3.0, creativecommons.org/licenses/by/3.0); speech detection by Silero VAD (MIT). The model is not inside the app; it is downloaded on first use.")).apply { setPadding(0, dp(6), 0, 0) })
                 // v4.0: the Bangla Wikipedia word and next-word statistics are CC BY-SA 4.0
                 c.addView(small(L("বাংলা শব্দ ও পরের-শব্দের পরিসংখ্যানের একাংশ বাংলা উইকিপিডিয়া থেকে (উইকিপিডিয়া অবদানকারীগণ, CC BY-SA 4.0, creativecommons.org/licenses/by-sa/4.0)। এআই মডেলের ডেটা: FineWeb-2 (ODC-BY 1.0), Tatoeba (CC BY 2.0 FR), উইকিপিডিয়া (CC BY-SA 4.0)।",
                     "Part of the Bangla word and next-word statistics comes from Bangla Wikipedia (Wikipedia contributors, CC BY-SA 4.0, creativecommons.org/licenses/by-sa/4.0). AI model data: FineWeb-2 (ODC-BY 1.0), Tatoeba (CC BY 2.0 FR), Wikipedia (CC BY-SA 4.0).")).apply { setPadding(0, dp(6), 0, 0) })
@@ -1036,6 +1039,72 @@ class SettingsActivity : Activity() {
         c.addView(g)
     }
 
+    // =============================================================== v4.6 offline voice (tinyasr)
+    private fun offlineVoiceCard(col: LinearLayout, e: Entry) {
+        val k = card(col)
+        k.addView(title(L("অফলাইন ভয়েস (ইন্টারনেট ছাড়া)", "Offline voice (no internet)"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
+        k.addView(small(L("বাংলায় বলে লেখা পুরোপুরি ফোনের ভেতরে: কথা কোথাও যায় না, দাঁড়ি-কমা নিজেই বসে। প্রাইভেট মোডেও চলে।",
+            "Bangla voice typing entirely on the phone: your speech goes nowhere, punctuation is added by itself. Works in private mode too.")).apply { setPadding(0, 0, 0, dp(8)) })
+        val modes = listOf("auto", "tiny", "google")
+        chipGrid(k, listOf(L("অটো", "Auto"), L("অফলাইন (tinyasr)", "Offline (tinyasr)"), L("অনলাইন (Google)", "Online (Google)")), modes.indexOf(prefs.voiceAsr).coerceAtLeast(0), cols = 3) {
+            prefs.voiceAsr = modes[it]; openSub(e)
+        }
+        k.addView(small(when (prefs.voiceAsr) {
+            "tiny" -> L("বাংলা ভয়েস সবসময় অফলাইনে। মডেল না থাকলে প্রথমবার মাইক চাপলে নামানোর কথা বলবে। ইংরেজি ভয়েস আগের মতো।",
+                "Bangla voice is always offline. Without the model, the first mic tap offers to download it. English voice works as before.")
+            "google" -> L("আগের মতো: ফোনের Google ভয়েস বা Whisper (নিচের সেটিং)। প্রাইভেট মোডে মডেল থাকলে তবুও অফলাইন ভয়েস চলে।",
+                "As before: the phone's Google voice or Whisper (settings below). In private mode the offline model is still used when it's there.")
+            else -> L("মডেল নামানো থাকলে বাংলা ভয়েস অফলাইনে, না থাকলে ফোনের Google ভয়েস। ইংরেজি ভয়েস আগের মতো।",
+                "Bangla voice runs offline once the model is downloaded, else the phone's Google voice. English voice works as before.")
+        }).apply { setPadding(0, dp(8), 0, dp(6)) })
+        val mb = { b: Long -> (b + 524_288) / 1_048_576 }
+        val n = { v: Long -> if (prefs.uiEnglish) v.toString() else SmartTools.bnDigits(v.toString()) }
+        val state = small("").apply { setPadding(0, dp(8), 0, 0); setTextColor(ink) }
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(brass)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(line)
+        }
+        val get = primary(L("মডেল নামান (${n(mb(TinyModel.downloadBytes))} MB)", "Download model (${mb(TinyModel.downloadBytes)} MB)")) {}
+        val stop = secondary(L("ডাউনলোড থামান", "Stop download")) { TinyModel.cancel() }
+        val del = danger(L("মডেল মুছুন", "Remove model")) {}
+        k.addView(state); k.addView(bar, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(10) })
+        k.addView(get); k.addView(stop); k.addView(del)
+        fun show(msg: String? = null) {
+            val native = TinyAsrNative.available
+            val ready = TinyModel.ready(this)
+            val running = TinyModel.running
+            bar.visibility = if (running) View.VISIBLE else View.GONE
+            get.visibility = if (native && !ready && !running) View.VISIBLE else View.GONE
+            stop.visibility = if (running) View.VISIBLE else View.GONE
+            del.visibility = if (ready && !running) View.VISIBLE else View.GONE
+            state.setTextColor(if (ready) brass else ink)
+            state.text = luxArrows(when {
+                !native -> L("এই ফোনের প্রসেসরের জন্য অফলাইন ভয়েস নেই, তাই ফোনের ভয়েস চলবে।", "Offline voice isn't available for this phone's processor, so the phone's voice is used.")
+                running -> { val d = TinyModel.done; bar.progress = (d * 1000 / TinyModel.downloadBytes).toInt()
+                    L("নামছে… ${n(d * 100 / TinyModel.downloadBytes)}% (${n(mb(d))}/${n(mb(TinyModel.downloadBytes))} MB)", "Downloading… ${d * 100 / TinyModel.downloadBytes}% (${mb(d)}/${mb(TinyModel.downloadBytes)} MB)") }
+                ready -> (msg?.let { "$it\n" } ?: "") + L("✓ বাংলা মডেল ফোনে আছে (${n(mb(TinyModel.diskBytes))} MB)। ইন্টারনেট ছাড়াই বলে লেখা যাবে।", "✓ The Bangla model is on the phone (${mb(TinyModel.diskBytes)} MB). Voice typing works without internet.")
+                else -> (msg?.let { "$it\n" } ?: "") + L("মডেল এখনো নামানো হয়নি। একবার ${n(mb(TinyModel.downloadBytes))} MB নামাতে হবে (Wi-Fi ভালো), ফোনে ${n(mb(TinyModel.diskBytes))} MB জায়গা নেবে।",
+                    "The model isn't downloaded yet: a one-time ${mb(TinyModel.downloadBytes)} MB download (Wi-Fi is best), ${mb(TinyModel.diskBytes)} MB on the phone.")
+            })
+        }
+        val w = object : TinyModel.Watcher {
+            override fun progress(done: Long, total: Long) { show() }
+            override fun finished(r: TinyModel.Result) { show(if (r == TinyModel.Result.OK) null else TinyModel.resultText(r, prefs.uiEnglish)) }
+        }
+        get.setOnClickListener { TinyModel.watch(w); TinyModel.start(this); show() }
+        del.setOnClickListener {
+            TinyModel.remove(this); toast(L("মডেল মুছে গেছে", "Model removed")); show()
+        }
+        k.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { TinyModel.watch(w); show() }
+            override fun onViewDetachedFromWindow(v: View) { TinyModel.unwatch(w) }
+        })
+        show()
+        k.addView(small(L("tinyasr (Apache-2.0) · মডেল: TelegramMessenger/TinyASR (Apache-2.0), YODAS v3 ডেটায় শেখানো (CC BY 3.0) · Silero VAD (MIT)",
+            "tinyasr (Apache-2.0) · model: TelegramMessenger/TinyASR (Apache-2.0), trained on YODAS v3 (CC BY 3.0) · Silero VAD (MIT)")).apply { setPadding(0, dp(12), 0, 0); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f) })
+    }
+
     // =============================================================== voice (v3.8; v3.9 built-in key)
     private fun voicePage(c: LinearLayout, col: LinearLayout, e: Entry) {
         // v4.1.1: spoken Bangla help in the intro and while setting the keyboard up
@@ -1043,7 +1112,8 @@ class SettingsActivity : Activity() {
             "Speaks short Bangla tips in the intro and while you turn the keyboard on. Stays quiet when the phone is on silent, vibrate or Do Not Disturb.")) {
             prefs.voiceGuide = it; if (!it) voice.stop()
         }
-        c.addView(title(L("ভয়েস ইঞ্জিন", "Voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
+        offlineVoiceCard(col, e)
+        c.addView(title(L("অনলাইন ভয়েস ইঞ্জিন", "Online voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
         val engines = listOf("smart", "phone", "whisper")
         chipGrid(c, listOf(L("স্মার্ট (বাংলায় Google, ইংরেজিতে Whisper)", "Smart (Google for Bangla, Whisper for English)"),
             L("শুধু ফোনের ভয়েস", "Phone voice only"), L("শুধু Whisper", "Whisper only")), engines.indexOf(prefs.voiceEngine).coerceAtLeast(0), cols = 1) {

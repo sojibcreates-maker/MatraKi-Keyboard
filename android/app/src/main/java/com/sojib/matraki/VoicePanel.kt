@@ -77,7 +77,8 @@ class MicView(ctx: Context, private val th: Theme) : View(ctx) {
  */
 class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val bnDigits: Boolean, silenceS: Int,
                  private val onSend: () -> Unit, private val onCancel: () -> Unit,
-                 private val en: Boolean = false, private val google: Boolean = false, private val long: Boolean = false) : LinearLayout(ctx) {
+                 private val en: Boolean = false, private val google: Boolean = false, private val long: Boolean = false,
+                 /** v4.6: the engine's name in the hint ("Offline voice" for tinyasr). */ private val engineName: String? = null) : LinearLayout(ctx) {
     private val mic = MicView(ctx, th)
     private val status: TextView
     private val timer: TextView
@@ -91,7 +92,7 @@ class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val b
 
     private fun num(s: String) = if (bnDigits) SmartTools.bnDigits(s) else s
     private fun L(bn: String, e: String) = if (en) e else bn
-    private val engine get() = if (google) L("Google ভয়েস", "Google voice") else "Whisper AI"
+    private val engine get() = engineName ?: if (google) L("Google ভয়েস", "Google voice") else "Whisper AI"
 
     init {
         orientation = VERTICAL; setBackgroundColor(th.bg)

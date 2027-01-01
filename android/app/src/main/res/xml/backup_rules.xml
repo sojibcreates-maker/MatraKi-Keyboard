@@ -2,4 +2,6 @@
 <!-- v4.2: «আমার তথ্য» (sealed with a key that stays in this phone's Keystore) never goes into the phone's cloud backup -->
 <full-backup-content>
     <exclude domain="sharedpref" path="matraki_info.xml" />
+    <!-- v4.6: the offline voice model (~40 MB, downloaded again when needed) -->
+    <exclude domain="file" path="tinyasr/" />
 </full-backup-content>

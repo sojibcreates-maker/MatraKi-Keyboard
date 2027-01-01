@@ -13,8 +13,8 @@ android {
         applicationId = "com.sojib.matraki"
         minSdk = 24
         targetSdk = 34
-        versionCode = 47
-        versionName = "4.5"
+        versionCode = 48
+        versionName = "4.6"
         // v4.0: SHA-256 of the release signing certificate (CN=Md Sojib Hossain, O=MatraKi, C=BD). The built-in
         // updater installs only APKs signed with this certificate.
         buildConfigField("String", "UPDATE_CERT_SHA256", "\"d76a7101c3fbe0dad741c4b43ae2064d605eff5f0ae2afedd32057edbdd12e00\"")
@@ -22,6 +22,11 @@ android {
     buildFeatures { buildConfig = true }
     // v4.1.1: the voice-guide clips are opened with AssetManager.openFd, which needs them stored uncompressed
     androidResources { noCompress += listOf("ogg") }
+    // v4.6 offline voice: libmatraki_asr.so (android/asr, Rust + tinyasr) for arm64-v8a, armeabi-v7a and x86_64
+    // (emulators, Chromebooks), built by the buildAsr task below. Kept compressed in the APK (extracted on install)
+    // so the download grows as little as possible.
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("asr-jni"))
+    packaging { jniLibs { useLegacyPackaging = true } }
     // v4.0: «github» = the APK from GitHub releases with the built-in updater; «store» = app stores (no updater,
     // no REQUEST_INSTALL_PACKAGES; the store updates the app).
     flavorDimensions += "dist"
@@ -99,6 +104,22 @@ val genBuiltInKey = tasks.register("genBuiltInKey") {
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(genBuiltInKey) }
+// v4.6: the offline-voice JNI library, cross-compiled with cargo-ndk (CI installs Rust, the Android targets and
+// cargo-ndk; see .github/workflows/android-release.yml). MATRAKI_SKIP_ASR=1 builds without it (the app then falls
+// back to the phone's recognizer).
+val asrOut = layout.buildDirectory.dir("asr-jni")
+val buildAsr = tasks.register<Exec>("buildAsr") {
+    val asr = rootProject.file("asr")
+    val skip = System.getenv("MATRAKI_SKIP_ASR") == "1"
+    onlyIf { !skip }
+    inputs.dir(asr.resolve("src")); inputs.file(asr.resolve("Cargo.toml")); inputs.file(asr.resolve("Cargo.lock"))
+    inputs.dir(rootProject.file("third_party/tinyasr/src"))
+    outputs.dir(asrOut)
+    workingDir = asr
+    commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64", "--platform", "24",
+        "-o", asrOut.get().asFile.path, "build", "--release", "--lib", "--locked")
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildAsr) }
 dependencies {
     // v4.1 «QR কোড»: QR codes of the typed text are generated on the phone (encoder only; no camera)
     implementation("com.google.zxing:core:3.5.3")

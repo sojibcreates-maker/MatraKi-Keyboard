@@ -41,6 +41,11 @@
         <activity android:name=".MicPermissionActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:taskAffinity="" />
+        <!-- v4.6 CI self-test of offline voice (tinyasr). Exported so adb can start it, but it does nothing unless the
+             debug.matraki.asrtest system property is 1, which only adb shell / the system can set. -->
+        <activity android:name=".AsrSelfTestActivity" android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
         <service android:name=".MatraKiIME"
             android:label="@string/app_name"
             android:exported="true"

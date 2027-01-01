@@ -498,6 +498,13 @@ class Prefs(ctx: Context) {
     /** । or ? at the end of an utterance that has no end mark. */
     var voiceAutoPunct: Boolean get() = sp.getBoolean("voice_auto_punct", true); set(v) = sp.edit().putBoolean("voice_auto_punct", v).apply()
     /** Prefer the phone's offline recognizer when the language is installed for offline use (Android 13+). */
+    /**
+     * v4.6 voice engine: "auto" = offline tinyasr for Bangla when its model is downloaded, else the phone's recognizer;
+     * "tiny" = always offline (tinyasr) for Bangla, the model is downloaded on first use; "google" = as before v4.6.
+     */
+    var voiceAsr: String
+        get() = when (val v = sp.getString("voice_asr", "auto")) { "auto", "tiny", "google" -> v!!; else -> "auto" }
+        set(v) = sp.edit().putString("voice_asr", v).apply()
     var voiceOffline: Boolean get() = sp.getBoolean("voice_offline", true); set(v) = sp.edit().putBoolean("voice_offline", v).apply()
     /** Bangla spell check: corrections for a misspelled word in the suggestion strip. */
     var spellCheck: Boolean get() = sp.getBoolean("spell_check", true); set(v) = sp.edit().putBoolean("spell_check", v).apply()

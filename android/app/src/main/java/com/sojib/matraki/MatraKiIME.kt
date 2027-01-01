@@ -200,6 +200,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
         recorder?.cancel(); recorder = null
         phoneVoice?.cancel(); phoneVoice = null
+        tinyVoice?.cancel(); tinyVoice = null; TinyModel.unwatch(modelWatcher)
         saveLearning(); sgThread?.quitSafely(); super.onDestroy()
     }
 
@@ -231,6 +232,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
             rowsCache.clear()
             bn?.trimMemory(); en?.trimMemory()
             ai?.release()
+            TinyEngine.unload() // v4.6: the offline voice model (~120 MB) reloads on the next mic tap
             // the English list and the glide decoders reload on next use (mapped files: a few ms)
             if (mode != Mode.ENGLISH && en?.ready == true) { en = WordDict(applicationContext, "en_words.bin", "en_bigrams.bin", true, false, "user_en.txt"); enRequested = false }
             if (enGlide?.ready == true) enGlide = GlideDecoder(applicationContext, "en_words.bin", true, 40000)
@@ -980,8 +982,18 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         if (passwordField) { toast(L("পাসওয়ার্ডের ঘরে ভয়েস টাইপিং বন্ধ", "Voice typing is off in password fields")); return }
         if (recorder != null) { finishWhisper(); return }
         if (phoneVoice != null) { phoneVoice?.stop(); return }
+        if (tinyVoice != null) { tinyVoice?.stop(); return }
         if (voicePanel != null) return
         commitComposing(false)
+        // v4.6 offline voice (tinyasr): Settings › ভয়েস «অটো» / «অফলাইন (tinyasr)» / «অনলাইন (Google)»
+        val vb = voiceBangla()
+        when (AsrChoice.pick(prefs.voiceAsr, vb, TinyModel.ready(this), TinyAsrNative.available, privateOn,
+            privateOn && voiceEngineFor(vb) == OfflineVoice.Engine.ON_DEVICE)) {
+            AsrChoice.Pick.TINY -> { startTinyVoice(); return }
+            AsrChoice.Pick.NEED_MODEL -> { askModel(); return }
+            AsrChoice.Pick.NONE -> { toast(L("প্রাইভেট মোডে শুধু অফলাইন ভয়েস চলে। সেটিংস › ভয়েস থেকে অফলাইন ভয়েস মডেল নামান।", "Private mode allows only offline voice. Download the offline voice model in Settings › Voice.")); return }
+            AsrChoice.Pick.PHONE -> {}
+        }
         // v3.21 private mode: only the phone's on-device recognizer (nothing leaves the phone)
         if (privateOn) {
             if (voiceEngineFor(voiceBangla()) == OfflineVoice.Engine.ON_DEVICE) { startPhoneVoice(); return }
@@ -1034,7 +1046,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         lateinit var pv: PhoneVoice
         val long = prefs.voiceLong
         panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { pv.stop() }, { cancelPhoneVoice(keep = false) }, prefs.uiEnglish, google = true, long = long)
-        vText.setLength(0); vAlts.clear(); vBangla = bangla
+        vText.setLength(0); vAlts.clear(); vBangla = bangla; vOffline = false
         val ic0 = currentInputConnection
         val b1 = ic0?.getTextBeforeCursor(1, 0)
         vLead = if (!b1.isNullOrEmpty() && !b1[0].isWhitespace()) " " else ""
@@ -1146,11 +1158,12 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun voiceSessionEnd(heard: Boolean, bangla: Boolean) {
         // segments still being scored on the worker come first (same queue order)
         if (voiceQueued > 0) { val h = sg; if (h != null) { h.post { ui.post { voiceSessionEnd(heard, bangla) } }; return } }
-        PhoneVoice.probeOffline(this, if (bangla) "bn-BD" else "en-US")
+        if (!vOffline) PhoneVoice.probeOffline(this, if (bangla) "bn-BD" else "en-US")
         val said = vText.toString().trim()
         if (!heard || said.isEmpty()) { dropLive(); toast(L("কিছু শোনা যায়নি", "Nothing was heard")); closeWhisper(); return }
         val key = prefs.activeKey
-        val ai = prefs.voiceAiClean && key.isNotBlank() && !privateOn
+        // v4.6: offline (tinyasr) dictation stays on the phone: no AI cleanup online (tinyasr adds । , ? itself)
+        val ai = prefs.voiceAiClean && key.isNotBlank() && !privateOn && !vOffline
         val digits = prefs.banglaDigits
         fun finalize(t: String) = fixNames(if (digits) VoiceText.bnDigits(t) else t)
         if (!ai) { closeWhisper(); deliverVoice(finalize(said)); return }
@@ -1183,6 +1196,85 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
     private fun dropLive() {
         if (vLive && fieldKey(currentInputEditorInfo) == voiceField) currentInputConnection?.let { it.setComposingText("", 1); it.finishComposingText() }
         vText.setLength(0)
+    }
+
+    // ---------------------------------------------------------------- v4.6 offline voice (tinyasr)
+    private var tinyVoice: TinyVoice? = null
+    /** The dictation running now is tinyasr's: its text never goes to the AI cleanup (nothing leaves the phone). */
+    private var vOffline = false
+    private var modelAskAt = 0L
+
+    private fun startTinyVoice() {
+        if (!micAllowed()) { askMic(); return }
+        val bangla = true
+        val silence = prefs.voiceSilenceS.coerceIn(0, 10)
+        val long = prefs.voiceLong
+        lateinit var panel: VoicePanel
+        lateinit var tv: TinyVoice
+        panel = VoicePanel(this, theme, panelHeight(), prefs.banglaDigits, silence, { tv.stop() }, { cancelTinyVoice(keep = false) }, prefs.uiEnglish,
+            google = true, long = long, engineName = L("অফলাইন ভয়েস", "Offline voice"))
+        vText.setLength(0); vAlts.clear(); vBangla = bangla; vOffline = true
+        val ic0 = currentInputConnection
+        val b1 = ic0?.getTextBeforeCursor(1, 0)
+        vLead = if (!b1.isNullOrEmpty() && !b1[0].isWhitespace()) " " else ""
+        vLive = prefs.voiceLive && !restricted && ic0 != null
+        val bias = (TechVocab.biasWords(customVocab(), true, 40) + voiceVocab(true).take(40)).distinct()
+        tv = TinyVoice(this,
+            onReady = { panel.listening() },
+            onLevel = { l -> panel.level(l) },
+            onPartial = { t -> panel.partial(t); if (tinyVoice === tv) livePartial(t) },
+            onSegment = { alts, conf -> if (tinyVoice === tv) voiceSegment(alts, conf, bangla) },
+            onEnd = { heard -> if (tinyVoice === tv) { tinyVoice = null; voiceSessionEnd(heard, bangla) } },
+            onPermission = { if (tinyVoice === tv) { tinyVoice = null; dropLive(); closeWhisper(); askMic() } },
+            onUnavailable = { _ -> if (tinyVoice === tv) { tinyVoice = null; dropLive(); closeWhisper(); tinyFallback() } },
+            bias = bias, continuous = long,
+            quietMs = if (long) 8000L else (if (silence > 0) silence * 1000L else 3000L).coerceAtLeast(1500L))
+        voiceField = fieldKey(currentInputEditorInfo)
+        voiceBefore = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
+        tinyVoice = tv; voicePanel = panel
+        panel.onGone = { if (voicePanel === panel) { if (tinyVoice != null) cancelTinyVoice(keep = true) else voicePanel = null } }
+        openPanel(panel)
+        if (!tv.start()) { tinyVoice = null; closeWhisper(); tinyFallback() }
+    }
+
+    /** tinyasr couldn't start (no library for this phone, model damaged…): the phone's recognizer, unless private. */
+    private fun tinyFallback() {
+        vOffline = false
+        if (privateOn) { toast(L("অফলাইন ভয়েস চালু হলো না", "Offline voice didn't start")); return }
+        toast(L("অফলাইন ভয়েস চালু হলো না, ফোনের ভয়েস চালু হলো", "Offline voice didn't start; using the phone's voice"))
+        startPhoneVoice()
+    }
+
+    private fun cancelTinyVoice(keep: Boolean = false) {
+        voiceJob++
+        tinyVoice?.cancel(); tinyVoice = null
+        if (keep && vText.isNotEmpty() && vLive) { currentInputConnection?.finishComposingText(); vText.setLength(0) } else dropLive()
+        closeWhisper(); vOffline = false
+    }
+
+    private val modelWatcher = object : TinyModel.Watcher {
+        override fun progress(done: Long, total: Long) {}
+        override fun finished(r: TinyModel.Result) {
+            TinyModel.unwatch(this)
+            if (r == TinyModel.Result.OK) Toast.makeText(this@MatraKiIME, L("✓ অফলাইন ভয়েস তৈরি। মাইক চাপুন, ইন্টারনেট ছাড়াই বাংলায় বলুন।", "✓ Offline voice is ready. Tap the mic and speak Bangla, no internet needed."), Toast.LENGTH_LONG).show()
+            else Toast.makeText(this@MatraKiIME, TinyModel.resultText(r, prefs.uiEnglish), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** The model isn't on the phone yet: the first tap explains (size), a second tap within 15 s starts the download. */
+    private fun askModel() {
+        val mb = SmartTools.bnDigits(((TinyModel.downloadBytes + 524_288) / 1_048_576).toString())
+        if (TinyModel.running) { toast(L("অফলাইন ভয়েস মডেল নামছে (${SmartTools.bnDigits((TinyModel.done * 100 / TinyModel.downloadBytes).toString())}%)…", "Downloading the offline voice model (${TinyModel.done * 100 / TinyModel.downloadBytes}%)…")); return }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (modelAskAt != 0L && now - modelAskAt < 15_000) {
+            modelAskAt = 0
+            TinyModel.watch(modelWatcher); TinyModel.start(this)
+            Toast.makeText(this, L("অফলাইন ভয়েস মডেল নামছে ($mb MB)। শেষ হলে জানাব।", "Downloading the offline voice model (${(TinyModel.downloadBytes + 524_288) / 1_048_576} MB). I'll tell you when it's ready."), Toast.LENGTH_LONG).show()
+            return
+        }
+        modelAskAt = now
+        Toast.makeText(this, L("ইন্টারনেট ছাড়া বাংলায় বলে লিখতে একবার $mb MB মডেল নামাতে হবে। নামাতে আবার মাইক চাপুন (Wi-Fi ভালো)। সেটিংস › ভয়েস থেকেও নামানো যায়।",
+            "Offline Bangla voice needs a one-time ${(TinyModel.downloadBytes + 524_288) / 1_048_576} MB model. Tap the mic again to download it (Wi-Fi is best), or use Settings › Voice."), Toast.LENGTH_LONG).show()
     }
 
     /** ✕ drops what was said; hiding the keyboard keeps what was already dictated. */
@@ -1505,6 +1597,7 @@ class MatraKiIME : InputMethodService(), KeyListener, HwHost {
         // keyboard hidden while recording: drop the recording (a transcription already under way still finishes)
         if (recorder != null) cancelWhisper()
         if (phoneVoice != null) cancelPhoneVoice(keep = true)
+        if (tinyVoice != null) cancelTinyVoice(keep = true)
         // keep what is shown: finish the composing word instead of dropping it
         if (composing) currentInputConnection?.finishComposingText()
         roman.clear(); clearWord(); smart.clear(); emojiQuery = null; clipQuery = null; barQ = null; secretPass = null; selecting = false

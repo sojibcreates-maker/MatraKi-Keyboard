@@ -1,3 +1,14 @@
+## 4.6 (code 48) · 2027-01-01
+বাংলা
+• অফলাইন বাংলা ভয়েস টাইপিং (tinyasr): ইন্টারনেট ছাড়াই বাংলায় বলে লেখা। কথা ফোনের ভেতরেই লেখা হয়, কোথাও যায় না; দাঁড়ি-কমা-প্রশ্নবোধক নিজেই বসে; বলার সাথে সাথে লেখা ঘরে দেখা যায়; লম্বা ডিক্টেশন, ভয়েস কমান্ড আর «আমার শব্দ» আগের মতোই কাজ করে। প্রাইভেট মোডেও চলে।
+• মডেল অ্যাপের ভেতরে নেই: একবার ৩৬ MB নামাতে হয় (সেটিংস › ভয়েস › «অফলাইন ভয়েস» › «মডেল নামান», অথবা প্রথমবার মাইক চাপলে — দ্বিতীয়বার চাপলে নামা শুরু)। নামানোর পর আকার ও SHA-256 মিলিয়ে দেখা হয়, কাটা ডাউনলোড পরে ওখান থেকেই চলে; ফোনে প্রায় ৪০ MB; «মডেল মুছুন»।
+• সেটিংস › ভয়েস: «অটো» (মডেল থাকলে অফলাইন, নইলে ফোনের Google ভয়েস), «অফলাইন (tinyasr)», «অনলাইন (Google)»। ইংরেজি ভয়েস আগের মতো (Google/Whisper)।
+
+English
+- New `TinyAsr.kt`: `TinyAsrNative` (JNI to `libmatraki_asr.so`; `available` false when the library can't load), `TinyModel` (pinned Hugging Face revision 0b8ad96c of TelegramMessenger/TinyASR: `bn.tzf.gz` 35,834,382 B sha256 acf676cd…a791 → `bn.tzf` 40,115,488 B 4ffebaba…8d04, `silero_vad.onnx.gz` 1,936,861 B 4f4fd094…bc13 → 2,204,103 B f6f4407b…9b31; streamed download with Range resume and redirects, gz + unpacked size/SHA-256 checks, files in `filesDir/tinyasr`, marker `ok-v1` only after every check; excluded from backup and device transfer), `TinyEngine` (one worker thread pinned to the big cores, models loaded on first use, freed after 90 s idle or on memory pressure), `AsrChoice` (pure), `AsrEvents` (tinyasr JSON events), `Pcm` (WAV header check, resampling, level), `TinyVoice` (AudioRecord VOICE_RECOGNITION 16 kHz mono 16-bit, else 48/44.1 kHz resampled; 100 ms chunks; partial → composing text/panel, commit → `voiceSegment`; ends on ✓, first sentence or silence, 5 min cap), `AsrSelfTestActivity` (CI only: inert unless `debug.matraki.asrtest=1`).
+- `android/asr/`: Rust cdylib (jni-sys 0.3.0 + vendored `android/third_party/tinyasr` at upstream 388ffb2, C API), panics caught at the JNI boundary, 16 KB page-size ELF; built by the Gradle task `buildAsr` (cargo-ndk, arm64-v8a, armeabi-v7a, x86_64, API 24) and packed compressed (`useLegacyPackaging`). Host check: `cargo run --release --example transcribe` on `asr/testdata/asrtest.wav`.
+- IME: `Prefs.voiceAsr` («voice_asr», default auto); tinyasr text skips the online AI cleanup; Settings › ভয়েস card with progress/stop/remove and attribution; About lists tinyasr, the model (Apache-2.0), YODAS v3 (CC BY 3.0) and Silero VAD (MIT). Tests `V46Test`. versionCode 48, versionName 4.6. No new permissions.
+
 ## 4.5 (code 47) · 2026-12-31
 বাংলা
 • টুলবারে শাপলা লোগো এনিমেশন: কিবোর্ড যতক্ষণ খোলা, বাঁয়ের লোগো বারবার ফোটে (০.৬ সেকেন্ড পুরো লোগো, পাপড়িগুলো গুটিয়ে যায়, তারপর প্রায় ৩ সেকেন্ডে আবার ফোটে — পাপড়ি, লাল বৃত্ত, সোনালি রিং, «ম», আলোর ঝলক)। কিবোর্ড লুকালে, স্ক্রিন বন্ধ হলে থামে; টাইপিং কখনো অপেক্ষা করে না। সেটিংস › উচ্চতা ও এক হাতের মোড › «লোগো এনিমেশন» (চালু থাকে)। ফোনে এনিমেশন বন্ধ বা ব্যাটারি সেভার চালু থাকলে স্থির লোগো।

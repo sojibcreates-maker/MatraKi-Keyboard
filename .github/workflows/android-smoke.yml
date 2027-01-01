@@ -19,7 +19,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Enable KVM
         run: |
@@ -39,6 +39,8 @@ jobs:
             curl -sL -o app.apk "$APK_URL"
           fi
           ls -la app.apk
+      - name: Offline voice test recording
+        run: curl -sSfL -o asrtest.wav "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/android/asr/testdata/asrtest.wav" && ls -la asrtest.wav
       - name: Write smoke script
         run: |
           cat > smoke.sh <<'SH'
@@ -99,6 +101,23 @@ jobs:
           if grep -q "voice: playing intro_01_welcome" voice0.txt; then echo "FIRST_CLIP=played" | tee -a errors.txt; else echo "FIRST_CLIP=missing" | tee -a errors.txt; fi
           echo "=== VOICE ==="; cat voice.txt
           echo "=== CRASH ==="; cat crash.txt
+          # v4.6 offline voice (tinyasr): AsrSelfTestActivity downloads the model like Settings, checks the mic opens at
+          # 16 kHz and transcribes the pushed test recording (debug property only; inert otherwise)
+          adb logcat -c
+          adb shell pm grant $P android.permission.RECORD_AUDIO || true
+          adb shell setprop debug.matraki.asrtest 1
+          adb shell am start -n $P/.AsrSelfTestActivity
+          sleep 4
+          adb push asrtest.wav /sdcard/Android/data/$P/files/asrtest.wav || true
+          adb push asrtest.wav /data/local/tmp/asrtest.wav && adb shell chmod 644 /data/local/tmp/asrtest.wav || true
+          for i in $(seq 1 120); do sleep 5; adb shell cat /sdcard/Android/data/$P/files/asrtest.txt > asrtest.txt 2>/dev/null; grep -q "ASRTEST" asrtest.txt && break; done
+          adb shell setprop debug.matraki.asrtest 0
+          adb logcat -d -s MatraKiAsr:V > asr-log.txt || true
+          adb logcat -d -b crash > crash-asr.txt || true
+          adb shell dumpsys package $P | grep -E 'primaryCpuAbi|versionName' >> asr-log.txt || true
+          echo "=== ASR ==="; cat asrtest.txt; cat asr-log.txt
+          if grep -q "ASRTEST PASS" asrtest.txt; then echo "ASR=pass" | tee -a errors.txt; else echo "ASR=fail" | tee -a errors.txt; fi
+          echo "=== CRASH (asr) ==="; cat crash-asr.txt
           SH
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -119,3 +138,6 @@ jobs:
             screen*.png
             splash*.png
             splash-crash.txt
+            asrtest.txt
+            asr-log.txt
+            crash-asr.txt

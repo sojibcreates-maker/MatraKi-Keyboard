@@ -106,6 +106,34 @@ jobs:
           echo "MATRAKI_STORE_FILE=$RUNNER_TEMP/matraki-release.p12" >> "$GITHUB_ENV"
           if [ -n "$GROQ" ]; then mkdir -p android/secrets; printf '%s' "$GROQ" > android/secrets/groq.key; echo "built-in Whisper key: yes"; else echo "built-in Whisper key: no (GROQ_API_KEY not set)"; fi
 
+      # v4.6 offline voice: Rust + cargo-ndk for libmatraki_asr.so (android/asr, tinyasr)
+      - name: Rust for offline voice
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked --version "^3"
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          test -d "$NDK" || { echo "::error::no Android NDK on the runner"; exit 1; }
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          rustc --version; cargo ndk --version; echo "NDK $NDK"
+
+      - name: Offline voice library (cargo-ndk) + host check on the test recording
+        working-directory: android
+        run: |
+          gradle --no-daemon -q :app:buildAsr
+          ls -la app/build/asr-jni/*/
+          REV=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+          mkdir -p "$RUNNER_TEMP/tm" && cd "$RUNNER_TEMP/tm"
+          for f in bn.tzf.gz silero_vad.onnx.gz; do curl -sSfL -o $f "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$REV/models/$f"; done
+          echo "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791  bn.tzf.gz" | sha256sum -c
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  silero_vad.onnx.gz" | sha256sum -c
+          gunzip -f bn.tzf.gz silero_vad.onnx.gz
+          cd "$GITHUB_WORKSPACE/android/asr"
+          cargo run --release --locked --example transcribe -- "$RUNNER_TEMP/tm/bn.tzf" "$RUNNER_TEMP/tm/silero_vad.onnx" testdata/asrtest.wav 2>&1 | tee "$RUNNER_TEMP/asr-host.txt"
+          grep -q 'আপনাকে' "$RUNNER_TEMP/asr-host.txt" || { echo "::error::offline voice host check: expected Bangla text missing"; exit 1; }
+          grep -E '^(finish|audio)' "$RUNNER_TEMP/asr-host.txt" >> "$GITHUB_STEP_SUMMARY" || true
+
       - name: Unit tests
         working-directory: android
         run: gradle --no-daemon -q :app:testGithubReleaseUnitTest
@@ -165,6 +193,8 @@ jobs:
           echo "signing cert SHA-256: $GOT"
           [ "$GOT" = "$EXPECT" ] || { echo "::error::APK cert $GOT != expected $EXPECT"; exit 1; }
           "$BT/aapt2" dump badging "dist/MatraKi-Keyboard-v$V.apk" | head -3
+          for abi in arm64-v8a armeabi-v7a x86_64; do unzip -l "dist/MatraKi-Keyboard-v$V.apk" "lib/$abi/libmatraki_asr.so" | grep -q libmatraki_asr || { echo "::error::lib/$abi/libmatraki_asr.so missing in the APK"; exit 1; }; done
+          unzip -lv "dist/MatraKi-Keyboard-v$V.apk" 'lib/*' | tee -a "$GITHUB_STEP_SUMMARY"
           (cd dist && sha256sum "MatraKi-Keyboard-v$V.apk" "MatraKi-Keyboard-v$V-store.aab" > "MatraKi-Keyboard-v$V-SHA256SUMS.txt" && cat "MatraKi-Keyboard-v$V-SHA256SUMS.txt")
           SHA=$(sha256sum "dist/MatraKi-Keyboard-v$V.apk" | awk '{print $1}')
           SIZE=$(stat -c %s "dist/MatraKi-Keyboard-v$V.apk")
