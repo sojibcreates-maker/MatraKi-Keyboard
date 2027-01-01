@@ -324,7 +324,7 @@ struct VoiceView: View {
             default:
                 Button { models.download() } label: { Text(models.state == .missing ? "মডেল নামান" : "আবার নামান").font(AppStyle.bn(16)) }
             }
-        } header: { Text("অফলাইন (tinyasr)").font(AppStyle.bn(13)) }
+        } header: { Text("অফলাইন (tinyasr)").font(AppStyle.bn(13)).textCase(nil) }
     }
 
     func mb(_ b: Int64) -> String { Digits.bangla(String(format: "%.1f", Double(b) / 1_048_576)) }
@@ -355,7 +355,7 @@ struct LicensesView: View {
             }
             Section {
                 Text(apache).font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary).textSelection(.enabled)
-            } header: { Text("Apache License 2.0 (tinyasr)").font(AppStyle.bn(13)) }
+            } header: { Text("Apache License 2.0 (tinyasr)").font(AppStyle.bn(13)).textCase(nil) }
         }.navigationTitle("লাইসেন্স")
     }
     func credit(_ name: String, _ what: String, _ url: String) -> some View {
