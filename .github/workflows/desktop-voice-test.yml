@@ -38,7 +38,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq git curl ca-certificates build-essential cmake ninja-build pkg-config \
-            qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev libqt5svg5-dev libzstd-dev libx11-dev libxtst-dev
+            qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev libqt5svg5-dev libzstd-dev libx11-dev libxtst-dev fonts-dejavu-core
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
@@ -61,6 +61,12 @@ jobs:
             [ $rc -eq 0 ] || fail=$((fail+1))
           done
           [ $fail -eq 0 ]
+      - name: Settings screenshots (offscreen; voice card with the engine + model rows)
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          QT_QPA_PLATFORM=offscreen MATRAKI_V163_SHOTS="$PWD/shots" ./build/src/frontend/matraki-gui || true
+          ls shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -68,6 +74,7 @@ jobs:
           path: |
             asr-linux.txt
             selftest-linux.txt
+            shots
           if-no-files-found: ignore
 
   windows:
