@@ -11,7 +11,7 @@
 * ছোট পরীক্ষা (FLEURS-এর ৩টি বাংলা বাক্য): শব্দ-ভুলের হার ~৬%।
 
 ### English
-* **Offline voice typing** with [tinyasr](https://github.com/dkaraush/tinyasr) (vendored at commit 388ffb2, linked statically; Apache-2.0). Bangla model `bn.tzf` + Silero VAD from HuggingFace `TelegramMessenger/TinyASR` revision 0b8ad96 — not bundled: downloaded on first offline use or from Settings (35.8 MB + 1.9 MB gzip, size and SHA-256 checked, unpacked to 40.3 MB in the app data folder), deletable from Settings.
+* **Offline voice typing** with [tinyasr](https://github.com/dkaraush/tinyasr) (vendored at commit 388ffb2, linked statically; Apache-2.0). Bangla model `bn.tzf` + Silero VAD from HuggingFace `TelegramMessenger/TinyASR` revision 0b8ad96 — not bundled: downloaded on first offline use or from Settings (35.8 MB + 1.9 MB gzip = 36 MiB, size and SHA-256 checked, unpacked to 40.3 MB / 38 MiB in the app data folder), deletable from Settings.
 * Settings › Voice typing › Engine: Auto (default; offline when the Bangla model is present and the language is Bangla), Offline (tinyasr), Online (Google).
 * Audio (16 kHz mono) streams to tinyasr on its own thread; the open sentence shows live on the voice pill / notepad status, finished sentences are typed at the cursor. tinyasr punctuates; spoken commands still work (the engine's own mark is dropped before a spoken one).
 * About and Settings credit tinyasr (Apache-2.0), YODAS v3 (CC BY 3.0) and Silero VAD (MIT).

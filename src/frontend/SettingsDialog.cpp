@@ -333,9 +333,8 @@ void SettingsDialog::buildVoiceCard() {
     asrLayout->addWidget(m_asrStatus);
     asrLayout->addWidget(m_asrProgress);
     asrLayout->addLayout(btnRow);
-    QLabel *credit = new QLabel(QStringLiteral(
-        "<span style=\"font-size:11px;\">অফলাইন ইঞ্জিন: <a href=\"https://github.com/dkaraush/tinyasr\">tinyasr</a> "
-        "(Apache-2.0) · মডেল: YODAS v3 (CC BY 3.0) · Silero VAD (MIT)</span>"), asrBox);
+    QLabel *credit = new QLabel(asrBox);
+    credit->setObjectName(QStringLiteral("lblAsrCredit"));  // text set in applyTheme (link colour)
     credit->setOpenExternalLinks(true);
     credit->setWordWrap(true);
     asrLayout->addWidget(credit);
@@ -807,6 +806,12 @@ void SettingsDialog::applyTheme() {
   ui->iconSupport->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Info, p.accent, 18));
   if (QLabel *iv = findChild<QLabel *>(QStringLiteral("iconVoice"))) {
     iv->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Mic, p.accent, 18));
+  }
+  if (QLabel *credit = findChild<QLabel *>(QStringLiteral("lblAsrCredit"))) {
+    credit->setText(QStringLiteral("<span style=\"font-size:11px;\">অফলাইন ইঞ্জিন: <a style=\"color:%1;\" "
+                                   "href=\"https://github.com/dkaraush/tinyasr\">tinyasr</a> (Apache-2.0) · "
+                                   "মডেল: YODAS v3 (CC BY 3.0) · Silero VAD (MIT)</span>")
+                        .arg(p.accent));
   }
   if (QLabel *it = findChild<QLabel *>(QStringLiteral("iconTools"))) {
     it->setPixmap(MatraKiIcons::pixmap(MatraKiIcons::Keyboard, p.accent, 18));

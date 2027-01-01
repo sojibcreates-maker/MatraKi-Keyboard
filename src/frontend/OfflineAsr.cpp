@@ -89,7 +89,7 @@ bool supportsLanguage(const QString &code) {
 }
 
 QString sizeLabel(qint64 bytes) {
-  QString n = QString::number(qRound(double(bytes) / 1e6));
+  QString n = QString::number(qRound(double(bytes) / (1024.0 * 1024.0)));  // MiB, as tinyasr states sizes
   for (QChar &c : n) {
     if (c.isDigit()) c = QChar(0x09E6 + (c.unicode() - '0'));
   }
