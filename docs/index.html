@@ -1067,6 +1067,34 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),inset 0 1px 0 rgba(255,255,255,
 .osk[data-skin="c"] .osk-chips,.osk[data-skin="cd"] .osk-chips{gap:3px}
 .osk[data-skin="c"] .osk-chip,.osk[data-skin="cd"] .osk-chip{padding:0 7px;font-size:12.5px;gap:4px}
 }
+.osk .osk-chip.osk-veng{gap:3px;padding:0 8px 0 9px;margin-left:-4px;font-size:12.5px;opacity:.92}
+.osk .osk-veng .veng-l{font:400 12.5px/1 "Tiro Bangla",serif;padding-top:1px}
+.osk .osk-veng svg.veng-c{width:11px;height:11px}
+.osk .osk-vpop{position:absolute;z-index:6;top:calc(var(--hh) + 48px);right:10px;width:min(360px,calc(100% - 20px));background:#fff;color:#14122B;
+border:1px solid rgba(20,51,35,.14);border-radius:16px;padding:12px 12px 10px;box-shadow:0 24px 50px -20px rgba(20,18,43,.45);font-family:"Tiro Bangla",serif}
+.osk .osk-vpop[hidden]{display:none}
+.osk .vp-h{font-size:15px;margin:0 2px 6px;color:#143323}
+.osk .vp-o{display:flex;gap:9px;align-items:flex-start;padding:7px 8px;border-radius:11px;cursor:pointer}
+.osk .vp-o:hover{background:#EEF6EF}
+.osk .vp-o input{margin:4px 0 0;accent-color:#006A4E;flex:none}
+.osk .vp-o b{display:block;font-weight:400;font-size:14.5px;color:#14122B}
+.osk .vp-o small{display:block;font-size:12.5px;line-height:1.45;color:#5A6560}
+.osk .vp-m{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 2px 6px;padding:8px 10px;border-radius:11px;background:#F2F7F3;font-size:12.5px;color:#22402F}
+.osk .vp-m #vpState{flex:1 1 180px}
+.osk .vp-m progress{flex:1 1 100%;height:6px;accent-color:#006A4E}
+.osk .vp-m progress[hidden]{display:none}
+.osk .vp-b{display:flex;gap:6px}
+.osk .vp-b button{height:28px;padding:0 12px;border-radius:999px;border:0;background:#006A4E;color:#fff;font:400 12.5px "Tiro Bangla",serif;cursor:pointer}
+.osk .vp-b button.ghost{background:transparent;color:#8A2B2B;box-shadow:inset 0 0 0 1px rgba(138,43,43,.35)}
+.osk .vp-b button[hidden]{display:none}
+.osk .vp-a{margin:4px 2px 0;font:400 11.5px/1.5 "Inter","Tiro Bangla",sans-serif;color:#6B7570}
+.osk .vp-a a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.osk.dark .osk-vpop,.osk[data-skin="b"] .osk-vpop,.osk[data-skin="cd"] .osk-vpop{background:#1E2321;color:#EDEFEA;border-color:rgba(255,255,255,.12)}
+.osk.dark .vp-h,.osk.dark .vp-o b,.osk[data-skin="b"] .vp-h,.osk[data-skin="b"] .vp-o b,.osk[data-skin="cd"] .vp-h,.osk[data-skin="cd"] .vp-o b{color:#EDEFEA}
+.osk.dark .vp-o small,.osk.dark .vp-a,.osk[data-skin="b"] .vp-o small,.osk[data-skin="b"] .vp-a,.osk[data-skin="cd"] .vp-o small,.osk[data-skin="cd"] .vp-a{color:#A9B2AD}
+.osk.dark .vp-o:hover,.osk[data-skin="b"] .vp-o:hover,.osk[data-skin="cd"] .vp-o:hover{background:rgba(255,255,255,.06)}
+.osk.dark .vp-m,.osk[data-skin="b"] .vp-m,.osk[data-skin="cd"] .vp-m{background:rgba(255,255,255,.07);color:#DDE4DF}
+@media (max-width:640px){.osk .osk-vpop{top:calc(var(--hh) + 84px);right:6px;width:calc(100% - 12px)}}
 </style>
 </head>
 <body>
@@ -1292,11 +1320,21 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),inset 0 1px 0 rgba(255,255,255,
           <button type="button" class="osk-chip" data-act="ins" data-ins="@" title="তারিখ — যেমন @today"><b>@</b><span>তারিখ</span></button>
           <button type="button" class="osk-chip" data-act="ins" data-ins="=" title="হিসাব — যেমন =500*15%"><b>=</b><span>হিসাব</span></button>
           <button type="button" class="osk-chip" data-act="voice" title="ভয়েস টাইপিং"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg><span>ভয়েস</span></button>
+          <button type="button" class="osk-chip osk-veng" data-act="veng" id="vengBtn" title="ভয়েস ইঞ্জিন বেছে নিন" aria-haspopup="dialog" aria-expanded="false" aria-controls="vengPop"><span class="sr">ভয়েস ইঞ্জিন: </span><span id="vengLbl" class="veng-l">অটো</span><svg class="veng-c" viewBox="0 0 100 100" aria-hidden="true"><path d="M30 42 50 62 70 42" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button type="button" class="osk-chip" data-act="clear" title="সব মুছুন"><b>✕</b><span>মুছুন</span></button>
         </div>
       </div>
       <div class="osk-board" id="oskBoard"></div>
       <div class="osk-pop" id="oskPop" hidden></div>
+      <div class="osk-vpop" id="vengPop" hidden role="dialog" aria-label="ভয়েস ইঞ্জিন">
+        <div class="vp-h">ভয়েস ইঞ্জিন</div>
+        <label class="vp-o"><input type="radio" name="veng" value="auto"><span><b>অটো</b><small>অফলাইন মডেল এই ডিভাইসে থাকলে tinyasr, না থাকলে ব্রাউজারের অনলাইন ভয়েস</small></span></label>
+        <label class="vp-o"><input type="radio" name="veng" value="offline"><span><b>অফলাইন (tinyasr)</b><small>ব্রাউজারের ভেতরেই চলে, আপনার কথা কোথাও পাঠানো হয় না · প্রথমবার একবার মডেল নামবে</small></span></label>
+        <label class="vp-o"><input type="radio" name="veng" value="online"><span><b>অনলাইন</b><small>ব্রাউজারের নিজের ভয়েস (Chrome / Edge) · ইন্টারনেট লাগে</small></span></label>
+        <div class="vp-m"><span id="vpState" aria-live="polite"></span><progress id="vpProg" hidden></progress>
+          <span class="vp-b"><button type="button" id="vpDl">মডেল নামান</button><button type="button" id="vpDel" class="ghost" hidden>মডেল মুছুন</button></span></div>
+        <p class="vp-a">অফলাইন ভয়েস: <a href="https://github.com/dkaraush/tinyasr" target="_blank" rel="noopener">tinyasr</a> (Apache-2.0) · মডেল <a href="https://huggingface.co/TelegramMessenger/TinyASR" target="_blank" rel="noopener">TinyASR</a>, YODAS-এ প্রশিক্ষিত (CC BY 3.0) · <a href="https://github.com/snakers4/silero-vad" target="_blank" rel="noopener">Silero VAD</a> (MIT)</p>
+      </div>
     </div>
     <div class="studio-tags">
       <span class="st-tag" role="button" tabindex="0" onclick="testSnippet('ami banglay gan gai')">ami banglay gan gai</span>
@@ -2116,7 +2154,7 @@ function oskShaplaArt(g, W, H, pat) {
     oskPop.hidden = !want;
     oskPalBtn.setAttribute('aria-expanded', want ? 'true' : 'false');
     oskPalBtn.classList.toggle('on', want);
-    if (want) renderPicker();
+    if (want) { renderPicker(); const vp = document.getElementById('vengPop'); if (vp && !vp.hidden) toggleVeng(false); }
   }
   oskPalBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePicker(); });
   oskPop.addEventListener('click', (e) => e.stopPropagation());
@@ -2139,6 +2177,7 @@ function oskShaplaArt(g, W, H, pat) {
     stopAutoDemo();
     const act = c.dataset.act;
     if (act === 'voice') return toggleWebVoice();
+    if (act === 'veng') return toggleVeng();
     if (act === 'clear') { liveInput.value = ''; liveInput.dispatchEvent(new Event('input')); return; }
     insertText(c.dataset.ins || '');
   }));
@@ -2459,23 +2498,205 @@ function oskShaplaArt(g, W, H, pat) {
     else loadEngine(startAutoDemo);
   }
 
-  /* ── Web Speech API Live Voice Typing ── */
+  /* ── Voice typing: engine choice (2027-01-01) ──
+     «অটো»: tinyasr when its model is already on this device, else the browser's own (online) voice.
+     «অফলাইন (tinyasr)»: on-device Bangla ASR in WebAssembly (a Web Worker); model downloaded once, kept in Cache Storage.
+     «অনলাইন»: the browser's Web Speech API (Chrome / Edge, needs the internet). */
   const voiceBtn = document.getElementById('voiceBtn');
-  let voiceRec = null;
-  let voiceActive = false;
+  const vengBtn = document.getElementById('vengBtn');
+  const vengPop = document.getElementById('vengPop');
+  const vengLbl = document.getElementById('vengLbl');
+  const TA = {
+    worker: 'assets/tinyasr-388ffb2-mk.worker.js',
+    wasm: ['assets/tinyasr-388ffb2-relaxed.wasm', 'assets/tinyasr-388ffb2.wasm'],
+    hf: 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/',
+    cache: 'mk-tinyasr-388ffb2', size: 35834382
+  };
+  const TA_FILES = { model: TA.hf + 'bn.tzf.gz', vad: TA.hf + 'silero_vad.onnx.gz', para: TA.hf + 'tinypar.tpar.gz' };
+  const VENG_NAMES = { auto: 'অটো', offline: 'অফলাইন', online: 'অনলাইন' };
+  const bnDigits = s => String(s).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+  const mb = n => bnDigits((n / 1e6).toFixed(1));
+  let vengPref = 'auto';
+  try { vengPref = localStorage.getItem('mk-voice-eng') || 'auto'; } catch (e) {}
+  if (!VENG_NAMES[vengPref]) vengPref = 'auto';
+
+  let voiceRec = null, voiceActive = false, voiceKind = null;   // 'online' | 'offline'
+  let taWorker = null, taState = 0, taReady = null, taCached = null, taProg = null, taErr = '';
+  let taMic = null, taWords = [], taOpen = [], taPrefix = '';
 
   function setVoiceKeyActive(on) {
     document.querySelectorAll('.osk-chip[data-act="voice"]').forEach(b => b.classList.toggle('on', on));
+    if (voiceBtn) voiceBtn.textContent = on ? '⏹ শুনছি... (থামান)' : '🎤 ভয়েস টাইপিং';
+  }
+  function hasOnline() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+  function hasOffline() { return typeof WebAssembly === 'object' && 'Worker' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && typeof DecompressionStream === 'function'; }
+  async function taIsCached() {
+    if (taState === 2) return true;
+    if (taCached !== null) return taCached;
+    try { taCached = !!(await (await caches.open(TA.cache)).match(TA_FILES.model)); } catch (e) { taCached = false; }
+    return taCached;
   }
 
-  function toggleWebVoice() {
+  /* ── engine picker ── */
+  function renderVeng() {
+    if (vengLbl) vengLbl.textContent = VENG_NAMES[vengPref];
+    if (!vengPop) return;
+    vengPop.querySelectorAll('input[name="veng"]').forEach(r => { r.checked = r.value === vengPref; });
+    const st = document.getElementById('vpState'), dl = document.getElementById('vpDl'), del = document.getElementById('vpDel'), pr = document.getElementById('vpProg');
+    const full = '≈' + mb(TA.size) + ' MB';
+    if (taState === 1) {
+      st.textContent = taProg && taProg.total ? 'মডেল নামছে… ' + mb(taProg.got) + ' / ' + mb(taProg.total) + ' MB' : 'মডেল চালু হচ্ছে…';
+      pr.hidden = false; if (taProg && taProg.total) { pr.max = taProg.total; pr.value = taProg.got; } else pr.removeAttribute('value');
+      dl.hidden = true; del.hidden = true;
+    } else if (taState === 2 || taCached) {
+      st.textContent = taState === 2 ? '✓ অফলাইন মডেল প্রস্তুত — ইন্টারনেট ছাড়াই চলবে' : '✓ অফলাইন মডেল এই ডিভাইসে আছে (' + full + ')';
+      pr.hidden = true; dl.hidden = true; del.hidden = false;
+    } else {
+      st.textContent = taErr ? 'মডেল নামানো যায়নি: ' + taErr : 'অফলাইন মডেল এখনো নামানো হয়নি (' + full + ')';
+      pr.hidden = true; dl.hidden = !hasOffline(); del.hidden = true;
+    }
+  }
+  function toggleVeng(open) {
+    if (!vengPop) return;
+    const want = open == null ? vengPop.hidden : open;
+    vengPop.hidden = !want;
+    vengBtn.setAttribute('aria-expanded', want ? 'true' : 'false');
+    vengBtn.classList.toggle('on', want);
+    if (want) { togglePicker(false); taIsCached().then(renderVeng); renderVeng(); }
+  }
+  if (vengPop) {
+    vengPop.addEventListener('click', (e) => e.stopPropagation());
+    vengPop.addEventListener('change', (e) => {
+      if (e.target.name !== 'veng') return;
+      vengPref = e.target.value;
+      try { localStorage.setItem('mk-voice-eng', vengPref); } catch (er) {}
+      renderVeng();
+    });
+    document.getElementById('vpDl').addEventListener('click', () => taLoad().catch(() => {}));
+    document.getElementById('vpDel').addEventListener('click', async () => {
+      if (voiceActive && voiceKind === 'offline') stopVoice();
+      try { await caches.delete(TA.cache); } catch (e) {}
+      if (taWorker) { taWorker.terminate(); taWorker = null; }
+      taState = 0; taReady = null; taCached = false; taProg = null; renderVeng();
+    });
+    document.addEventListener('click', (e) => { if (!vengPop.hidden && !vengPop.contains(e.target) && !vengBtn.contains(e.target)) toggleVeng(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !vengPop.hidden) toggleVeng(false); });
+  }
+  renderVeng();
+
+  /* ── tinyasr (offline) ── */
+  function taLoad() {
+    if (taReady) return taReady;
+    taState = 1; taErr = ''; taProg = null; renderVeng();
+    taReady = new Promise((resolve, reject) => {
+      taWorker = new Worker(TA.worker);
+      taWorker.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.type === 'progress') {
+          taProg = m; renderVeng();
+          if (voiceKind === 'offline-wait') liveOutput.textContent = '⬇ অফলাইন ভয়েস মডেল নামছে… ' + mb(m.got) + ' / ' + mb(m.total || TA.size) + ' MB (শুধু প্রথমবার)';
+        } else if (m.type === 'loading') {
+          taProg = null; renderVeng();
+          if (voiceKind === 'offline-wait') liveOutput.textContent = '⚙ অফলাইন মডেল চালু হচ্ছে…';
+        } else if (m.type === 'ready') {
+          taState = 2; taCached = true; renderVeng(); resolve();
+        } else if (m.type === 'events') {
+          taEvents(m.ev);
+        } else if (m.type === 'error') {
+          if (taState === 1) {
+            taState = 0; taErr = m.text; taReady = null; taWorker.terminate(); taWorker = null; renderVeng(); reject(new Error(m.text));
+          } else liveOutput.textContent = 'অফলাইন ভয়েস ত্রুটি: ' + m.text;
+        }
+      };
+      taWorker.onerror = (e) => { e.preventDefault(); taState = 0; taErr = e.message || 'worker'; taReady = null; renderVeng(); reject(new Error(taErr)); };
+      taWorker.postMessage({ type: 'init', wasmUrls: TA.wasm.map(u => new URL(u, location.href).href), files: TA_FILES, cache: TA.cache });
+    });
+    return taReady;
+  }
+  function taText() {
+    const ws = taWords.concat(taOpen);
+    return ws.map((w, i) => (i && !w.join ? ' ' : '') + w.text).join('').replace(/([।?!])\s*\.(?=\s|$)/g, '$1');
+  }
+  function taShow() {
+    const t = taText();
+    liveInput.value = taPrefix + (taPrefix && t ? ' ' : '') + t;
+    liveOutput.textContent = t ? liveInput.value : '🎤 অফলাইনে শুনছি… বাংলায় বলুন';
+  }
+  function taEvents(evs) {
+    for (const e of evs) {
+      if (e.type === 'commit') { taWords.push(...e.words); taOpen = []; }
+      else if (e.type === 'replace') { taWords = e.words.slice(); taOpen = []; }
+      else if (e.type === 'partial') taOpen = (e.open || []).concat(e.tail || []);
+    }
+    if (voiceKind === 'offline' || voiceKind === 'offline-stop') taShow();
+  }
+  async function openMic(raw, onChunk) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: raw ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // the device's own rate, resampled to 16 kHz in the worklet (from the tinyasr demo), 40 ms pieces
+    const proc = 'class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}' +
+      'process(i){const c=i[0][0];if(!c)return true;const r=this.r,n=c.length,x=new Float32Array(n);' +
+      'for(let j=0;j<n;j++){const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];x[j]=r>=2?(a+b+d)/3:b}' +
+      'let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.push(a+(x[k+1]-a)*f);t+=r}' +
+      'this.t=t-n;this.p=c[n-1];this.q=x[n-1];' +
+      'if(this.o.length>=640){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}registerProcessor("p",P)';
+    const url = URL.createObjectURL(new Blob([proc], { type: 'text/javascript' }));
+    await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    const src = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, 'p');
+    node.port.onmessage = (ev) => onChunk(ev.data);
+    src.connect(node);
+    if (ctx.state === 'suspended') await ctx.resume();
+    return { stream, ctx };
+  }
+  function closeMic(m) { if (!m) return; m.stream.getTracks().forEach(t => t.stop()); m.ctx.close().catch(() => {}); }
+  async function startOffline() {
+    if (!hasOffline()) { liveOutput.textContent = 'এই ব্রাউজারে অফলাইন ভয়েস চলে না (WebAssembly / মাইক্রোফোন নেই)। «অনলাইন» বেছে নিন।'; return; }
+    stopAutoDemo();
+    voiceKind = 'offline-wait'; voiceActive = true; setVoiceKeyActive(true);
+    liveOutput.textContent = taState === 2 ? '' : (await taIsCached() ? '⚙ অফলাইন মডেল চালু হচ্ছে…' : '⬇ অফলাইন ভয়েস মডেল নামছে (≈' + mb(TA.size) + ' MB, শুধু প্রথমবার)…');
+    try { await taLoad(); } catch (e) {
+      voiceActive = false; voiceKind = null; setVoiceKeyActive(false);
+      liveOutput.textContent = 'অফলাইন মডেল নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন। (' + e.message + ')'; return;
+    }
+    if (voiceKind !== 'offline-wait') return;   // stopped while downloading
+    taPrefix = liveInput.value.replace(/\s+$/, ''); taWords = []; taOpen = [];
+    let peak = 0, heard = 0, raw = true;
+    const onChunk = (x) => {
+      if (voiceKind !== 'offline') return;
+      for (let i = 0; i < x.length; i++) { const v = x[i] < 0 ? -x[i] : x[i]; if (v > peak) peak = v; }
+      heard += x.length;
+      if (raw && heard >= 32000 && peak < 0.001) {   // some setups only give sound with the browser's own processing
+        raw = false; heard = 0; closeMic(taMic);
+        openMic(false, onChunk).then(m => { if (voiceKind === 'offline') taMic = m; else closeMic(m); }).catch(() => {});
+      }
+      taWorker.postMessage({ type: 'audio', x }, [x.buffer]);
+    };
+    try {
+      taWorker.postMessage({ type: 'start', lang: 'bn' });
+      voiceKind = 'offline';
+      taMic = await openMic(true, onChunk);
+      if (voiceKind !== 'offline') { closeMic(taMic); taMic = null; return; }
+      taShow();
+    } catch (e) {
+      voiceKind = null; voiceActive = false; setVoiceKeyActive(false);
+      taWorker.postMessage({ type: 'stop' });
+      liveOutput.textContent = e && e.name === 'NotAllowedError' ? 'মাইক্রোফোন পারমিশন ব্লক করা আছে — ব্রাউজারের অ্যাড্রেস বার থেকে Mic Allow করুন।'
+        : e && e.name === 'NotFoundError' ? 'কোনো মাইক্রোফোন পাওয়া যায়নি।' : 'মাইক্রোফোন চালু করতে সমস্যা হয়েছে: ' + (e && e.message);
+    }
+  }
+  function stopOffline() {
+    const was = voiceKind;
+    closeMic(taMic); taMic = null;
+    voiceActive = false; setVoiceKeyActive(false);
+    if (was === 'offline') { voiceKind = 'offline-stop'; taWorker.postMessage({ type: 'stop' }); setTimeout(() => { if (voiceKind === 'offline-stop') voiceKind = null; }, 4000); }
+    else { voiceKind = null; liveOutput.textContent = 'থামানো হয়েছে — মডেল পেছনে নামতে থাকবে।'; }
+  }
+
+  /* ── browser (online) ── */
+  function startOnline() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      liveOutput.textContent = 'এই ব্রাউজারে Web Speech API সমর্থিত নয়। অনুগ্রহ করে Google Chrome বা Edge ব্যবহার করুন।';
-      return;
-    }
-    if (voiceActive && voiceRec) {
-      voiceRec.stop();
+      liveOutput.textContent = 'এই ব্রাউজারে অনলাইন ভয়েস (Web Speech API) নেই — Chrome বা Edge ব্যবহার করুন, অথবা ভয়েস ইঞ্জিন «অফলাইন (tinyasr)» বেছে নিন।';
       return;
     }
     stopAutoDemo();
@@ -2483,16 +2704,13 @@ function oskShaplaArt(g, W, H, pat) {
     voiceRec.lang = 'bn-BD';
     voiceRec.interimResults = true;
     voiceRec.continuous = true;
-
     voiceRec.onstart = () => {
-      voiceActive = true;
+      voiceActive = true; voiceKind = 'online';
       setVoiceKeyActive(true);
-      if (voiceBtn) voiceBtn.textContent = '⏹ শুনছি... (থামান)';
-      liveOutput.textContent = '🎤 লাইভ শুনছি... এখন বাংলায় কথা বলুন';
+      liveOutput.textContent = '🎤 লাইভ শুনছি (অনলাইন)... এখন বাংলায় কথা বলুন';
     };
     voiceRec.onresult = (ev) => {
-      let finalTxt = '';
-      let interimTxt = '';
+      let finalTxt = '', interimTxt = '';
       for (let i = 0; i < ev.results.length; i++) {
         const t = ev.results[i][0].transcript;
         if (ev.results[i].isFinal) finalTxt += t + ' ';
@@ -2503,29 +2721,33 @@ function oskShaplaArt(g, W, H, pat) {
       liveOutput.textContent = combined || '🎤 শুনছি...';
     };
     voiceRec.onerror = (ev) => {
-      voiceActive = false;
+      voiceActive = false; voiceKind = null;
       setVoiceKeyActive(false);
-      if (voiceBtn) voiceBtn.textContent = '🎤 ভয়েস টাইপিং';
       const errMap = {
         'not-allowed': 'মাইক্রোফোন পারমিশন ব্লক করা আছে — ব্রাউজারের অ্যাড্রেস বার থেকে Mic Allow করুন।',
-        'service-not-allowed': 'মাইক্রোফোন পারমিশন পাওয়া যায়নি।',
-        'no-speech': 'কোনো কথা শোনা যায়নি — আবার মাইক বাটনে চাপ দিয়ে বলুন।',
-        'audio-capture': 'কোনো মাইক্রোফোন পাওয়া যায়নি।',
-        'network': 'ভয়েস সার্ভারে সংযোগ পাওয়া যায়নি — ইন্টারনেট পরীক্ষা করুন।'
+        'service-not-allowed': 'মাইক্রোফোন পারমিশন পাওয়া যায়নি।',
+        'no-speech': 'কোনো কথা শোনা যায়নি — আবার মাইক বাটনে চাপ দিয়ে বলুন।',
+        'audio-capture': 'কোনো মাইক্রোফোন পাওয়া যায়নি।',
+        'network': 'ভয়েস সার্ভারে সংযোগ পাওয়া যায়নি — ইন্টারনেট পরীক্ষা করুন, অথবা ভয়েস ইঞ্জিন «অফলাইন (tinyasr)» বেছে নিন।'
       };
       liveOutput.textContent = errMap[ev.error] || ('ভয়েস ত্রুটি: ' + ev.error);
     };
-    voiceRec.onend = () => {
-      voiceActive = false;
-      setVoiceKeyActive(false);
-      if (voiceBtn) voiceBtn.textContent = '🎤 ভয়েস টাইপিং';
-    };
-    try {
-      voiceRec.start();
-    } catch (e) {
-      liveOutput.textContent = 'মাইক্রোফোন চালু করতে সমস্যা হয়েছে: ' + e.message;
-    }
+    voiceRec.onend = () => { voiceActive = false; if (voiceKind === 'online') voiceKind = null; setVoiceKeyActive(false); };
+    try { voiceRec.start(); } catch (e) { liveOutput.textContent = 'মাইক্রোফোন চালু করতে সমস্যা হয়েছে: ' + e.message; }
   }
+
+  function stopVoice() {
+    if (voiceKind === 'online' && voiceRec) { voiceRec.stop(); return; }
+    if (voiceKind === 'offline' || voiceKind === 'offline-wait') stopOffline();
+  }
+  async function toggleWebVoice() {
+    if (voiceActive) return stopVoice();
+    let eng = vengPref;
+    if (eng === 'auto') eng = (hasOffline() && await taIsCached()) ? 'offline' : hasOnline() ? 'online' : 'offline';
+    return eng === 'offline' ? startOffline() : startOnline();
+  }
+  window.MK_VOICE = { TA, TA_FILES, taLoad, taIsCached, get state() { return { taState, voiceKind, pref: vengPref }; },
+    worker: () => taWorker, events: taEvents, reset: (p) => { taPrefix = p || ''; taWords = []; taOpen = []; voiceKind = 'offline'; } };
 
   /* The engine + 1.3 MB dictionary load only when the Live Studio comes near the screen (or on first use). */
   let engineState = 0; const engineQueue = [];
