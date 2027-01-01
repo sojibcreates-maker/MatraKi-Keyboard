@@ -14,7 +14,7 @@
 ### মাত্রা-কী — বাংলা কিবোর্ড · Type Smarter. Write Better.
 
 [![Desktop Release](https://img.shields.io/github/v/release/sojibcreates-maker/MatraKi-Keyboard?label=Desktop&color=0ea5e9&style=for-the-badge)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/latest)
-[![Android APK](https://img.shields.io/badge/Android-v3.23%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.23)
+[![Android APK](https://img.shields.io/badge/Android-v4.6%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.6)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-8b5cf6?style=for-the-badge)](#-download-matraki)
 [![Auto-correct entries](https://img.shields.io/badge/Auto--correct-38%2C592%20entries-10b981?style=for-the-badge)](data/autocorrect.json)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](LICENSE)
@@ -51,17 +51,17 @@ Under the hood, a Rust phonetic engine (`riti`), a C++17 language layer and the 
 
 ## 📥 Download MatraKi
 
-Desktop **v1.6.4** (Windows · macOS · Linux) · Android: see the Android section · all builds are free.
+Desktop **v1.7.0** (Windows · macOS · Linux) · Android **v4.6** · iOS **1.2** (beta, sideload) · all builds are free.
 
 | OS / Distribution | Package Format | Architecture | Download Link |
 | :--- | :--- | :--- | :--- |
-| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v3.23.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.23) |
-| **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.6.4-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-windows-setup.exe) |
-| **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.6.4-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-windows-x86_64.zip) |
-| **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.6.4-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-macos.dmg) |
-| **Deepin 23 / Ubuntu 22.04+ / Debian 12+ / Mint 21+** | **Debian Package (`.deb`, fcitx5 + IBus)** | **64-bit** (amd64) | [**matraki-keyboard_1.6.4_amd64.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/matraki-keyboard_1.6.4_amd64.deb) |
-| **Universal Linux (glibc 2.35+)** | **AppImage (`.AppImage`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.6.4-x86_64.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-x86_64.AppImage) |
-| **Fedora 39+** | **RPM Package (`.rpm`)** | **64-bit** (x86_64) | [**matraki-keyboard-1.6.4-1.x86_64.rpm**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/matraki-keyboard-1.6.4-1.x86_64.rpm) |
+| **Android 7.0+** | **Android APK (`.apk`)** | **Universal** (no native libs) | [**MatraKi-Keyboard-v4.6.apk**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.6/MatraKi-Keyboard-v4.6.apk) · [release page](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.6) |
+| **Windows 10 / 11** | **Windows Setup Installer (`.exe`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.7.0-windows-setup.exe**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-windows-setup.exe) |
+| **Windows 10 / 11** | **Windows Portable (`.zip`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.7.0-windows-x86_64.zip**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-windows-x86_64.zip) |
+| **macOS 11+ (InputMethodKit)** | **macOS Disk Image (`.dmg`)** | **Apple Silicon** | [**MatraKi-Keyboard-1.7.0-macos.dmg**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-macos.dmg) |
+| **Deepin 23 / Ubuntu 22.04+ / Debian 12+ / Mint 21+** | **Debian Package (`.deb`, fcitx5 + IBus)** | **64-bit** (amd64) | [**matraki-keyboard_1.7.0_amd64.deb**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/matraki-keyboard_1.7.0_amd64.deb) |
+| **Universal Linux (glibc 2.35+)** | **AppImage (`.AppImage`)** | **64-bit** (x86_64) | [**MatraKi-Keyboard-1.7.0-x86_64.AppImage**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-x86_64.AppImage) |
+| **Fedora 39+** | **RPM Package (`.rpm`)** | **64-bit** (x86_64) | [**matraki-keyboard-1.7.0-1.x86_64.rpm**](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/matraki-keyboard-1.7.0-1.x86_64.rpm) |
 
 ---
 
@@ -106,13 +106,14 @@ Voice typing asks once before it is turned on:
 
 ## 📱 MatraKi for Android — Bangla Keyboard APK
 
-**MatraKi for Android v3.23** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
+**MatraKi for Android v4.6** is the free **Bangla keyboard for Android** (Android 7.0+), installed as an APK.
 
-**[⬇ Download MatraKi-Keyboard-v3.23.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v3.23) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
+**[⬇ Download MatraKi-Keyboard-v4.6.apk](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.6/MatraKi-Keyboard-v4.6.apk)** · [Release notes](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/tag/android-v4.6) · [Android README](android/README.md) · [Changelog](android/CHANGELOG.md)
 
 **Layouts:** Phonetic (Avro-style) · Probhat · Unijoy · Bijoy (classic) · National (Jatiya) · InScript · Avro Easy · Borno · Handwriting (হাতে লেখা) · English (QWERTY). Turn them on in Settings › Layouts; long-press the space bar to switch.
 
 **Features:**
+- **New in v4.6:** **offline Bangla voice typing** (tinyasr) — speak Bangla with no internet, speech is turned into text entirely on the phone; a one-time ~36 MB model download, verified after download. Settings › Voice: «অটো» (offline when the model is present, else Google), «অফলাইন (tinyasr)», «অনলাইন (Google)». Desktop v1.7.0 and iOS 1.2 have the same offline engine.
 - **New in v3.23:** a **bigger, smarter on-device AI model** (about 2× larger: 9.35 M parameters, 9.6 MB asset, still offline and private): next-word top-3 for chat Bangla 19.5 % → 23.5 %, web 19.2 % → 22.6 %, Wikipedia 25.3 % → 28.0 %, English 26.0 % → 27.8 %; word completion after two letters better everywhere (chat 42.8 % → 45.1 %). Suggestions take about 25–32 ms instead of 14–16 ms on the test machine; the APK is about 13.7 MB. Details in [android/ai/MODEL.md](android/ai/MODEL.md).
 - **v3.22:** a better on-device AI model (more training; sharper next-word and completion suggestions for chat and web Bangla, same size and speed).
 - **New in v3.21:** **AI rewrite** in the translate panel («রিরাইট»: polite, shorter, formal, friendly, fix Bangla spelling, English polish; preview, then «বসান» or «বাতিল»); **emoji suggestions** for about 400 Bangla and English words (খুশি 😊, ঈদ 🌙, ধন্যবাদ 🙏, also inflected forms, offline); **private mode** (automatic in password and «no learning» fields, or from long-press space: nothing learned, saved or sent; a small lock on the logo); **backup & restore** to one `.matraki` file through the system file picker (no permission; merge or replace; Groq key only if you tick it); **currency conversion** in the = calculator (`=100 qar`, `=100qar to bdt`, `=1000 taka in sar`; 12 currencies, cached rates with their date offline); keyboard **height 80–130 %** with a live preview and a **split keyboard** on wide screens; **cursor & edit** panel (arrows, start/end, select word/all, copy, cut, paste, undo/redo); **offline Bangla voice** with the phone's own on-device recognizer when Google's Bangla pack is installed (Settings › Voice shows the state and starts the download). Same 6 permissions.
@@ -206,11 +207,11 @@ Voice typing asks once before it is turned on:
 ## 🚀 Installation Guide
 
 ### Windows 10 / 11
-1. Download **[MatraKi-Keyboard-1.6.4-windows-setup.exe](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-windows-setup.exe)** (or the portable `.zip` and extract it).
+1. Download **[MatraKi-Keyboard-1.7.0-windows-setup.exe](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-windows-setup.exe)** (or the portable `.zip` and extract it).
 2. Run the installer and start MatraKi. It works system-wide; press `Ctrl + Space` to switch between Bangla and English.
 
 ### macOS 11+
-1. Download **[MatraKi-Keyboard-1.6.4-macos.dmg](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-macos.dmg)** and open it.
+1. Download **[MatraKi-Keyboard-1.7.0-macos.dmg](https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-macos.dmg)** and open it.
 2. Right-click **Install MatraKi.command** › Open (the build is ad-hoc signed, so Gatekeeper asks once). It copies the input method to `~/Library/Input Methods` and the app to Applications.
 3. Add it under **System Settings → Keyboard → Input Sources → + → Bengali → MatraKi**. For the on-screen keyboard allow MatraKi under **Privacy & Security → Accessibility**. Full steps: *Install Guide* in the dmg.
 
@@ -219,26 +220,26 @@ See [MatraKi for Android](#-matraki-for-android--bangla-keyboard-apk) above.
 
 ### Linux Option 1: Deepin 23 / Ubuntu / Debian / Linux Mint (`.deb`)
 ```bash
-wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/matraki-keyboard_1.6.4_amd64.deb
-sudo apt install -y ./matraki-keyboard_1.6.4_amd64.deb
+wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/matraki-keyboard_1.7.0_amd64.deb
+sudo apt install -y ./matraki-keyboard_1.7.0_amd64.deb
 fcitx5 -r &   # or log out and in
 ```
 Then add **MatraKi** as an input method (Deepin: Control Center › Keyboard › Input Methods; elsewhere: Fcitx 5 Configuration › Input Method). IBus users: `ibus restart`, then Settings › Keyboard › Input Sources › Bengali › MatraKi. Start **MatraKi Keyboard** from the app menu for the top bar, on-screen keyboard and voice typing.
 
 ### Linux Option 2: AppImage (any distro with glibc 2.35+)
 ```bash
-wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/MatraKi-Keyboard-1.6.4-x86_64.AppImage
-chmod +x MatraKi-Keyboard-1.6.4-x86_64.AppImage
-./MatraKi-Keyboard-1.6.4-x86_64.AppImage --install-engine   # once: puts the fcitx5 engine in place (asks for your password)
-./MatraKi-Keyboard-1.6.4-x86_64.AppImage
+wget https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/MatraKi-Keyboard-1.7.0-x86_64.AppImage
+chmod +x MatraKi-Keyboard-1.7.0-x86_64.AppImage
+./MatraKi-Keyboard-1.7.0-x86_64.AppImage --install-engine   # once: puts the fcitx5 engine in place (asks for your password)
+./MatraKi-Keyboard-1.7.0-x86_64.AppImage
 ```
 
 ### Linux Option 3: Fedora (`.rpm`)
 ```bash
-sudo dnf install https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.6.4/matraki-keyboard-1.6.4-1.x86_64.rpm
+sudo dnf install https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/v1.7.0/matraki-keyboard-1.7.0-1.x86_64.rpm
 ```
 
-### Linux: what works where (1.6.4)
+### Linux: what works where (1.7.0)
 | Feature | X11 (Deepin default) | Wayland |
 | :--- | :--- | :--- |
 | Typing engine (fcitx5 / IBus, all layouts, suggestions) | ✅ | ✅ |
@@ -304,7 +305,7 @@ Yes. MatraKi for macOS 11+ (Apple Silicon) is a native InputMethodKit input meth
 
 <details>
 <summary><b>Is there an Android version?</b></summary>
-Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v3.23/MatraKi-Keyboard-v3.23.apk">MatraKi for Android v3.23</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
+Yes. <a href="https://github.com/sojibcreates-maker/MatraKi-Keyboard/releases/download/android-v4.6/MatraKi-Keyboard-v4.6.apk">MatraKi for Android v4.6</a> (Android 7.0+) has Phonetic, Probhat, Unijoy, Bijoy, National (Jatiya), InScript, Avro Easy, Borno, handwriting and English layouts, Google + Whisper AI voice typing, glide typing and next-word prediction. It installs as an APK; Play Protect may warn because it is sideloaded.
 </details>
 
 <details>
