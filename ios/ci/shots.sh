@@ -33,6 +33,7 @@ for a in light dark; do
   shot app-settings $a -MKShot settings -MKLook $look
   shot app-myinfo $a -MKShot myinfo -MKLook $look
   shot app-voice $a -MKShot voice -MKLook $look
+  shot app-voice-downloading $a -MKShot voice -MKLook $look -MKModelState downloading
   shot app-qr $a -MKShot qr -MKLook $look
   shot kb-phonetic $a -MKShot keyboard -MKLook $look -MKTheme auto -MKMode PHONETIC -MKShape 0 -MKDemo "ami tomake bhalobashi amra"
   shot kb-myinfo $a -MKShot keyboard -MKLook $look -MKTheme auto -MKMode PHONETIC -MKDemo "#myinfo"
@@ -42,6 +43,7 @@ shot app-splash-mid light -MKShot splash -MKSplashT 1.95
 shot app-splash-sweep light -MKShot splash -MKSplashT 2.6
 shot app-splash-end light -MKShot splash -MKSplashT 4.5
 L=light
+shot app-voice-online $L -MKShot voice -MKLook light -MKVoiceMode online
 shot kb-probhat $L -MKShot keyboard -MKLook light -MKTheme m4_light -MKMode PROBHAT -MKDemo "বাংলা"
 shot kb-bijoy $L -MKShot keyboard -MKLook light -MKTheme snow -MKMode BIJOY -MKDemo "েকা"
 shot kb-jatiya $L -MKShot keyboard -MKLook light -MKTheme mint -MKMode JATIYA

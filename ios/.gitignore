@@ -4,3 +4,4 @@ DerivedData/
 Packages/MatraKiCore/.build/
 Packages/MatraKiCore/.swiftpm/
 *.ipa
+Vendor/

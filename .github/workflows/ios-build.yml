@@ -29,6 +29,18 @@ jobs:
           xcodebuild -version
           brew install xcodegen
 
+      - name: Build tinyasr (Rust C API → TinyASR.xcframework)
+        run: ios/ci/build_tinyasr.sh
+
+      - name: tinyasr smoke test (macOS arm64, pinned Bangla model)
+        run: |
+          set -o pipefail
+          ios/ci/fetch_model.sh "$RUNNER_TEMP/asr-models"
+          clang -O2 ios/ci/tinyasr_smoke.c -I ios/Vendor/macos ios/Vendor/macos/libtinyasr.a -o "$RUNNER_TEMP/asr-smoke"
+          "$RUNNER_TEMP/asr-smoke" "$RUNNER_TEMP/asr-models/bn.tzf" "$RUNNER_TEMP/asr-models/silero_vad.onnx" ios/ci/testdata/bn16k.wav | tee asr-smoke.log
+          grep -q '"commit"' asr-smoke.log
+          python3 -c "import sys; t=open('asr-smoke.log', encoding='utf-8').read(); sys.exit(0 if any('\u0980' <= c <= '\u09ff' for c in t) else 1)"
+
       - name: Engine tests (swift test)
         run: |
           set -o pipefail
@@ -46,6 +58,9 @@ jobs:
 
       - name: Screenshots
         run: ios/ci/shots.sh build/sim/Build/Products/Debug-iphonesimulator/MatraKi.app shots
+
+      - name: Offline voice in the simulator (download + SHA-256 + tinyasr)
+        run: ios/ci/asr_sim.sh shots
 
       - name: Build for device (unsigned)
         run: |
@@ -70,6 +85,9 @@ jobs:
           ls -la "$IPA"
           shasum -a 256 "$IPA" | tee "$IPA.sha256"
           du -sh Payload/MatraKi.app Payload/MatraKi.app/PlugIns/MatraKiKeyboard.appex
+          # tinyasr must be in the app and never in the keyboard extension
+          echo "tinyasr symbols in app: $(nm -U Payload/MatraKi.app/MatraKi 2>/dev/null | grep -c tinyasr_ || true)"; ls -la Payload/MatraKi.app/MatraKi
+          if nm -gU Payload/MatraKi.app/PlugIns/MatraKiKeyboard.appex/MatraKiKeyboard 2>/dev/null | grep -q tinyasr; then echo "tinyasr leaked into the keyboard"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -91,3 +109,4 @@ jobs:
           path: |
             sim.log
             dev.log
+            asr-smoke.log

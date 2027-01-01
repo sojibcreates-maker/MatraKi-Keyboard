@@ -11,8 +11,8 @@ packages:
     path: Packages/MatraKiCore
 settings:
   base:
-    MARKETING_VERSION: "1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.2"
+    CURRENT_PROJECT_VERSION: "3"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
@@ -43,6 +43,9 @@ targets:
       - package: MatraKiCore
       - target: MatraKiKeyboard
         embed: true
+      # 1.2: offline voice (tinyasr, static; built by ci/build_tinyasr.sh). App only — never the keyboard extension.
+      - framework: Vendor/TinyASR.xcframework
+        embed: false
     info:
       path: App/Info.plist
       properties:
@@ -60,7 +63,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.sojib.matraki
             CFBundleURLSchemes: [matraki]
-        NSMicrophoneUsageDescription: "ভয়েস টাইপিংয়ের জন্য মাইক লাগে। কথা শুধু লেখায় বদলাতে ব্যবহার হয়।"
+        NSMicrophoneUsageDescription: "ভয়েস টাইপিংয়ের জন্য মাইক লাগে। কথা শুধু লেখায় বদলাতে ব্যবহার হয় (অফলাইন মডেলে ফোনের ভেতরেই)।"
         NSSpeechRecognitionUsageDescription: "আপনার বলা কথা লেখায় বদলাতে।"
         NSPhotoLibraryUsageDescription: "নিজের ছবি থেকে কীবোর্ড থিম বানাতে।"
         ITSAppUsesNonExemptEncryption: false

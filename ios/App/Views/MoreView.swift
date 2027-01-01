@@ -36,32 +36,93 @@ struct MoreView: View {
 struct SheetID: Identifiable { let id: String }
 
 // =================================================================== voice
-/// A keyboard extension can never use the microphone on iOS, so the keyboard's 🎤 opens this screen: Apple's
-/// speech recognizer (Bangla where the iPhone supports it, else English) or Whisper with the user's own Groq key.
-/// The text is handed to the keyboard through the App Group and typed when the keyboard comes back.
+/// A keyboard extension can never use the microphone on iOS (and has ~60 MB of memory), so the keyboard's 🎤 opens
+/// this screen in the app. Engines (the same three on every MatraKi platform): «অটো» (default: offline tinyasr when
+/// the Bangla model is downloaded, else the online one), «অফলাইন» (tinyasr, on this iPhone, no internet) and
+/// «অনলাইন» (Apple's recognizer, or Whisper with the user's own Groq key). The text goes to the keyboard through the
+/// App Group and is typed when the keyboard comes back.
 final class VoiceModel: NSObject, ObservableObject {
     @Published var text = ""
     @Published var recording = false
+    @Published var busy = false
     @Published var status = ""
-    @Published var engine = Store.defaults.string(forKey: "ios_voice_engine") ?? "apple"
+    @Published var mode: OfflineASR.Engine
+    @Published var online: String
     @Published var lang = Store.defaults.string(forKey: "ios_voice_lang") ?? "bn-BD"
     private let audio = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var recorder: AVAudioRecorder?
+    private var running: OfflineASR.Resolved? = nil
+    private var offlineBase = ""
+
+    override init() {
+        let d = Store.defaults
+        if let m = d.string(forKey: "ios_voice_mode").flatMap(OfflineASR.Engine.init(rawValue:)) {
+            mode = m; online = d.string(forKey: "ios_voice_online") ?? "apple"
+        } else {
+            let (m, o) = OfflineASR.migrate(oldEngine: d.string(forKey: "ios_voice_engine"))
+            mode = m; online = o
+        }
+        super.init()
+    }
 
     var appleBangla: Bool { SFSpeechRecognizer.supportedLocales().contains { $0.identifier.hasPrefix("bn") } }
+    var bangla: Bool { lang.hasPrefix("bn") }
+    var resolved: OfflineASR.Resolved { OfflineASR.resolve(mode, bangla: bangla, modelReady: ModelStore.shared.ready) }
+
+    /// One line under the engine picker: what will really run.
+    var engineNote: String {
+        let ready = ModelStore.shared.ready
+        switch mode {
+        case .auto:
+            if !bangla { return "অটো: ইংরেজি অনলাইনে (অফলাইন মডেল শুধু বাংলার)" }
+            return ready ? "অটো: বাংলা এখন অফলাইনে — নেট লাগে না, কথা ফোনের বাইরে যায় না"
+                         : "অটো: অফলাইন মডেল নামানো নেই, তাই এখন \(online == "groq" ? "Groq Whisper" : "Apple")। নিচে মডেল নামালে অফলাইনে চলবে।"
+        case .offline:
+            if !bangla { return "অফলাইন মডেল শুধু বাংলার — ইংরেজি অনলাইনে শুনবে" }
+            return ready ? "অফলাইন (tinyasr): সব কাজ এই iPhone-এ" : "অফলাইনে বলতে আগে নিচের বাংলা মডেলটা একবার নামান"
+        case .online:
+            return online == "groq" ? "রেকর্ড করা কথা আপনার কী দিয়ে Groq-এ যায় (নেট লাগে)"
+                                    : "Apple-এর ভয়েস (iPhone ভেদে ফোনে বা Apple-এর সার্ভারে)"
+        }
+    }
+
+    func save() {
+        let d = Store.defaults
+        d.set(mode.rawValue, forKey: "ios_voice_mode"); d.set(online, forKey: "ios_voice_online"); d.set(lang, forKey: "ios_voice_lang")
+    }
 
     func toggle() { recording ? stop() : start() }
 
     func start() {
-        Store.defaults.set(engine, forKey: "ios_voice_engine"); Store.defaults.set(lang, forKey: "ios_voice_lang")
+        save()
+        if mode == .offline && bangla && !ModelStore.shared.ready { status = "অফলাইন বাংলা মডেল নামানো নেই — নিচে «মডেল নামান» চাপুন"; return }
         AVAudioSession.sharedInstance().requestRecordPermission { ok in
             DispatchQueue.main.async {
                 if !ok { self.status = "মাইকের অনুমতি দিন: সেটিংস › মাত্রা-কী"; return }
-                if self.engine == "groq" { self.startGroq() } else { self.startApple() }
+                if self.resolved == .tinyasr { self.startOffline() }
+                else if self.online == "groq" { self.startGroq() } else { self.startApple() }
             }
         }
+    }
+
+    func startOffline() {
+        do {
+            let s = AVAudioSession.sharedInstance()
+            try s.setCategory(.record, mode: .measurement, options: .duckOthers); try s.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch { status = "মাইক চালু হলো না"; return }
+        busy = true; status = "অফলাইন মডেল চালু হচ্ছে…"
+        offlineBase = text
+        OfflineRecognizer.shared.start(onText: { [weak self] t in
+            guard let self = self, self.running == .tinyasr else { return }
+            self.text = OfflineASR.append(self.offlineBase, t)
+        }, onReady: { [weak self] err in
+            guard let self = self else { return }
+            self.busy = false
+            if let e = err { self.status = "অফলাইন ভয়েস চালু হলো না: " + e; return }
+            self.running = .tinyasr; self.recording = true; self.status = "অফলাইনে শুনছি… বাংলায় বলুন"
+        })
     }
 
     func startApple() {
@@ -69,7 +130,7 @@ final class VoiceModel: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 guard st == .authorized else { self.status = "স্পিচ রিকগনিশনের অনুমতি দিন"; return }
                 var loc = Locale(identifier: self.lang)
-                if self.lang.hasPrefix("bn") && !self.appleBangla { loc = Locale(identifier: "en-US"); self.status = "এই iPhone-এ Apple-এর বাংলা ভয়েস নেই — ইংরেজিতে শুনছি। বাংলার জন্য Groq Whisper বেছে নিন।" }
+                if self.bangla && !self.appleBangla { loc = Locale(identifier: "en-US"); self.status = "এই iPhone-এ Apple-এর বাংলা ভয়েস নেই — ইংরেজিতে শুনছি। বাংলার জন্য অফলাইন মডেল নামান।" }
                 guard let rec = SFSpeechRecognizer(locale: loc), rec.isAvailable else { self.status = "ভয়েস এখন পাওয়া যাচ্ছে না"; return }
                 do {
                     let s = AVAudioSession.sharedInstance()
@@ -87,7 +148,8 @@ final class VoiceModel: NSObject, ObservableObject {
                             if e != nil || (r?.isFinal ?? false) { self.stopAudio() }
                         }
                     }
-                    self.recording = true; if self.status.isEmpty || !self.lang.hasPrefix("bn") || self.appleBangla { self.status = "শুনছি…" }
+                    self.running = .online; self.recording = true
+                    if self.status.isEmpty || !self.bangla || self.appleBangla { self.status = "শুনছি…" }
                 } catch { self.status = "মাইক চালু হলো না" }
             }
         }
@@ -99,16 +161,26 @@ final class VoiceModel: NSObject, ObservableObject {
         do {
             try AVAudioSession.sharedInstance().setCategory(.record, mode: .default); try AVAudioSession.sharedInstance().setActive(true)
             recorder = try AVAudioRecorder(url: u, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32000])
-            recorder?.record(forDuration: 120); recording = true; status = "বলুন… শেষ হলে আবার চাপুন"
+            recorder?.record(forDuration: 120); running = .online; recording = true; status = "বলুন… শেষ হলে আবার চাপুন"
         } catch { status = "রেকর্ড শুরু হলো না" }
     }
 
     func stop() {
-        if engine == "groq", let r = recorder { r.stop(); recorder = nil; recording = false; upload(r.url) } else { request?.endAudio(); stopAudio() }
+        if running == .tinyasr {
+            recording = false; busy = true; status = "শেষ করছি…"
+            let base = offlineBase
+            OfflineRecognizer.shared.stop { [weak self] t in
+                guard let self = self else { return }
+                self.running = nil; self.busy = false; self.status = ""
+                self.text = OfflineASR.append(base, t)
+            }
+        } else if let r = recorder { r.stop(); recorder = nil; recording = false; running = nil; upload(r.url) }
+        else { request?.endAudio(); stopAudio() }
     }
     func stopAudio() {
+        if running == .tinyasr { OfflineRecognizer.shared.stop { _ in }; running = nil; recording = false; return }
         if audio.isRunning { audio.stop(); audio.inputNode.removeTap(onBus: 0) }
-        task?.cancel(); task = nil; request = nil; recording = false
+        task?.cancel(); task = nil; request = nil; recording = false; running = nil
         if status == "শুনছি…" { status = "" }
     }
 
@@ -120,42 +192,78 @@ final class VoiceModel: NSObject, ObservableObject {
         let b = "mk" + UUID().uuidString; req.setValue("multipart/form-data; boundary=" + b, forHTTPHeaderField: "Content-Type")
         var body = Data()
         func field(_ n: String, _ v: String) { body.append("--\(b)\r\nContent-Disposition: form-data; name=\"\(n)\"\r\n\r\n\(v)\r\n".data(using: .utf8)!) }
-        field("model", "whisper-large-v3"); field("language", lang.hasPrefix("bn") ? "bn" : "en"); field("response_format", "json")
+        field("model", "whisper-large-v3"); field("language", bangla ? "bn" : "en"); field("response_format", "json")
         body.append("--\(b)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.m4a\"\r\nContent-Type: audio/m4a\r\n\r\n".data(using: .utf8)!)
         body.append(audioData); body.append("\r\n--\(b)--\r\n".data(using: .utf8)!)
         req.httpBody = body
         URLSession.shared.dataTask(with: req) { d, _, e in
             let t = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["text"] as? String
             DispatchQueue.main.async {
-                if let t = t { self.text = (self.text.isEmpty ? "" : self.text + " ") + t.trimmingCharacters(in: .whitespaces); self.status = "" }
+                if let t = t { self.text = OfflineASR.append(self.text, t); self.status = "" }
                 else { self.status = e == nil ? "Groq উত্তর দেয়নি (কী ঠিক আছে?)" : "নেট নেই" }
             }
         }.resume()
+    }
+
+    /// CI (-MKASRTest <wav>): download the model if needed, transcribe the file offline, show it and write
+    /// Documents/asr_result.txt ("OK <seconds>\n<text>" or "ERR <reason>").
+    func runFileTest(_ path: String) {
+        let out = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("asr_result.txt")
+        func write(_ s: String) { try? s.write(to: out, atomically: true, encoding: .utf8) }
+        mode = .offline; lang = "bn-BD"; status = "মডেল নামছে…"
+        let t0 = Date()
+        ModelStore.shared.download { ok in
+            guard ok else { write("ERR download " + String(describing: ModelStore.shared.state)); self.status = "মডেল নামানো গেল না"; return }
+            let dl = Date().timeIntervalSince(t0)
+            self.status = "অফলাইনে লেখায় বদলাচ্ছে…"
+            OfflineRecognizer.shared.transcribe(file: URL(fileURLWithPath: path)) { r in
+                switch r {
+                case .success(let (t, secs)):
+                    self.text = t; self.status = "অফলাইনে (tinyasr) লেখা হলো"
+                    write(String(format: "OK download %.1f s, recognise %.2f s\n", dl, secs) + t)
+                case .failure(let e):
+                    self.status = "অফলাইন ভয়েস চালু হলো না"; write("ERR " + e.localizedDescription)
+                }
+            }
+        }
     }
 }
 
 struct VoiceView: View {
     @StateObject private var vm = VoiceModel()
+    @ObservedObject private var models = ModelStore.shared
     @State private var key = KeyVault.secret("groq_key") ?? ""
     @State private var sent = false
+    @State private var confirmDelete = false
     @Environment(\.dismiss) var dismiss
+    private let args = ProcessInfo.processInfo
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker(selection: $vm.engine) { Text("Apple (ফোনে)").tag("apple"); Text("Groq Whisper").tag("groq") } label: { Text("ইঞ্জিন").font(AppStyle.bn(15)) }.pickerStyle(.segmented)
+                    Picker(selection: $vm.mode) {
+                        Text("অটো").tag(OfflineASR.Engine.auto)
+                        Text("অফলাইন").tag(OfflineASR.Engine.offline)
+                        Text("অনলাইন").tag(OfflineASR.Engine.online)
+                    } label: { Text("ইঞ্জিন").font(AppStyle.bn(15)) }.pickerStyle(.segmented)
                     Picker(selection: $vm.lang) { Text("বাংলা").tag("bn-BD"); Text("English").tag("en-US") } label: { Text("ভাষা").font(AppStyle.bn(15)) }.pickerStyle(.segmented)
-                    if vm.engine == "groq" {
-                        SecureField("Groq API কী (gsk_…)", text: $key).font(AppStyle.bn(15)).onChange(of: key) { KeyVault.setSecret("groq_key", $0.trimmingCharacters(in: .whitespaces)) }
-                        Text("রেকর্ড করা কথা আপনার কী দিয়ে Groq-এ পাঠানো হয় (নেট লাগে)। কী থাকে এই iPhone-এর Keychain-এ।").font(AppStyle.bn(12)).foregroundColor(.secondary)
-                    } else if !vm.appleBangla {
-                        Text("এই iPhone-এ Apple-এর বাংলা ভয়েস নেই; বাংলা বলতে Groq Whisper বেছে নিন, অথবা iOS কীবোর্ডের 🎤 ডিক্টেশন ব্যবহার করুন।").font(AppStyle.bn(12)).foregroundColor(.secondary)
+                    Text(vm.engineNote).font(AppStyle.bn(12.5)).foregroundColor(.secondary)
+                    if vm.mode != .offline {
+                        Picker(selection: $vm.online) { Text("Apple").tag("apple"); Text("Groq Whisper").tag("groq") } label: { Text("অনলাইন ইঞ্জিন").font(AppStyle.bn(15)) }
+                        if vm.online == "groq" {
+                            SecureField("Groq API কী (gsk_…)", text: $key).font(AppStyle.bn(15)).onChange(of: key) { KeyVault.setSecret("groq_key", $0.trimmingCharacters(in: .whitespaces)) }
+                        } else if !vm.appleBangla && vm.bangla && vm.resolved == .online {
+                            Text("এই iPhone-এ Apple-এর বাংলা ভয়েস নেই; বাংলার জন্য অফলাইন মডেল নামান বা Groq Whisper বেছে নিন।").font(AppStyle.bn(12)).foregroundColor(.orange)
+                        }
                     }
                 }
+                if !models.ready { modelSection }   // not downloaded yet: offer it right under the engine choice
                 Section {
                     Button { vm.toggle() } label: {
                         HStack { Spacer(); Image(systemName: vm.recording ? "stop.circle.fill" : "mic.circle.fill").font(.system(size: 64)).foregroundColor(vm.recording ? .red : AppStyle.accent); Spacer() }
-                    }.accessibilityLabel(vm.recording ? "থামুন" : "বলুন")
+                    }.accessibilityLabel(vm.recording ? "থামুন" : "বলুন").disabled(vm.busy)
+                    if vm.busy { HStack { Spacer(); ProgressView(); Spacer() } }
                     if !vm.status.isEmpty { Text(vm.status).font(AppStyle.bn(13)).foregroundColor(.secondary) }
                     TextField("এখানে লেখা আসবে…", text: $vm.text, axis: .vertical).font(AppStyle.bn(18)).lineLimit(3...10)
                 }
@@ -164,10 +272,98 @@ struct VoiceView: View {
                     if sent { Text("হয়েছে। এখন আগের অ্যাপে ফিরুন (উপরের বাঁ কোণের ◀), মাত্রা-কী খুললেই লেখা বসে যাবে।").font(AppStyle.bn(13)).foregroundColor(.secondary) }
                     Button { UIPasteboard.general.string = vm.text } label: { Text("কপি করুন").font(AppStyle.bn(16)) }.disabled(vm.text.isEmpty)
                 }
+                if models.ready { modelSection }
+                Section {
+                    NavigationLink { LicensesView() } label: { Text("লাইসেন্স ও কৃতজ্ঞতা").font(AppStyle.bn(15)) }
+                }
             }
             .navigationTitle("ভয়েস টাইপিং")
             .toolbar { Button("বন্ধ") { vm.stopAudio(); dismiss() } }
+            .onChange(of: vm.mode) { _ in vm.save() }
+            .onChange(of: vm.online) { _ in vm.save() }
+            .onChange(of: vm.lang) { _ in vm.save() }
+            .onAppear(perform: shotSetup)
+            .onDisappear { vm.stopAudio(); OfflineRecognizer.shared.unload() }
+            .confirmationDialog("অফলাইন মডেল মুছবেন?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("মডেল মুছুন", role: .destructive) { models.delete() }
+            } message: { Text("আবার লাগলে নতুন করে নামাতে হবে (≈\(mb(OfflineASR.downloadBytes)) MB)।") }
         }
+    }
+
+    @ViewBuilder var modelSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: models.ready ? "checkmark.seal.fill" : "arrow.down.circle").foregroundColor(models.ready ? .green : AppStyle.accent)
+                    Text("অফলাইন বাংলা মডেল").font(AppStyle.bn(16))
+                    Spacer()
+                    Text(models.ready ? "\(mb(models.diskBytes)) MB" : "≈\(mb(OfflineASR.downloadBytes)) MB").font(AppStyle.bn(13)).foregroundColor(.secondary)
+                }
+                switch models.state {
+                case .ready:
+                    Text("নামানো আছে। বাংলা ভয়েস নেট ছাড়াই এই iPhone-এ লেখায় বদলায়।").font(AppStyle.bn(12.5)).foregroundColor(.secondary)
+                case .downloading(let p):
+                    ProgressView(value: p)
+                    Text("নামছে… \(mb(models.gotBytes)) / \(mb(OfflineASR.downloadBytes)) MB (\(Digits.bangla(String(Int(p * 100))))%)").font(AppStyle.bn(12.5)).foregroundColor(.secondary)
+                case .installing:
+                    ProgressView()
+                    Text("মিলিয়ে দেখছি (SHA-256) ও খুলছি…").font(AppStyle.bn(12.5)).foregroundColor(.secondary)
+                case .failed(let m):
+                    Text(m).font(AppStyle.bn(12.5)).foregroundColor(.orange)
+                case .missing:
+                    Text("একবার নামালে বাংলা ভয়েস টাইপিং নেট ছাড়াই চলে; কথা ফোনের বাইরে যায় না। Wi-Fi-তে নামানো ভালো।").font(AppStyle.bn(12.5)).foregroundColor(.secondary)
+                }
+            }
+            switch models.state {
+            case .ready:
+                Button(role: .destructive) { confirmDelete = true } label: { Text("মডেল মুছুন").font(AppStyle.bn(16)) }
+            case .downloading:
+                Button(role: .cancel) { models.cancel() } label: { Text("থামান").font(AppStyle.bn(16)) }
+            case .installing:
+                EmptyView()
+            default:
+                Button { models.download() } label: { Text(models.state == .missing ? "মডেল নামান" : "আবার নামান").font(AppStyle.bn(16)) }
+            }
+        } header: { Text("অফলাইন (tinyasr)").font(AppStyle.bn(13)) }
+    }
+
+    func mb(_ b: Int64) -> String { Digits.bangla(String(format: "%.1f", Double(b) / 1_048_576)) }
+
+    /// CI screenshots: -MKVoiceMode auto|offline|online, -MKModelState downloading (frozen at 42 %), -MKASRTest <wav>.
+    func shotSetup() {
+        if let m = args.argument("-MKVoiceMode").flatMap(OfflineASR.Engine.init(rawValue:)) { vm.mode = m }
+        if args.argument("-MKModelState") == "downloading" {
+            models.gotBytes = Int64(Double(OfflineASR.downloadBytes) * 0.42); models.state = .downloading(0.42)
+        }
+        if let wav = args.argument("-MKASRTest") { vm.runFileTest(wav) }
+    }
+}
+
+// =================================================================== licenses
+/// Open-source notices of the offline voice (tinyasr and its model).
+struct LicensesView: View {
+    var apache: String {
+        Bundle.main.url(forResource: "tinyasr-LICENSE", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+    var body: some View {
+        List {
+            Section {
+                credit("tinyasr", "অফলাইন ভয়েস টাইপিংয়ের লাইব্রেরি ও বাংলা মডেল — Apache License 2.0", "https://github.com/dkaraush/tinyasr")
+                credit("YODAS v3 (ESPnet)", "মডেল মূলত এই ডেটাসেটে শেখানো — CC BY 3.0", "https://huggingface.co/datasets/espnet/yodas3")
+                credit("Silero VAD", "কথা আর নীরবতা আলাদা করে — MIT License", "https://github.com/snakers4/silero-vad")
+                credit("Tiro Bangla", "অ্যাপ ও কীবোর্ডের বাংলা হরফ — SIL Open Font License 1.1", "https://github.com/TiroTypeworks/TiroBangla")
+            }
+            Section {
+                Text(apache).font(.system(size: 11, design: .monospaced)).foregroundColor(.secondary).textSelection(.enabled)
+            } header: { Text("Apache License 2.0 (tinyasr)").font(AppStyle.bn(13)) }
+        }.navigationTitle("লাইসেন্স")
+    }
+    func credit(_ name: String, _ what: String, _ url: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.system(size: 16, weight: .semibold))
+            Text(what).font(AppStyle.bn(13)).foregroundColor(.secondary)
+            if let u = URL(string: url) { Link(url, destination: u).font(.system(size: 12)) }
+        }.padding(.vertical, 2)
     }
 }
 
@@ -273,6 +469,7 @@ struct AboutView: View {
         ("থিম (৭৭টি), ১৭ কী-শেপ, ইফেক্ট, নিজের রং ও ছবি", "আছে", "ছবির আর্ট কিছুটা সরল"),
         ("ক্লিপবোর্ড ইতিহাস", "iOS-সীমা", "Full Access লাগে; কীবোর্ড খুললে তবেই কপি দেখে"),
         ("ভয়েস টাইপিং", "iOS-সীমা", "কীবোর্ডে মাইক চলে না — অ্যাপে বলুন, লেখা ফিরে আসে"),
+        ("অফলাইন বাংলা ভয়েস (tinyasr)", "আছে", "মডেল একবার নামান (≈৩৬ MB), তারপর নেট লাগে না"),
         ("আমার তথ্য, স্মার্ট চিপ, আনডু/রিডু, খুঁজে বদলান, গোপন বার্তা", "আছে", ""),
         ("এক হাতে / ভাসমান কীবোর্ড", "নেই", "iOS কীবোর্ডের ফ্রেম বদলাতে দেয় না"),
         ("অ্যাপের ভেতরে আপডেট (APK-র মতো)", "নেই", "iOS-এ হয় না; নতুন .ipa আবার সাইডলোড করুন"),
@@ -287,7 +484,7 @@ struct AboutView: View {
                     if !r.2.isEmpty { Text(r.2).font(AppStyle.bn(12)).foregroundColor(.secondary) }
                 }
             }
-            Text("মাত্রা-কী কোনো লেখা সার্ভারে পাঠায় না। শুধু আপনি Groq ভয়েস বেছে নিলে রেকর্ড করা কথা আপনার কী দিয়ে Groq-এ যায়।").font(AppStyle.bn(13)).foregroundColor(.secondary)
+            Text("মাত্রা-কী কোনো লেখা সার্ভারে পাঠায় না। অফলাইন ভয়েসে কথা ফোনেই থাকে। শুধু আপনি Groq ভয়েস বেছে নিলে রেকর্ড করা কথা আপনার কী দিয়ে Groq-এ যায়; Apple-এর ভয়েস Apple-এর নিয়মে চলে।").font(AppStyle.bn(13)).foregroundColor(.secondary)
         }.navigationTitle("iOS-এ মাত্রা-কী")
     }
 }
