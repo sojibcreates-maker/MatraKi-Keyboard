@@ -1,0 +1,8 @@
+tinyasr (https://github.com/dkaraush/tinyasr), Apache-2.0
+Vendored sources (src/, include/, Cargo.toml, LICENSE, README.md) of commit
+388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454 (2027-01-01, "Merge pull request #170").
+Models are NOT vendored: the app downloads them on first offline use from
+https://huggingface.co/TelegramMessenger/TinyASR at revision
+0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239 (see src/frontend/OfflineAsr.cpp for URLs, sizes, SHA-256).
+To update: copy the same files from a newer commit, bump this file, and re-run
+the voice tests (tests/OfflineAsrTest.cpp) in CI.

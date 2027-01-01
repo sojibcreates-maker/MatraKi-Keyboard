@@ -1,5 +1,23 @@
 # Change Log
 
+## [1.7.0] - 2027-01-01 — Offline Bangla voice typing / ইন্টারনেট ছাড়াই বাংলা ভয়েস টাইপিং
+
+### বাংলা
+* **অফলাইন ভয়েস টাইপিং** — বাংলা কথা এখন এই কম্পিউটারেই লেখায় রূপ নেয়, ইন্টারনেট লাগে না, অডিও কোথাও যায় না। ইঞ্জিন [tinyasr](https://github.com/dkaraush/tinyasr) (Apache-2.0)। Windows, Linux (Deepin সহ) আর macOS — তিনটিতেই।
+* সেটিংস › ভয়েস টাইপিং › **ইঞ্জিন**: «অটো» (ডিফল্ট — বাংলা অফলাইন মডেল নামানো থাকলে অফলাইন, না থাকলে অনলাইন), «অফলাইন (tinyasr)», «অনলাইন (Google)»।
+* **মডেল অ্যাপের সাথে আসে না** — একবার নামাতে হয় (~৩৬ MB): সেটিংসের «মডেল নামান» বোতাম থেকে, অথবা «অফলাইন» বেছে প্রথমবার মাইক চাপলে। নামানোর অগ্রগতি দেখায়, আকার আর SHA-256 মিলিয়ে তবেই রাখে। «মডেল মুছুন» দিয়ে যেকোনো সময় মুছে ফেলা যায়।
+* বলার সময় ভাসমান পিলে লেখাটা সাথে সাথে দেখা যায়; বাক্য শেষ হলে কার্সরে লেখা হয়ে যায়। দাঁড়ি, কমা, প্রশ্নবোধক নিজে থেকেই বসে; «দাঁড়ি», «কমা», «নতুন লাইন», «মুছে ফেলো» — মুখের নির্দেশও আগের মতো কাজ করে। ভয়েস নোটপ্যাডেও অফলাইন চলে।
+* অফলাইনে আপাতত শুধু বাংলা; ইংরেজি ভয়েস টাইপিং অনলাইনে (Google)। অফলাইন ইঞ্জিনে Google-এ অডিও পাঠানোর অনুমতি চাওয়া হয় না।
+* ছোট পরীক্ষা (FLEURS-এর ৩টি বাংলা বাক্য): শব্দ-ভুলের হার ~৬%।
+
+### English
+* **Offline voice typing** with [tinyasr](https://github.com/dkaraush/tinyasr) (vendored at commit 388ffb2, linked statically; Apache-2.0). Bangla model `bn.tzf` + Silero VAD from HuggingFace `TelegramMessenger/TinyASR` revision 0b8ad96 — not bundled: downloaded on first offline use or from Settings (35.8 MB + 1.9 MB gzip, size and SHA-256 checked, unpacked to 40.3 MB in the app data folder), deletable from Settings.
+* Settings › Voice typing › Engine: Auto (default; offline when the Bangla model is present and the language is Bangla), Offline (tinyasr), Online (Google).
+* Audio (16 kHz mono) streams to tinyasr on its own thread; the open sentence shows live on the voice pill / notepad status, finished sentences are typed at the cursor. tinyasr punctuates; spoken commands still work (the engine's own mark is dropped before a spoken one).
+* About and Settings credit tinyasr (Apache-2.0), YODAS v3 (CC BY 3.0) and Silero VAD (MIT).
+* `matraki-gui --voice-selftest <16 kHz wav> <out.txt>` runs the real pipeline on a recording (used in CI); `offline-asr-test` (MATRAKI_BUILD_TESTS) downloads the model with the app's downloader and reports WER on FLEURS clips.
+* Build: tinyasr needs Rust 1.85+ (edition 2024). On Windows riti is linked through the same static library (`src/engine/matraki-asr`, feature `riti`) to avoid duplicate Rust std symbols.
+
 ## [1.6.4] - 2026-12-31 — New shapla icon and a launch animation / নতুন শাপলা আইকন আর শুরুতে লোগো এনিমেশন
 
 ### বাংলা

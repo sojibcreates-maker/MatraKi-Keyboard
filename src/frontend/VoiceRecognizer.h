@@ -15,6 +15,11 @@
  *      stream into phrases (speech followed by ~0.7 s of silence);
  *   3. each phrase is POSTed asynchronously to Google's free speech
  *      endpoint; results are emitted strictly in the order spoken.
+ *  1.7.0: or, when the engine resolves to offline (Settings › voice:
+ *  «অটো» with the Bangla model downloaded, or «অফলাইন»), all audio streams
+ *  to tinyasr on its own thread (OfflineAsr.h): finished sentences come as
+ *  textReady(), the open sentence as partialText(). «অফলাইন» without the
+ *  model downloads it first (modelProgress), then starts listening.
  *  Nothing blocks the UI thread.
  */
 
@@ -22,7 +27,9 @@
 #define VOICERECOGNIZER_H
 
 #include <QByteArray>
+#include <QList>
 #include <QMap>
+#include <QMetaObject>
 #include <QObject>
 #include <QVector>
 
@@ -43,6 +50,10 @@ public:
   bool isSpeaking() const { return speaking_; }
   int pendingCount() const { return pending_; }
   int elapsedSeconds() const { return elapsedSec_; }
+  /* 1.7.0: this session runs on the offline engine. */
+  bool isOffline() const { return offline_; }
+  /* Waiting for the offline model download before capture starts. */
+  bool isPreparing() const { return preparing_; }
 
   /* "bn-BD" / "en-US"; applies to phrases submitted from now on. */
   void setLanguage(const QString &code) { language_ = code; }
@@ -67,6 +78,11 @@ signals:
   /* @privacy: the Windows microphone privacy switch may be the cause. */
   void errorOccurred(const QString &message, bool privacy);
   void networkError(const QString &message);
+  /* 1.7.0 offline engine: the open (not final) sentence, replaces the
+     previous one; empty when it was committed. */
+  void partialText(const QString &text);
+  /* Offline model download before the first offline session, 0..100. */
+  void modelProgress(int percent);
 
 private slots:
   void onAudioReady();
@@ -83,6 +99,9 @@ private:
   void submitUtterance();
   void flushResultsInOrder();
   bool startTestFeed();
+  bool beginCapture(bool announce);
+  void onModelReady(bool ok, const QString &error);
+  void dropDownloadWatch();
 
   QString language_ = QStringLiteral("bn-BD");
 
@@ -115,6 +134,14 @@ private:
   int pending_ = 0;
   QMap<int, QString> results_;
   bool networkErrorShown_ = false;
+
+  /* 1.7.0 offline engine */
+  bool offline_ = false;
+  bool preparing_ = false;
+  int asrSession_ = 0;
+  int finishingSession_ = 0;  // stopped, last words still coming
+  QVector<float> floatBuf_;
+  QList<QMetaObject::Connection> dlConns_;
 
   QTimer *tick_ = nullptr;
   int elapsedSec_ = 0;

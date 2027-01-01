@@ -28,6 +28,7 @@ set(SRC_GUI TopBar.cpp
         AutoCorrectDialog.cpp
         VoiceTypingDialog.cpp
         VoiceRecognizer.cpp
+        OfflineAsr.cpp
         VoiceCommands.cpp
         VoicePill.cpp
         DirectVoiceTyping.cpp
@@ -92,6 +93,9 @@ endif()
 
 add_executable(matraki-gui ${SRC_MAIN} ${SRC_GUI})
 target_link_libraries(matraki-gui libShared 3rdParty Qt5::Widgets Qt5::Network ${ZSTD_LIBRARIES})
+# 1.7.0: offline voice typing (tinyasr). On Windows this library carries
+# riti as well, so riti is not linked separately there.
+target_link_libraries(matraki-gui matraki_asr)
 
 if(Qt5Multimedia_FOUND)
     target_link_libraries(matraki-gui Qt5::Multimedia)
@@ -118,7 +122,7 @@ elseif(NOT WIN32)
 endif()
 
 if(WIN32)
-    target_link_libraries(matraki-gui riti user32 crypt32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization windowsapp)
+    target_link_libraries(matraki-gui user32 crypt32 oleacc ole32 oleaut32 uuid ws2_32 userenv bcrypt ntdll advapi32 synchronization windowsapp)
     set_target_properties(matraki-gui PROPERTIES
         WIN32_EXECUTABLE TRUE
         OUTPUT_NAME "MatraKi"
@@ -174,4 +178,11 @@ if(MATRAKI_BUILD_TESTS)
     add_executable(topbar-test tests/TopBarTest.cpp)
     target_link_libraries(topbar-test Qt5::Core Qt5::Gui)
     add_test(NAME topbar COMMAND topbar-test)
+    # 1.7.0: offline voice typing — downloads the pinned Bangla model with
+    # the app's own downloader (size + SHA-256 check, gunzip), loads it and
+    # transcribes FLEURS clips; prints the text and WER. Needs the internet,
+    # so it is not part of ctest: run it by hand / in CI:
+    #   offline-asr-test <model dir> <fixtures dir>
+    add_executable(offline-asr-test tests/OfflineAsrTest.cpp OfflineAsr.cpp)
+    target_link_libraries(offline-asr-test Qt5::Core Qt5::Network matraki_asr)
 endif()

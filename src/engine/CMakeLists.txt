@@ -1,5 +1,7 @@
 ## Include subdirectories (riti first: the fcitx5 add-on links it)
 add_subdirectory(riti)
+# 1.7.0: tinyasr offline voice typing (+ riti on Windows), one static library
+add_subdirectory(matraki-asr)
 
 ## Platform depended things
 if (OS_LINUX)

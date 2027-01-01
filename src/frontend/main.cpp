@@ -49,6 +49,9 @@
 #include "ThemeManager.h"
 #include "ScreenFit.h"
 #include "VoicePill.h"
+#include "VoiceSettings.h"
+#include "VoiceRecognizer.h"
+#include "OfflineAsr.h"
 #include "VoiceTypingDialog.h"
 #include "ClipboardHistory.h"
 #include "SymbolPicker.h"
@@ -1366,8 +1369,60 @@ static QString commandFromArgs(int argc, char *argv[]) {
   return QString();
 }
 
+/* 1.7.0: matraki-gui --voice-selftest <16 kHz mono s16 .wav/.raw> <out.txt>
+   Runs the real voice pipeline (VoiceRecognizer with the recording fed in
+   real time, offline tinyasr engine, model downloaded first if missing) and
+   writes what it recognised to <out.txt>; exit code 0 when text came out.
+   A file, not stdout, so it also works for the Windows GUI build. */
+static int voiceSelfTest(int argc, char *argv[], int at) {
+  QCoreApplication app(argc, argv);
+  app.setApplicationName(QStringLiteral("MatraKi"));
+  qputenv("MATRAKI_VOICE_TEST_PCM", QByteArray(argv[at + 1]));
+  if (qEnvironmentVariableIsEmpty("MATRAKI_VOICE_ENGINE")) qputenv("MATRAKI_VOICE_ENGINE", "offline");
+  QFile log(QString::fromLocal8Bit(argv[at + 2]));
+  if (!log.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return 4;
+  auto say = [&log](const QString &line) {
+    log.write(line.toUtf8() + '\n');
+    log.flush();
+  };
+  say(QStringLiteral("MatraKi %1 voice self-test, engine %2, model dir %3")
+          .arg(QStringLiteral(PROJECT_VERSION), VoiceSettings::engine(), OfflineAsrModel::directory()));
+  VoiceRecognizer rec;
+  rec.setLanguage(QStringLiteral("bn-BD"));
+  QString text;
+  int partials = 0, lastPct = -1, code = 3;
+  QObject::connect(&rec, &VoiceRecognizer::textReady, [&](const QString &t) {
+    say(QStringLiteral("TEXT ") + t);
+    text += (text.isEmpty() ? QString() : QStringLiteral(" ")) + t;
+  });
+  QObject::connect(&rec, &VoiceRecognizer::partialText, [&](const QString &t) {
+    if (!t.isEmpty()) ++partials;
+  });
+  QObject::connect(&rec, &VoiceRecognizer::modelProgress, [&](int pct) {
+    if (pct / 25 != lastPct / 25) say(QStringLiteral("MODEL %1%").arg(pct));
+    lastPct = pct;
+  });
+  QObject::connect(&rec, &VoiceRecognizer::errorOccurred, [&](const QString &m, bool) { say(QStringLiteral("ERROR ") + m); });
+  QObject::connect(&rec, &VoiceRecognizer::idle, [&]() {
+    say(QStringLiteral("DONE offline=%1 partials=%2 chars=%3").arg(rec.isOffline()).arg(partials).arg(text.size()));
+    code = text.isEmpty() ? 1 : 0;
+    app.quit();
+  });
+  QTimer::singleShot(0, &rec, [&]() {
+    if (!rec.start()) {
+      code = 2;
+      app.quit();
+    }
+  });
+  QTimer::singleShot(15 * 60 * 1000, &app, &QCoreApplication::quit);
+  app.exec();
+  say(QStringLiteral("EXIT %1").arg(code));
+  return code;
+}
+
 int main(int argc, char *argv[]) {
   for (int i = 1; i < argc; ++i) {
+    if (qstrcmp(argv[i], "--voice-selftest") == 0 && i + 2 < argc) return voiceSelfTest(argc, argv, i);
     if (qstrcmp(argv[i], "--help") == 0 || qstrcmp(argv[i], "-h") == 0) {
       fprintf(stdout,
               "MatraKi Keyboard %s\n\n"

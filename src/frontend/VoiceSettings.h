@@ -36,6 +36,20 @@ inline void setLanguage(const QString &code) {
                    code == QLatin1String("en-US") ? code : QStringLiteral("bn-BD"));
 }
 
+/* 1.7.0: recognition engine. "auto" (default) = offline tinyasr when the
+   Bangla model is downloaded, else online Google; "offline"; "online". */
+inline QString engine() {
+  /* MATRAKI_VOICE_ENGINE=offline|online|auto: tests (--voice-selftest). */
+  const QString env = qEnvironmentVariable("MATRAKI_VOICE_ENGINE");
+  const QString v = !env.isEmpty() ? env
+                                   : store().value(QStringLiteral("voice/engine"), QStringLiteral("auto")).toString();
+  return (v == QLatin1String("offline") || v == QLatin1String("online")) ? v : QStringLiteral("auto");
+}
+inline void setEngine(const QString &v) {
+  store().setValue(QStringLiteral("voice/engine"),
+                   (v == QLatin1String("offline") || v == QLatin1String("online")) ? v : QStringLiteral("auto"));
+}
+
 /* Direct typing (floating pill) is the default for the mic button and the
    shortcut; the voice notepad dialog stays available from the menus. */
 inline bool directMode() { return store().value(QStringLiteral("voice/mode"), QStringLiteral("direct")).toString() != QLatin1String("dialog"); }

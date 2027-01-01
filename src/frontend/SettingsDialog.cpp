@@ -47,6 +47,8 @@
 #include "ThemeManager.h"
 #include "WinIntegration.h"
 #include "VoiceSettings.h"
+#include "OfflineAsr.h"
+#include <QProgressBar>
 #include "FeatureSettings.h"
 #include "FeatureUi.h"
 #include "PersonalDialogs.h"
@@ -295,6 +297,74 @@ void SettingsDialog::buildVoiceCard() {
   m_voiceLang->setMinimumWidth(170);
   addRow(QStringLiteral("ভাষা (Language)"), m_voiceLang);
 
+  /* 1.7.0: offline recognition with tinyasr. */
+  m_voiceEngine = new QComboBox(card);
+  m_voiceEngine->addItem(QStringLiteral("অটো"), QStringLiteral("auto"));
+  m_voiceEngine->addItem(QStringLiteral("অফলাইন (tinyasr)"), QStringLiteral("offline"));
+  m_voiceEngine->addItem(QStringLiteral("অনলাইন (Google)"), QStringLiteral("online"));
+  m_voiceEngine->setMinimumWidth(170);
+  m_voiceEngine->setToolTip(QStringLiteral(
+      "অটো: বাংলা অফলাইন মডেল নামানো থাকলে ইন্টারনেট ছাড়াই এই কম্পিউটারে, না থাকলে অনলাইনে (Google)।\n"
+      "অফলাইন: সবসময় এই কম্পিউটারে — অডিও কোথাও যায় না (শুধু বাংলা)।\n"
+      "অনলাইন: Google স্পিচ সার্ভিস (বাংলা ও ইংরেজি)।"));
+  addRow(QStringLiteral("ইঞ্জিন (Engine)"), m_voiceEngine);
+
+  {
+    QWidget *asrBox = new QWidget(card);
+    auto *asrLayout = new QVBoxLayout(asrBox);
+    asrLayout->setContentsMargins(0, 0, 0, 0);
+    asrLayout->setSpacing(6);
+    m_asrStatus = new QLabel(asrBox);
+    m_asrStatus->setWordWrap(true);
+    m_asrStatus->setObjectName(QStringLiteral("lblAsrStatus"));
+    m_asrProgress = new QProgressBar(asrBox);
+    m_asrProgress->setRange(0, 100);
+    m_asrProgress->setTextVisible(true);
+    m_asrProgress->setMaximumHeight(14);
+    auto *btnRow = new QHBoxLayout();
+    btnRow->setSpacing(8);
+    m_asrDownload = new QPushButton(asrBox);
+    m_asrDelete = new QPushButton(QStringLiteral("মডেল মুছুন"), asrBox);
+    m_asrDownload->setCursor(Qt::PointingHandCursor);
+    m_asrDelete->setCursor(Qt::PointingHandCursor);
+    btnRow->addWidget(m_asrDownload);
+    btnRow->addWidget(m_asrDelete);
+    btnRow->addStretch(1);
+    asrLayout->addWidget(m_asrStatus);
+    asrLayout->addWidget(m_asrProgress);
+    asrLayout->addLayout(btnRow);
+    QLabel *credit = new QLabel(QStringLiteral(
+        "<span style=\"font-size:11px;\">অফলাইন ইঞ্জিন: <a href=\"https://github.com/dkaraush/tinyasr\">tinyasr</a> "
+        "(Apache-2.0) · মডেল: YODAS v3 (CC BY 3.0) · Silero VAD (MIT)</span>"), asrBox);
+    credit->setOpenExternalLinks(true);
+    credit->setWordWrap(true);
+    asrLayout->addWidget(credit);
+    grid->addWidget(asrBox, row, 0, 1, 2);
+    ++row;
+
+    OfflineAsrDownloader &dl = OfflineAsrDownloader::instance();
+    connect(m_asrDownload, &QPushButton::clicked, this, [this]() {
+      OfflineAsrDownloader &d = OfflineAsrDownloader::instance();
+      m_asrError.clear();
+      if (d.isRunning()) d.cancel();
+      else d.start();
+      updateAsrUi();
+    });
+    connect(m_asrDelete, &QPushButton::clicked, this, [this]() {
+      m_asrError.clear();
+      if (!OfflineAsrModel::remove()) m_asrError = QStringLiteral("মডেল পুরোপুরি মোছা যায়নি — অ্যাপ বন্ধ করে আবার চেষ্টা করুন।");
+      updateAsrUi();
+    });
+    connect(&dl, &OfflineAsrDownloader::progress, this, [this](qint64, qint64) { updateAsrUi(); });
+    connect(&dl, &OfflineAsrDownloader::stateChanged, this, [this]() { updateAsrUi(); });
+    connect(&dl, &OfflineAsrDownloader::finished, this, [this](bool ok, const QString &error) {
+      m_asrError = ok ? QString() : error;
+      updateAsrUi();
+    });
+    connect(m_voiceEngine, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { updateAsrUi(); });
+    updateAsrUi();
+  }
+
   m_voiceMode = new QComboBox(card);
   m_voiceMode->addItem(QStringLiteral("কার্সরে সরাসরি লিখুন"));
   m_voiceMode->addItem(QStringLiteral("ভয়েস নোটপ্যাড খুলুন"));
@@ -346,6 +416,42 @@ void SettingsDialog::buildVoiceCard() {
   box->addLayout(grid);
   /* Above the column's bottom spacer. */
   column->insertWidget(qMax(0, column->count() - 1), card);
+}
+
+static QString asrBanglaDigits(QString s) {
+  for (QChar &c : s) {
+    if (c.isDigit() && c.unicode() < 128) c = QChar(0x09E6 + (c.unicode() - '0'));
+  }
+  return s;
+}
+
+void SettingsDialog::updateAsrUi() {
+  if (!m_asrStatus) return;
+  OfflineAsrDownloader &dl = OfflineAsrDownloader::instance();
+  const bool installed = OfflineAsrModel::isInstalled();
+  const bool running = dl.isRunning();
+  const QString size = OfflineAsrModel::sizeLabel(OfflineAsrModel::downloadBytes());
+  QString status;
+  if (running) {
+    status = QStringLiteral("বাংলা অফলাইন মডেল নামানো হচ্ছে… %1 / %2")
+                 .arg(OfflineAsrModel::sizeLabel(dl.received()), size);
+  } else if (installed) {
+    status = QStringLiteral("✓ বাংলা অফলাইন মডেল আছে (%1) — ইন্টারনেট ছাড়াই ভয়েস টাইপিং চলবে।")
+                 .arg(OfflineAsrModel::sizeLabel(OfflineAsrModel::installedBytes()));
+  } else {
+    const QString e = m_voiceEngine ? m_voiceEngine->currentData().toString() : QStringLiteral("auto");
+    status = e == QLatin1String("online")
+                 ? QStringLiteral("অফলাইন মডেল নামানো নেই।")
+                 : QStringLiteral("অফলাইন মডেল নামানো নেই (%1, একবারই) — «অফলাইন» বেছে প্রথমবার মাইক চাপলেও নামবে।").arg(size);
+  }
+  if (!m_asrError.isEmpty() && !running) status += QStringLiteral("\n") + m_asrError;
+  m_asrStatus->setText(status);
+  m_asrProgress->setVisible(running);
+  m_asrProgress->setValue(dl.percent());
+  m_asrProgress->setFormat(asrBanglaDigits(QString::number(dl.percent())) + QStringLiteral("%"));
+  m_asrDownload->setText(running ? QStringLiteral("বাতিল") : QStringLiteral("মডেল নামান (%1)").arg(size));
+  m_asrDownload->setVisible(running || !installed);
+  m_asrDelete->setVisible(installed && !running);
 }
 
 void SettingsDialog::buildToolsCard() {
@@ -844,6 +950,11 @@ void SettingsDialog::updateSettings() {
 
   if (m_voiceLang) {
     m_voiceLang->setCurrentIndex(qMax(0, m_voiceLang->findData(VoiceSettings::language())));
+    if (m_voiceEngine) {
+      const QSignalBlocker block(m_voiceEngine);
+      m_voiceEngine->setCurrentIndex(qMax(0, m_voiceEngine->findData(VoiceSettings::engine())));
+      updateAsrUi();
+    }
     m_voiceMode->setCurrentIndex(VoiceSettings::directMode() ? 0 : 1);
     m_voiceMethod->setCurrentIndex(VoiceSettings::pasteMethod() ? 1 : 0);
     if (m_voiceHotkey) m_voiceHotkey->setCurrentText(VoiceSettings::hotkey());
@@ -950,6 +1061,7 @@ void SettingsDialog::saveSettings() {
   }
   if (m_voiceLang) {
     VoiceSettings::setLanguage(m_voiceLang->currentData().toString());
+    if (m_voiceEngine) VoiceSettings::setEngine(m_voiceEngine->currentData().toString());
     VoiceSettings::setDirectMode(m_voiceMode->currentIndex() == 0);
     VoiceSettings::setPasteMethod(m_voiceMethod->currentIndex() == 1);
     if (m_voiceHotkey) VoiceSettings::setHotkey(m_voiceHotkey->currentText());

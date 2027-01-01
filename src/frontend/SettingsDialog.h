@@ -27,6 +27,10 @@ class MatraKiToggle;
 
 class AutoCorrectDialog;
 
+class QLabel;
+class QProgressBar;
+class QPushButton;
+
 namespace Ui {
 class SettingsDialog;
 }
@@ -113,6 +117,14 @@ private:
   MatraKiToggle *m_voiceSound = nullptr;
   void buildVoiceCard();
   MatraKiToggle *m_voiceConsent = nullptr;
+  /* 1.7.0 offline voice typing (tinyasr): engine + model download. */
+  QComboBox *m_voiceEngine = nullptr;
+  QLabel *m_asrStatus = nullptr;
+  QProgressBar *m_asrProgress = nullptr;
+  QPushButton *m_asrDownload = nullptr;
+  QPushButton *m_asrDelete = nullptr;
+  QString m_asrError;
+  void updateAsrUi();
 
   /* Smart tools card (1.4.0): global shortcuts + switches. */
   QList<HotkeyEdit *> m_hotkeys;

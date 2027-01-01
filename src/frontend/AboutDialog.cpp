@@ -101,6 +101,7 @@ void AboutDialog::applyTheme() {
           .arg(p.text, kbdStyle));
 
   /* Section 2: Smart Productivity Tools */
+  ui->sec2Body->setOpenExternalLinks(true);
   ui->sec2Body->setText(
       QStringLiteral(
           "<div style=\"font-size:13px; line-height:1.4; color:%1;\">"
@@ -110,6 +111,10 @@ void AboutDialog::applyTheme() {
           "<span style=\"%2\">bsmillah</span>, <span style=\"%2\">in1</span>, <span style=\"%2\">i1shuvo</span> with smart prefix matching.</p>"
           "<p>• Smart dates, ordinals, currency &amp; emojis — <span style=\"%2\">1la</span>, <span style=\"%2\">21she</span>, "
           "<span style=\"%2\">500tk</span>, <span style=\"%2\">@today</span>, <span style=\"%2\">:smile</span>.</p>"
+          "<p style=\"margin-top:8px;\">• Offline Bangla voice typing (1.7) — speech recognised on this computer, no internet.</p>"
+          "<p style=\"font-size:11px;\">Offline voice: <a href=\"https://github.com/dkaraush/tinyasr\">tinyasr</a> (Apache-2.0); "
+          "models trained on <a href=\"https://huggingface.co/datasets/espnet/yodas3\">YODAS v3</a> (ESPnet, CC BY 3.0); "
+          "<a href=\"https://github.com/snakers4/silero-vad\">Silero VAD</a> (MIT).</p>"
           "</div>")
           .arg(p.text, kbdStyle));
 

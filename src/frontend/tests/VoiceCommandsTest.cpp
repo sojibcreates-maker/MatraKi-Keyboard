@@ -39,6 +39,11 @@ int main() {
   expect("en delete trailing ignored", parse(QStringLiteral("please delete that"), en), {T("please delete that")});
   expect("en period word inside", parse(QStringLiteral("the period of time"), en), {T("the period of time")});
   expect("empty", parse(QStringLiteral("   "), en), {});
+  /* 1.7.0 offline engine output carries its own punctuation. */
+  expect("offline trailing dari", parse(QString::fromUtf8("আমি ভালো আছি, দাঁড়ি।"), bn), {T("আমি ভালো আছি"), P("।")});
+  expect("offline whole dari", parse(QString::fromUtf8("দাঁড়ি।"), bn), {P("।")});
+  expect("offline newline", parse(QString::fromUtf8("ধন্যবাদ। নতুন লাইন।"), bn), {T("ধন্যবাদ।"), NL()});
+  expect("offline plain keeps dari", parse(QString::fromUtf8("আমি ভালো আছি।"), bn), {T("আমি ভালো আছি।")});
   if (VoiceCommands::backspaceCount(QString::fromUtf8("আমি 😀\n")) != 6) { ++failures; std::printf("FAIL backspaceCount\n"); }
   else std::printf("PASS backspaceCount\n");
   std::printf(failures ? "%d FAILED\n" : "ALL PASSED\n", failures);

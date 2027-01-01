@@ -9,6 +9,8 @@
  */
 
 #include "VoiceRecognizer.h"
+#include "OfflineAsr.h"
+#include "VoiceSettings.h"
 #include "WinIntegration.h"
 
 #ifdef MATRAKI_HAVE_QTMULTIMEDIA
@@ -53,6 +55,37 @@ VoiceRecognizer::VoiceRecognizer(QObject *parent) : QObject(parent) {
   tick_ = new QTimer(this);
   tick_->setInterval(1000);
   connect(tick_, &QTimer::timeout, this, &VoiceRecognizer::onTick);
+
+  /* 1.7.0 offline engine: results are tagged with the session id. */
+  OfflineAsrEngine &asr = OfflineAsrEngine::instance();
+  connect(&asr, &OfflineAsrEngine::committed, this, [this](int id, const QString &text) {
+    if (!id || (id != asrSession_ && id != finishingSession_)) return;
+    emit partialText(QString());
+    if (!text.isEmpty()) emit textReady(text);
+  });
+  connect(&asr, &OfflineAsrEngine::partial, this, [this](int id, const QString &text) {
+    if (!id || id != asrSession_) return;
+    emit partialText(text);
+  });
+  connect(&asr, &OfflineAsrEngine::finished, this, [this](int id) {
+    if (!id || id != finishingSession_) return;
+    finishingSession_ = 0;
+    if (pending_ > 0) --pending_;
+    emit partialText(QString());
+    if (!listening_ && pending_ == 0) emit idle();
+  });
+  connect(&asr, &OfflineAsrEngine::failed, this, [this](int id, const QString &error) {
+    if (!id || (id != asrSession_ && id != finishingSession_)) return;
+    if (id == finishingSession_) {
+      finishingSession_ = 0;
+      if (pending_ > 0) --pending_;
+    } else {
+      asrSession_ = 0;
+    }
+    emit errorOccurred(error, false);
+    if (listening_) stop();
+    else if (pending_ == 0) emit idle();
+  });
 }
 
 VoiceRecognizer::~VoiceRecognizer() {
@@ -78,6 +111,8 @@ void VoiceRecognizer::resetState() {
   capturedSamples_ = 0;
   peakSinceStart_ = 0;
   elapsedSec_ = 0;
+  floatBuf_.clear();
+  preparing_ = false;
 }
 
 /* Developer hook: MATRAKI_VOICE_TEST_PCM=/path/to/16k-mono-s16le.raw feeds a
@@ -106,6 +141,57 @@ bool VoiceRecognizer::start() {
   if (listening_) return true;
   resetState();
 
+  /* 1.7.0: which engine. */
+  const OfflineAsrChoice::Engine choice = OfflineAsrChoice::resolve(VoiceSettings::engine(), language_);
+  if (choice == OfflineAsrChoice::OfflineUnsupportedLanguage) {
+    emit errorOccurred(QStringLiteral("অফলাইন ভয়েস টাইপিং এখন শুধু বাংলায় — ইংরেজির জন্য সেটিংসে ইঞ্জিন «অটো» বা «অনলাইন» বেছে নিন।"),
+                       false);
+    return false;
+  }
+  offline_ = choice == OfflineAsrChoice::Offline || choice == OfflineAsrChoice::OfflineNeedsModel;
+  if (choice == OfflineAsrChoice::OfflineNeedsModel) {
+    /* First offline use: download the model, then start listening. */
+    OfflineAsrDownloader &dl = OfflineAsrDownloader::instance();
+    dropDownloadWatch();
+    dlConns_ << connect(&dl, &OfflineAsrDownloader::progress, this, [this](qint64 received, qint64 total) {
+      if (preparing_) emit modelProgress(total > 0 ? int(qBound<qint64>(0, received * 100 / total, 100)) : 0);
+    });
+    dlConns_ << connect(&dl, &OfflineAsrDownloader::finished, this,
+                        [this](bool ok, const QString &error) { onModelReady(ok, error); });
+    preparing_ = true;
+    listening_ = true;
+    emit started();
+    emit modelProgress(dl.percent());
+    dl.start();  // may finish at once when the files are already there
+    return listening_;
+  }
+  return beginCapture(true);
+}
+
+void VoiceRecognizer::dropDownloadWatch() {
+  for (const QMetaObject::Connection &c : dlConns_) disconnect(c);
+  dlConns_.clear();
+}
+
+void VoiceRecognizer::onModelReady(bool ok, const QString &error) {
+  dropDownloadWatch();
+  if (!preparing_) return;
+  preparing_ = false;
+  if (!listening_) return;
+  listening_ = false;
+  if (!ok) {
+    emit errorOccurred(error, false);
+    emit stopped();
+    emit idle();
+    return;
+  }
+  if (!beginCapture(false)) {
+    emit stopped();
+    emit idle();
+  }
+}
+
+bool VoiceRecognizer::beginCapture(bool announce) {
   if (!startTestFeed()) {
 #ifdef MATRAKI_HAVE_QTMULTIMEDIA
     const QAudioDeviceInfo dev = QAudioDeviceInfo::defaultInputDevice();
@@ -180,8 +266,9 @@ bool VoiceRecognizer::start() {
   }
 
   listening_ = true;
+  if (offline_) asrSession_ = OfflineAsrEngine::instance().begin(language_);
   tick_->start();
-  emit started();
+  if (announce) emit started();
   if (WinIntegration::microphoneBlockedByPrivacy()) {
     emit errorOccurred(QStringLiteral("Windows-এ মাইক্রোফোনের অনুমতি বন্ধ — Settings → Privacy → Microphone চালু করুন।"), true);
   }
@@ -191,6 +278,18 @@ bool VoiceRecognizer::start() {
 void VoiceRecognizer::stop() {
   const bool was = listening_;
   listening_ = false;
+  if (preparing_) {
+    /* Stopped while the model downloads: the download goes on in the
+       background (Settings shows it); this session just ends. */
+    dropDownloadWatch();
+    preparing_ = false;
+    if (was) {
+      emit levelChanged(0);
+      emit stopped();
+      if (pending_ == 0) emit idle();
+    }
+    return;
+  }
   if (tick_) tick_->stop();
   if (feeder_) {
     feeder_->stop();
@@ -221,6 +320,23 @@ void VoiceRecognizer::stop() {
   if (speaking_ && utterFrames_ - quietFrames_ >= kMinSpeechFrames) submitUtterance();
   speaking_ = false;
   utterance_.clear();
+  if (offline_ && asrSession_) {
+    OfflineAsrEngine &asr = OfflineAsrEngine::instance();
+    if (!floatBuf_.isEmpty()) asr.push(asrSession_, floatBuf_);
+    floatBuf_.clear();
+    if (was) {
+      /* The last sentence arrives with finished(). An older session still
+         finishing is simply let go (its words were committed already). */
+      if (finishingSession_ && pending_ > 0) --pending_;
+      asr.finish(asrSession_);
+      finishingSession_ = asrSession_;
+      asrSession_ = 0;
+      ++pending_;
+    } else {
+      asr.cancel(asrSession_);
+      asrSession_ = 0;
+    }
+  }
   if (was) {
     emit levelChanged(0);
     emit stopped();
@@ -309,6 +425,15 @@ void VoiceRecognizer::convertAndProcess(const QByteArray &raw) {
 
 void VoiceRecognizer::processPcm16(const qint16 *samples, int count) {
   capturedSamples_ += count;
+  if (offline_ && asrSession_) {
+    /* tinyasr: 16 kHz mono float in [-1, 1]; sent in ~100 ms pieces. */
+    floatBuf_.reserve(floatBuf_.size() + count);
+    for (int i = 0; i < count; ++i) floatBuf_.append(float(samples[i]) / 32768.0f);
+    if (floatBuf_.size() >= kFrameSamples) {
+      OfflineAsrEngine::instance().push(asrSession_, floatBuf_);
+      floatBuf_.clear();
+    }
+  }
   pcm16_.reserve(pcm16_.size() + count);
   for (int i = 0; i < count; ++i) pcm16_.append(samples[i]);
   int offset = 0;
@@ -373,6 +498,13 @@ void VoiceRecognizer::handleFrame(const qint16 *frame, int count) {
 
 void VoiceRecognizer::submitUtterance() {
   if (utterance_.isEmpty()) return;
+  if (offline_) {
+    /* Offline: tinyasr already has every sample and finds sentence ends
+       itself; this only moves the pill to «লিখছি…». */
+    utterance_.clear();
+    emit phraseSubmitted();
+    return;
+  }
   QUrl url(QString::fromLatin1(kSpeechUrl));
   QUrlQuery q;
   q.addQueryItem(QStringLiteral("client"), QStringLiteral("chromium"));

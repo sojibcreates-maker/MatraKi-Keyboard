@@ -161,6 +161,19 @@ VoiceTypingDialog::VoiceTypingDialog(QWidget *parent) : QDialog(parent) {
   connect(rec_, &VoiceRecognizer::speechStarted, this, [this]() { setStatus(QStringLiteral("শুনছি…")); });
   connect(rec_, &VoiceRecognizer::phraseSubmitted, this, [this]() { setStatus(QStringLiteral("লিখছি…")); });
   connect(rec_, &VoiceRecognizer::textReady, this, &VoiceTypingDialog::appendRecognizedText);
+  /* 1.7.0 offline engine: live text of the open sentence, model download. */
+  connect(rec_, &VoiceRecognizer::partialText, this, [this](const QString &text) {
+    if (!text.isEmpty() && !errorShown_) {
+      QString shown = text;
+      if (shown.size() > 60) shown = QStringLiteral("…") + shown.right(59);
+      setStatus(QStringLiteral("শুনছি: ") + shown);
+    }
+  });
+  connect(rec_, &VoiceRecognizer::modelProgress, this, [this](int percent) {
+    QString pct = QString::number(percent);
+    for (QChar &c : pct) c = QChar(0x09E6 + (c.unicode() - '0'));
+    setStatus(QStringLiteral("অফলাইন মডেল নামানো হচ্ছে… %1% (একবারই লাগবে)").arg(pct));
+  });
   connect(rec_, &VoiceRecognizer::errorOccurred, this, &VoiceTypingDialog::showError);
   connect(rec_, &VoiceRecognizer::networkError, this, [this](const QString &m) { showError(m, false); });
   connect(rec_, &VoiceRecognizer::started, this, [this]() {
@@ -317,7 +330,7 @@ void VoiceTypingDialog::startRecording() {
   errorShown_ = false;
   rec_->setLanguage(language());
   if (rec_->start()) {
-    if (!errorShown_) {
+    if (!errorShown_ && !rec_->isPreparing()) {
       setStatus(hotkeySession_ ? QStringLiteral("শুনছি… লেখা আপনার অ্যাপে যাবে") : QStringLiteral("শুনছি… কথা বলুন"));
     }
   }

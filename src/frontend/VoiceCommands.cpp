@@ -118,6 +118,14 @@ QVector<VoiceAction> parse(const QString &phrase, const QString &language) {
   VoiceAction text;
   text.kind = VoiceAction::Text;
   text.text = words.join(QLatin1Char(' '));
+  /* 1.7.0: the offline engine punctuates by itself ("আমি ভালো আছি, দাঁড়ি।");
+     when a spoken punctuation command follows, drop the engine's own mark so
+     the command's mark is the only one. */
+  if (!tail.isEmpty() && tail.first().kind == VoiceAction::Punctuation) {
+    while (!text.text.isEmpty() && QStringLiteral(",.?!;:\u0964").contains(text.text.back()))
+      text.text.chop(1);
+    text.text = text.text.trimmed();
+  }
   out.append(text);
   out += tail;
   return out;

@@ -1,0 +1,180 @@
+name: Desktop offline voice test (tinyasr)
+
+# 1.7.0: builds the desktop app with tinyasr on Linux, Windows and macOS and
+# checks offline voice typing end to end:
+#   - offline-asr-test: the app's downloader fetches the pinned Bangla model
+#     (size + SHA-256 + gunzip), the app's recognizer thread transcribes three
+#     FLEURS clips; prints transcripts + WER (fails above 35 %);
+#   - matraki-gui / MatraKi.exe --voice-selftest: the real voice pipeline
+#     (VoiceRecognizer fed a recording in real time -> tinyasr -> text).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/engine/tinyasr/**'
+      - 'src/engine/matraki-asr/**'
+      - 'src/frontend/OfflineAsr*'
+      - 'src/frontend/Voice*'
+      - 'src/frontend/tests/OfflineAsrTest.cpp'
+      - '.github/workflows/desktop-voice-test.yml'
+
+concurrency:
+  group: desktop-voice-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    container:
+      image: ubuntu:22.04
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq git curl ca-certificates build-essential cmake ninja-build pkg-config \
+            qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev libqt5svg5-dev libzstd-dev libx11-dev libxtst-dev
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+      - name: Build (app + tests)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMATRAKI_BUILD_TESTS=ON
+          cmake --build build -j 4
+          (cd build && ctest --output-on-failure)
+          ./build/src/frontend/matraki-gui --version
+          ls -la build/src/frontend/matraki-gui build/src/engine/matraki-asr/*/release/libmatraki_asr.a
+      - name: offline-asr-test (download + transcribe FLEURS)
+        run: ./build/src/frontend/offline-asr-test "$RUNNER_TEMP/asr" src/frontend/tests/fixtures/asr 35 | tee asr-linux.txt
+      - name: matraki-gui --voice-selftest (real pipeline)
+        run: |
+          export MATRAKI_ASR_DIR="$RUNNER_TEMP/asr-gui" QT_QPA_PLATFORM=offscreen
+          fail=0
+          for f in src/frontend/tests/fixtures/asr/*.wav; do
+            rc=0; ./build/src/frontend/matraki-gui --voice-selftest "$f" out.txt || rc=$?
+            cat out.txt | tee -a selftest-linux.txt
+            [ $rc -eq 0 ] || fail=$((fail+1))
+          done
+          [ $fail -eq 0 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voice-test-linux
+          path: |
+            asr-linux.txt
+            selftest-linux.txt
+          if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2019_64"
+      - name: zstd
+        shell: pwsh
+        run: vcpkg install zstd:x64-windows
+      - name: Build (MatraKi.exe + tests)
+        shell: pwsh
+        run: |
+          mkdir build
+          cd build
+          cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=Release -DMATRAKI_BUILD_TESTS=ON `
+            -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+          cmake --build . --config Release -j 4 --target matraki-gui offline-asr-test voice-commands-test
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
+          Get-Item src/frontend/MatraKi.exe, src/frontend/offline-asr-test.exe | Format-Table Name, Length
+      - name: Runtime (Qt, OpenSSL 1.1, zstd)
+        shell: pwsh
+        run: |
+          $d = "$PWD/build/src/frontend"
+          windeployqt --release --no-translations "$d/MatraKi.exe"
+          windeployqt --release --no-translations "$d/offline-asr-test.exe"
+          Copy-Item "C:/vcpkg/installed/x64-windows/bin/*.dll" "$d/" -ErrorAction SilentlyContinue
+          $osslZip = "$env:RUNNER_TEMP/openssl-1.1.1w.zip"
+          Invoke-WebRequest -Uri "https://download.firedaemon.com/FireDaemon-OpenSSL/openssl-1.1.1w.zip" -OutFile $osslZip
+          $h = (Get-FileHash $osslZip -Algorithm SHA256).Hash
+          if ($h -ne "1870B15BF6749E65FFBBADF52CDFF3EE0E9F02943550BF4395574BB432AF3EB8") { throw "OpenSSL zip checksum mismatch: $h" }
+          Expand-Archive -Path $osslZip -DestinationPath "$env:RUNNER_TEMP/openssl" -Force
+          Copy-Item "$env:RUNNER_TEMP/openssl/openssl-1.1/x64/bin/libssl-1_1-x64.dll" "$d/" -Force
+          Copy-Item "$env:RUNNER_TEMP/openssl/openssl-1.1/x64/bin/libcrypto-1_1-x64.dll" "$d/" -Force
+      - name: voice-commands-test
+        shell: pwsh
+        run: |
+          & "$PWD/build/src/frontend/voice-commands-test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "voice-commands-test failed" }
+      - name: offline-asr-test (download + transcribe FLEURS)
+        shell: pwsh
+        run: |
+          & "$PWD/build/src/frontend/offline-asr-test.exe" "$env:RUNNER_TEMP/asr" "src/frontend/tests/fixtures/asr" 35 | Tee-Object -FilePath asr-windows.txt
+          if ($LASTEXITCODE -ne 0) { throw "offline-asr-test failed" }
+      - name: MatraKi.exe --voice-selftest (real pipeline)
+        shell: pwsh
+        run: |
+          $env:MATRAKI_ASR_DIR = "$env:RUNNER_TEMP\asr-gui"
+          $fail = 0
+          foreach ($f in Get-ChildItem "src/frontend/tests/fixtures/asr/*.wav") {
+            $out = "$PWD\out.txt"
+            $p = Start-Process -FilePath "$PWD\build\src\frontend\MatraKi.exe" -ArgumentList @("--voice-selftest", "`"$($f.FullName)`"", "`"$out`"") -Wait -PassThru
+            Get-Content $out -Encoding UTF8 | Tee-Object -FilePath selftest-windows.txt -Append
+            if ($p.ExitCode -ne 0) { $fail++ }
+          }
+          if ($fail -ne 0) { throw "$fail voice self-test(s) failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voice-test-windows
+          path: |
+            asr-windows.txt
+            selftest-windows.txt
+          if-no-files-found: ignore
+
+  macos:
+    runs-on: macos-26
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Qt5 & zstd
+        run: brew install qt@5 zstd pkg-config
+      - name: Build (app + tests)
+        run: |
+          QT5_PREFIX="$(brew --prefix qt@5)"
+          ZSTD_PREFIX="$(brew --prefix zstd)"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMATRAKI_BUILD_TESTS=ON \
+            -DCMAKE_PREFIX_PATH="${QT5_PREFIX};${ZSTD_PREFIX}" \
+            -DZSTD_INCLUDE_DIRS="${ZSTD_PREFIX}/include" -DZSTD_LIBRARIES="${ZSTD_PREFIX}/lib/libzstd.dylib"
+          cmake --build build -j 4 --target matraki-gui offline-asr-test voice-commands-test
+          ./build/src/frontend/voice-commands-test
+      - name: offline-asr-test (download + transcribe FLEURS)
+        run: ./build/src/frontend/offline-asr-test "$RUNNER_TEMP/asr" src/frontend/tests/fixtures/asr 35 | tee asr-macos.txt
+      - name: MatraKi.app --voice-selftest (real pipeline)
+        run: |
+          export MATRAKI_ASR_DIR="$RUNNER_TEMP/asr-gui"
+          f=src/frontend/tests/fixtures/asr/fleurs-bn-10025278611427771211.wav
+          rc=0; ./build/src/frontend/MatraKi.app/Contents/MacOS/MatraKi --voice-selftest "$f" out.txt || rc=$?
+          cat out.txt | tee selftest-macos.txt
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voice-test-macos
+          path: |
+            asr-macos.txt
+            selftest-macos.txt
+          if-no-files-found: ignore

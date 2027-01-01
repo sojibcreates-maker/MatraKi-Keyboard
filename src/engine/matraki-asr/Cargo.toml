@@ -1,0 +1,29 @@
+[package]
+name = "matraki-asr"
+version = "1.7.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "MatraKi desktop: tinyasr (offline speech recognition, C API) + gzip model unpacking, as one static library"
+publish = false
+
+[lib]
+name = "matraki_asr"
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+tinyasr = { path = "../tinyasr", default-features = false, features = ["std", "c-api"] }
+miniz_oxide = "=0.8.9"
+# Windows: the GUI links riti in-process, and two Rust static libraries in one
+# MSVC link clash (duplicate std / allocator symbols), so riti comes in here.
+riti = { path = "../riti", optional = true }
+
+[features]
+default = []
+riti = ["dep:riti"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

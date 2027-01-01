@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "GitHub Release tag to attach builds to (e.g. v1.4.0)"
         required: false
-        default: "v1.6.4"
+        default: "v1.7.0"
       msix_identity_name:
         description: "MSIX Identity Name from Partner Center (empty = repo variable MSIX_IDENTITY_NAME or placeholder)"
         required: false
@@ -155,6 +155,22 @@ jobs:
           Write-Host "Installed size: $mb MB ($bytes bytes)"
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVer=$ver" "/DStageDir=$stage" "/DOutDir=$PWD\artifacts" "/DArtDir=$art" "/DRepoDir=$PWD" "/DInstalledMB=$mb" "packaging\windows\matraki_setup.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Offline voice typing self-test (packaged MatraKi.exe + tinyasr)
+        # 1.7.0: the packaged exe downloads the Bangla model and transcribes a
+        # FLEURS clip through the real voice pipeline. Informational (needs
+        # HuggingFace to be reachable), so it never blocks a release.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ver = (Get-Content version.txt -Raw).Trim()
+          $stage = "$PWD/win_dist/MatraKi-Keyboard-$ver-windows-x86_64"
+          $env:MATRAKI_ASR_DIR = "$env:RUNNER_TEMP\asr-release"
+          $clip = (Resolve-Path "src/frontend/tests/fixtures/asr/fleurs-bn-10025278611427771211.wav").Path
+          $out = "$env:RUNNER_TEMP\voice-selftest.txt"
+          $p = Start-Process -FilePath "$stage\MatraKi.exe" -ArgumentList @("--voice-selftest", "`"$clip`"", "`"$out`"") -Wait -PassThru
+          Get-Content $out -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "voice self-test exit $($p.ExitCode)" }
 
       - name: Build MSIX (Microsoft Store upload + sideload test)
         shell: pwsh
@@ -497,6 +513,16 @@ jobs:
           cmake --build build -j 4
           (cd build && ctest --output-on-failure)
           ./build/src/frontend/matraki-gui --version
+
+      - name: Offline voice typing test (tinyasr, FLEURS WER)
+        # 1.7.0: informational; needs HuggingFace reachable.
+        continue-on-error: true
+        shell: bash
+        run: |
+          ./build/src/frontend/offline-asr-test "$RUNNER_TEMP/asr" src/frontend/tests/fixtures/asr 35
+          rc=0; MATRAKI_ASR_DIR="$RUNNER_TEMP/asr" QT_QPA_PLATFORM=offscreen ./build/src/frontend/matraki-gui \
+            --voice-selftest src/frontend/tests/fixtures/asr/fleurs-bn-10025278611427771211.wav out.txt || rc=$?
+          cat out.txt; exit $rc
 
       - name: fcitx5 engine smoke test (headless typing)
         run: tools/linux/fcitx-smoke.sh build . data

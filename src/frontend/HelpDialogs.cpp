@@ -23,6 +23,7 @@
 #include <QVBoxLayout>
 
 #include "FeatureSettings.h"
+#include "OfflineAsr.h"
 #include "VoiceSettings.h"
 
 namespace {
@@ -266,6 +267,9 @@ FeatureDialog *createVoiceConsentDialog(QWidget *parent) {
 
 bool ensureVoiceConsent(QWidget *parent) {
   if (FeatureSettings::voiceConsent()) return true;
+  /* 1.7.0: offline recognition keeps the audio on this computer. */
+  const OfflineAsrChoice::Engine e = OfflineAsrChoice::resolve(VoiceSettings::engine(), VoiceSettings::language());
+  if (e == OfflineAsrChoice::Offline || e == OfflineAsrChoice::OfflineNeedsModel) return true;
   FeatureDialog *dlg = createVoiceConsentDialog(parent);
   const bool ok = dlg->exec() == QDialog::Accepted;
   delete dlg;

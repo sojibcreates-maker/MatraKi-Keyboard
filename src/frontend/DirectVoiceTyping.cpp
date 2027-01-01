@@ -9,6 +9,7 @@
  */
 
 #include "DirectVoiceTyping.h"
+#include "OfflineAsr.h"
 #include "SpeechMap.h"
 #include "VoiceCommands.h"
 #include "VoicePill.h"
@@ -67,6 +68,26 @@ DirectVoiceTyping::DirectVoiceTyping(QObject *parent) : QObject(parent) {
     if (active_) pill_->setState(VoicePill::Writing);
   });
   connect(rec_, &VoiceRecognizer::textReady, this, &DirectVoiceTyping::onText);
+  /* 1.7.0 offline engine: the open sentence shows live on the pill; it is
+     typed once tinyasr commits it. */
+  connect(rec_, &VoiceRecognizer::partialText, this, [this](const QString &text) {
+    if (!active_ || text.isEmpty()) return;
+    idleSec_ = 0;
+    QString shown = text;
+    if (shown.size() > 40) shown = QStringLiteral("…") + shown.right(39);
+    pill_->setState(VoicePill::Hearing, shown);
+  });
+  connect(rec_, &VoiceRecognizer::modelProgress, this, [this](int percent) {
+    if (!active_) return;
+    idleSec_ = 0;
+    QString pct = QString::number(percent);
+    for (QChar &c : pct) c = QChar(0x09E6 + (c.unicode() - '0'));
+    pill_->setHint(OfflineAsrModel::sizeLabel(OfflineAsrModel::downloadBytes()));
+    pill_->setState(VoicePill::Writing, QStringLiteral("অফলাইন মডেল নামছে… %1%").arg(pct));
+  });
+  connect(rec_, &VoiceRecognizer::started, this, [this]() {
+    if (active_ && !rec_->isPreparing()) pill_->setHint(QString());
+  });
   connect(rec_, &VoiceRecognizer::errorOccurred, this, [this](const QString &msg, bool) { showError(msg); });
   connect(rec_, &VoiceRecognizer::networkError, this, &DirectVoiceTyping::showError);
   connect(rec_, &VoiceRecognizer::stopped, this, [this]() {
@@ -208,6 +229,10 @@ void DirectVoiceTyping::showError(const QString &message) {
 
 void DirectVoiceTyping::onSecondTick() {
   if (!active_) return;
+  if (rec_->isPreparing()) {  // offline model still downloading
+    idleSec_ = 0;
+    return;
+  }
   if (rec_->isSpeaking() || rec_->pendingCount() > 0) {
     idleSec_ = 0;
   } else {

@@ -25,7 +25,11 @@ jobs:
       - name: update-system
         run: sudo apt-get update -qq
       - name: install-deps
-        run: sudo apt-get install -y libibus-1.0-dev libzstd-dev qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev rustc cargo
+        run: sudo apt-get install -y libibus-1.0-dev libzstd-dev qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev
+      # 1.7.0: tinyasr (offline voice typing) needs Rust 1.85+ (edition 2024);
+      # the distro rustc is older.
+      - name: rust
+        uses: dtolnay/rust-toolchain@stable
       - name: make
         env: ${{ matrix.env }}
         run: |
