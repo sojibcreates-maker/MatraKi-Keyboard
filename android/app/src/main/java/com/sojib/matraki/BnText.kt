@@ -160,12 +160,101 @@ object VoiceCmd {
             }
         }
         closeSentence()
-        return Result(sb.toString(), del)
+        return Result(VoiceNorm.offline(sb.toString(), bangla), del)
     }
 
     private fun lastSentenceStart(sb: CharSequence): Int {
         var k = sb.length
         while (k > 0 && sb[k - 1] !in "।?!.\n") k--
         return k
+    }
+}
+
+/**
+ * v4.7 offline-voice punctuation normalization (audit V2). The offline engine can end a sentence with a
+ * doubled/mixed mark («কথা।.», «কথা . ।») and the local tidy-up used to keep both. This collapses a run of
+ * terminal marks to one (keeping ? / !, and a ?! pair), turns a sentence-final '.' into '।' in Bangla text,
+ * and drops the space before a mark. It deliberately leaves alone: ellipses («...»), decimals (৩.৫ / 3.5),
+ * URLs / e-mail / file names (example.com), abbreviations and initials (ডা. / এ. কে.), and English sentences.
+ */
+object VoiceNorm {
+    private const val MARKS = "।.!?"
+    private val abbrev = setOf("ডা", "মি", "মিস", "মিসেস", "প্রো", "নং", "ক্র", "পৃ", "অধ্যা", "জনাব", "কে", "Dr", "Mr", "Mrs", "Ms", "Prof", "St", "No")
+
+    private fun isBn(ch: Char) = ch in '\u0980'..'\u09FF'
+    private fun isDigit(ch: Char) = ch in '0'..'9' || ch in '০'..'৯'
+
+    fun offline(input: String, bangla: Boolean): String {
+        if (input.isEmpty()) return input
+        val out = StringBuilder(input.length)
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            if (ch in ",;:") { // no space before , ; :
+                while (out.isNotEmpty() && (out.last() == ' ' || out.last() == '\t')) out.setLength(out.length - 1)
+                out.append(ch); i++; continue
+            }
+            if (ch !in MARKS) { out.append(ch); i++; continue }
+            // collect the whole run of terminal marks, allowing spaces between them («। .»)
+            var j = i
+            val marks = ArrayList<Char>()
+            while (j < input.length) {
+                val c = input[j]
+                if (c in MARKS) { marks.add(c); j++ }
+                else if ((c == ' ' || c == '\t') && marks.isNotEmpty()) {
+                    var k = j
+                    while (k < input.length && (input[k] == ' ' || input[k] == '\t')) k++
+                    if (k < input.length && input[k] in MARKS) j = k else break
+                } else break
+            }
+            val next: Char? = if (j < input.length) input[j] else null
+            var p = out.length - 1
+            while (p >= 0 && (out[p] == ' ' || out[p] == '\t')) p--
+            val prev: Char? = if (p >= 0) out[p] else null
+            // the sentence so far (for Bangla-vs-English decisions)
+            var s0 = out.length
+            while (s0 > 0 && out[s0 - 1] !in "।.!?\n") s0--
+            val sentence = out.substring(s0)
+            val sentenceBn = sentence.any { isBn(it) }
+            // word right before the mark (abbreviation / initial check)
+            var w0 = p + 1
+            while (w0 > 0 && !out[w0 - 1].isWhitespace() && out[w0 - 1] !in MARKS) w0--
+            val wordBefore = if (p >= 0) out.substring(w0, p + 1) else ""
+
+            val replacement: String = when {
+                // ellipsis intent: three or more dots stay an ellipsis
+                marks.size >= 3 && marks.all { it == '.' } -> "..."
+                // decimal / version number: digit . digit
+                marks.size == 1 && marks[0] == '.' && prev != null && isDigit(prev) && next != null && isDigit(next) -> "."
+                marks.size >= 2 && marks.all { it == '.' } && prev != null && isDigit(prev) && next != null && isDigit(next) -> "."
+                // inside a URL / e-mail / file name / abbreviation chain: ascii . ascii
+                marks.size == 1 && marks[0] == '.' && prev != null && next != null &&
+                    (prev in 'a'..'z' || prev in 'A'..'Z' || prev in '0'..'9') &&
+                    (next in 'a'..'z' || next in 'A'..'Z' || next in '0'..'9') -> "."
+                // abbreviation or initial: ডা. রহিম, এ. কে.
+                marks.size == 1 && marks[0] == '.' && (wordBefore in abbrev || wordBefore.length == 1) -> "."
+                marks.size >= 2 -> when {
+                    '?' in marks && '!' in marks -> if (marks.indexOf('?') < marks.indexOf('!')) "?!" else "!?"
+                    '?' in marks -> "?"
+                    '!' in marks -> "!"
+                    bangla || sentenceBn || '।' in marks -> "।"
+                    else -> "."
+                }
+                marks[0] == '?' || marks[0] == '!' -> marks[0].toString()
+                marks[0] == '।' -> if (bangla || sentenceBn) "।" else "."
+                // single '.': sentence-final in Bangla text becomes দাঁড়ি
+                bangla && (prev != null && isBn(prev) || sentenceBn) -> "।"
+                !bangla && prev != null && isBn(prev) -> "।"
+                else -> "."
+            }
+            if (replacement != "...") {
+                while (out.isNotEmpty() && (out.last() == ' ' || out.last() == '\t')) out.setLength(out.length - 1)
+            }
+            out.append(replacement)
+            // «যাই।তুমি» -> «যাই। তুমি» (only before a Bangla letter, so domains stay intact)
+            if (replacement != "..." && replacement != "." && next != null && isBn(next)) out.append(' ')
+            i = j
+        }
+        return out.toString()
     }
 }

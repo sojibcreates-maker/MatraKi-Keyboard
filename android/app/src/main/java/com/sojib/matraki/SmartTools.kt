@@ -10,35 +10,57 @@ object SmartTools {
     fun asciiDigits(s: String): String = buildString { for (c in s) append(if (c in '০'..'৯') '0' + (c - '০') else c) }
 
     fun fmt(v: Double, bangla: Boolean): String {
-        val r = if (kotlin.math.abs(v - Math.rint(v)) < 1e-9) Math.rint(v).toLong().toString()
-        else String.format(java.util.Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
+        val a = kotlin.math.abs(v)
+        val r = when {
+            v == 0.0 -> "0"
+            // tiny results must not round to ০ and huge ones must not saturate a Long
+            a < 0.0001 || a >= 1e21 -> sci(v)
+            v == Math.rint(v) -> if (a < 1e15) Math.rint(v).toLong().toString()
+                else java.math.BigDecimal.valueOf(v).toPlainString()
+            else -> String.format(java.util.Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
+        }
         return if (bangla) bnDigits(r) else r
+    }
+
+    /** 3.33333e-05 / 1e+21: six significant digits, no trailing zeros. */
+    internal fun sci(v: Double): String {
+        val s = String.format(java.util.Locale.US, "%.6g", v)
+        val e = s.indexOf('e')
+        return if (e < 0) s.trimEnd('0').trimEnd('.')
+        else s.substring(0, e).trimEnd('0').trimEnd('.') + s.substring(e)
     }
 
     // ------------------------------------------------ calculator
     private class P(val s: String) {
         var i = 0
+        private var depth = 0   // nesting cap: long ((((( / ----- / ^^^^ must not overflow the stack
         fun peek() = if (i < s.length) s[i] else '\u0000'
+        private fun enter() { if (++depth > 64) throw IllegalArgumentException() }
         fun expr(): Double { var v = term(); while (true) { when (peek()) { '+' -> { i++; v += term() }; '-' -> { i++; v -= term() }; else -> return v } } }
         fun term(): Double {
-            var v = factor()
+            var v = unary()
             while (true) {
                 when (peek()) {
-                    '*', 'x', '×' -> { i++; val f = factor(); v *= f }
-                    '/', '÷' -> { i++; val f = factor(); v /= f }
+                    '*', 'x', '×' -> { i++; val f = unary(); v *= f }
+                    '/', '÷' -> { i++; val f = unary(); v /= f }
                     else -> return v
                 }
             }
         }
-        fun factor(): Double {
-            var b = unary()
-            if (peek() == '^') { i++; b = b.pow(factor()) }
+        // unary minus sits outside the power: -2^2 = -(2^2) = -4, while 2^-2 still works
+        fun unary(): Double = when (peek()) {
+            '-' -> { i++; enter(); val v = -unary(); depth--; v }
+            '+' -> { i++; enter(); val v = unary(); depth--; v }
+            else -> power()
+        }
+        fun power(): Double {
+            var b = postfix()
+            if (peek() == '^') { i++; enter(); val e = unary(); depth--; b = b.pow(e) }
             return b
         }
-        fun unary(): Double = when (peek()) { '-' -> { i++; -unary() }; '+' -> { i++; unary() }; else -> postfix() }
         fun postfix(): Double { var v = atom(); while (peek() == '%') { i++; v /= 100.0 }; return v }
         fun atom(): Double {
-            if (peek() == '(') { i++; val v = expr(); if (peek() == ')') i++; return v }
+            if (peek() == '(') { i++; enter(); val v = expr(); depth--; if (peek() == ')') i++; return v }
             val st = i
             while (peek().isDigit() || peek() == '.') i++
             if (st == i) throw IllegalArgumentException()
@@ -49,7 +71,7 @@ object SmartTools {
     fun calc(expr: String): Double? = try {
         val s = asciiDigits(expr).replace(" ", "").replace(",", "")
         if (s.isEmpty() || s.none { it.isDigit() }) null else { val p = P(s); val v = p.expr(); if (p.i != s.length || v.isNaN() || v.isInfinite()) null else v }
-    } catch (e: Exception) { null }
+    } catch (e: Exception) { null } catch (e: StackOverflowError) { null }
 
     // ------------------------------------------------ units
     private data class U(val from: String, val to: String, val label: String, val f: (Double) -> Double)
@@ -66,8 +88,8 @@ object SmartTools {
     )
 
     fun unit(expr: String, bangla: Boolean): String? {
-        val m = Regex("^([0-9০-৯.]+)\\s*([a-zA-Z]+)$").find(expr.trim()) ?: return null
-        val v = asciiDigits(m.groupValues[1]).toDoubleOrNull() ?: return null
+        val m = Regex("^([-−]?[0-9০-৯.]+)\\s*([a-zA-Z]+)$").find(expr.trim()) ?: return null
+        val v = asciiDigits(m.groupValues[1]).replace('−', '-').toDoubleOrNull() ?: return null
         val u = units.firstOrNull { it.from.equals(m.groupValues[2], true) } ?: return null
         return if (bangla) "${fmt(u.f(v), true)} ${u.label}" else "${fmt(u.f(v), false)} ${u.to}"
     }
@@ -87,7 +109,10 @@ object SmartTools {
         val today = Calendar.getInstance().apply { clear(); set(y, c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)) }
         val baseYear = if (today.before(start)) y - 1 else y
         val s = Calendar.getInstance().apply { clear(); set(baseYear, Calendar.APRIL, 14) }
-        var days = ((today.timeInMillis - s.timeInMillis) / 86400000L).toInt()
+        // day-of-year arithmetic, not local-midnight milliseconds: a DST spring-forward would
+        // otherwise truncate the division and shift the date by one (minSdk 24: no java.time)
+        var days = if (baseYear == y) today.get(Calendar.DAY_OF_YEAR) - s.get(Calendar.DAY_OF_YEAR)
+            else today.get(Calendar.DAY_OF_YEAR) + s.getActualMaximum(Calendar.DAY_OF_YEAR) - s.get(Calendar.DAY_OF_YEAR)
         val gYearOfFalgun = baseYear + 1
         val leap = (gYearOfFalgun % 4 == 0 && gYearOfFalgun % 100 != 0) || gYearOfFalgun % 400 == 0
         val lens = IntArray(12) { if (it < 6) 31 else if (it == 10) (if (leap) 30 else 29) else 30 }

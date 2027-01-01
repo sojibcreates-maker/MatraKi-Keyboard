@@ -52,7 +52,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     /** Memory trim / keyboard hidden: drop the cached bitmap (redrawn on the next frame). */
     // (never recycle(): the last frame's display list may still reference the bitmap; the GC frees it)
     fun releaseCache() { baseBmp = null; baseCanvas = null; baseValid = false }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); releaseCache() }
+    // v4.7 (I3): detach mid-hold must not leave delete-repeat/long-press running into the next field
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); cancelAll(); releaseCache() }
     var textScale = 1f
     var radiusDp = 9f
     /** v3.14: visible gap between neighbouring keys, in dp (Settings › কী-এর মাঝের ফাঁক); 5.6 × 8.4 is the v3.13 look */
@@ -200,8 +201,8 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
     // ---- v4.3 «স্মার্ট টাচ» (TouchResolver.kt): touches between letter keys go to the likelier letter; per-user offsets
     /** Settings › «স্মার্ট টাচ» (touch correction). */
     var touchCorrection = true
-    /** False in password / private fields: nothing is learned there. */
-    var learnTouch = true
+    /** False in password / private fields: nothing is learned there. The IME enables it per field. */
+    var learnTouch = false // v4.7 (I8): privacy by default, incl. a freshly rebuilt (floating) view
     /** How likely each letter is next in the word being typed (set by the IME; null = no prediction). */
     var nextChars: (() -> NextChars?)? = null
     val calibration = TouchCalibration()
@@ -703,7 +704,17 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
                 if (gliding) for (hI in 0 until e.historySize) addGlide(e.getHistoricalX(idx, hI), e.getHistoricalY(idx, hI))
                 move(e.getX(idx), e.getY(idx))
             }
-            MotionEvent.ACTION_POINTER_UP -> { if (e.getPointerId(e.actionIndex) == pointerId) release() }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (e.getPointerId(e.actionIndex) == pointerId) {
+                    release()
+                    // v4.7 (I15): a finger still down takes over instead of going dead; it is marked
+                    // consumed so its already-typed key is not typed again unless it slides to a new key
+                    if (e.pointerCount > 1) {
+                        val rest = (0 until e.pointerCount).firstOrNull { it != e.actionIndex }
+                        if (rest != null) { startPointer(e, rest); consumed = true }
+                    }
+                }
+            }
             MotionEvent.ACTION_UP -> { if (pressed != null || gliding) release() }
             MotionEvent.ACTION_CANCEL -> cancelAll()
         }
@@ -773,7 +784,7 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         }
         val nk = keyAt(x, y)
         if (nk != null && nk !== k && (abs(dx) > dp(10f) || abs(y - downY) > dp(10f))) {
-            pressed = nk; downX = x; downY = y
+            pressed = nk; downX = x; downY = y; consumed = false // v4.7 (I15)
             if (animKey != null && animUp == 0L) { animKey = nk; animStart = android.os.SystemClock.uptimeMillis(); animX = x; animY = y }
             h.removeCallbacks(longPressRunnable); h.postDelayed(longPressRunnable, longPressMs); invalidate()
         }
@@ -815,5 +826,10 @@ class KeyboardView(ctx: Context, private val listener: KeyListener) : View(ctx) 
         invalidate()
     }
 
-    private fun cancelAll() { animRelease(); h.removeCallbacksAndMessages(null); pressed = null; popupKey = null; cursorMode = false; gliding = false; gn = 0; trailPath.reset(); invalidate() }
+    private fun cancelAll() {
+        animRelease(); h.removeCallbacksAndMessages(null)
+        pressed = null; popupKey = null; cursorMode = false; gliding = false; gn = 0; trailPath.reset()
+        pointerId = -1; repeated = false; consumed = false; deleteSwipe = false; swipedUp = false; origKey = null
+        invalidate()
+    }
 }

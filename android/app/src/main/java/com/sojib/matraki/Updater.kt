@@ -136,9 +136,9 @@ object Updater {
     }
 
     // ------------------------------------------------------------ network
-    private fun open(url: String, connect: Int, read: Int): HttpURLConnection =
+    private fun open(url: String, connect: Int, read: Int, follow: Boolean = true): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = connect; readTimeout = read; instanceFollowRedirects = true
+            connectTimeout = connect; readTimeout = read; instanceFollowRedirects = follow
             setRequestProperty("User-Agent", "MatraKi-Android-Updater")
             setRequestProperty("Cache-Control", "no-cache")
         }
@@ -262,13 +262,27 @@ object Updater {
     private fun fetchRange(ctx: Context, info: UpdateInfo, part: File, from: Long): String? {
         var c: HttpURLConnection? = null
         try {
-            c = open(info.apkDirect, 15_000, 30_000)
-            c.setRequestProperty("Accept", "application/octet-stream")
-            if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
-            val code = c.responseCode
-            if (!UpdateFeed.isTrustedHost(c.url.toString())) return "host"
+            // redirects are followed by hand, checking the host before each connection is made, so a redirect
+            // to an unknown site is never even requested (the checksum/cert gate still decides the install)
+            var url = info.apkDirect
+            var code = -1
+            var hops = 0
+            while (true) {
+                if (!UpdateFeed.isTrustedHost(url)) return "host"
+                val conn = open(url, 15_000, 30_000, follow = false)
+                c = conn
+                conn.setRequestProperty("Accept", "application/octet-stream")
+                if (from > 0) conn.setRequestProperty("Range", "bytes=$from-")
+                code = conn.responseCode
+                if (code !in intArrayOf(301, 302, 303, 307, 308)) break
+                val loc = conn.getHeaderField("Location") ?: return "host"
+                conn.disconnect(); c = null
+                if (++hops > 5) return "host"
+                url = try { URL(URL(url), loc).toString() } catch (_: Exception) { return "host" }
+            }
+            val c2 = c ?: return "net"
             val append = when {
-                code == 206 && UpdatePlan.rangeStart(c.getHeaderField("Content-Range")) == from -> true
+                code == 206 && UpdatePlan.rangeStart(c2.getHeaderField("Content-Range")) == from -> true
                 code == 200 -> false
                 code == 416 -> { part.delete(); return "net" }
                 else -> return "net"
@@ -278,7 +292,7 @@ object Updater {
             RandomAccessFile(part, "rw").use { raf ->
                 if (!append) raf.setLength(0)
                 raf.seek(have)
-                c.inputStream.use { inp ->
+                c2.inputStream.use { inp ->
                     val buf = ByteArray(64 * 1024)
                     var lastNotif = 0L
                     while (true) {

@@ -59,35 +59,48 @@ object OfflineVoice {
 
     class Probe(val installed: List<String>?, val pending: List<String>?, val supported: List<String>?)
 
+    @Volatile private var probeGen = 0
+
     /** Android 13+: asks the on-device recognizer what it has (callback on the main thread; null lists = unknown). */
     fun probe(ctx: Context, lang: String, done: (Probe) -> Unit) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         if (android.os.Build.VERSION.SDK_INT < 33 || !onDeviceAvailable(ctx)) { main.post { done(Probe(null, null, null)) }; return }
+        val gen = ++probeGen
+        var r: SpeechRecognizer? = null
         try {
-            val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+            val rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx); r = rec
             var sent = false
-            fun finish(p: Probe) { if (sent) return; sent = true; runCatching { r.destroy() }; done(p) }
-            r.checkRecognitionSupport(PhoneVoice.intent(ctx, lang, 2000), ctx.mainExecutor, object : android.speech.RecognitionSupportCallback {
+            // once only (callback or timeout); a stale probe destroys its recognizer but doesn't answer over a newer probe
+            fun finish(p: Probe) {
+                if (sent) return; sent = true
+                runCatching { rec.destroy() }
+                if (probeGen == gen) done(p)
+            }
+            rec.checkRecognitionSupport(PhoneVoice.intent(ctx, lang, 2000), ctx.mainExecutor, object : android.speech.RecognitionSupportCallback {
                 override fun onSupportResult(s: android.speech.RecognitionSupport) {
                     val p = Probe(s.installedOnDeviceLanguages, s.pendingOnDeviceLanguages, s.supportedOnDeviceLanguages)
-                    PhoneVoice.offlineLangs = s.installedOnDeviceLanguages.map { it.lowercase() }.toSet()
+                    if (probeGen == gen) PhoneVoice.offlineLangs = s.installedOnDeviceLanguages.map { it.lowercase() }.toSet()
                     main.post { finish(p) }
                 }
                 override fun onError(error: Int) { main.post { finish(Probe(null, null, null)) } }
             })
             main.postDelayed({ finish(Probe(null, null, null)) }, 5000)
-        } catch (_: Throwable) { main.post { done(Probe(null, null, null)) } }
+        } catch (_: Throwable) {
+            runCatching { r?.destroy() } // created but the check threw: don't leak the recognizer
+            main.post { if (probeGen == gen) done(Probe(null, null, null)) }
+        }
     }
 
     /** Android 13+: asks the on-device recognizer to download the pack. False when it can't. */
     fun download(ctx: Context, lang: String): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 33 || !onDeviceAvailable(ctx)) return false
+        var r: SpeechRecognizer? = null
         return try {
-            val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
-            r.triggerModelDownload(PhoneVoice.intent(ctx, lang, 2000))
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { r.destroy() } }, 3000)
+            val rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx); r = rec
+            rec.triggerModelDownload(PhoneVoice.intent(ctx, lang, 2000))
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { rec.destroy() } }, 3000)
             true
-        } catch (_: Throwable) { false }
+        } catch (_: Throwable) { runCatching { r?.destroy() }; false }
     }
 
     /** The phone's voice / offline speech settings: the first of these that opens. */

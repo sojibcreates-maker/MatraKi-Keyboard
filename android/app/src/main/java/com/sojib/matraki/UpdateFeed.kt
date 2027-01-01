@@ -50,9 +50,12 @@ object UpdateFeed {
 
     fun isHttps(u: String) = u.startsWith("https://") && u.length > 10
 
-    /** v4.0: the in-app download only goes to GitHub (release assets redirect to its CDN, which is followed by host). */
+    /** v4.0: the in-app download only goes to GitHub (release assets redirect to its CDN, which is followed by host).
+     *  Parsed as a URI so userinfo cannot fake the host («https://github.com:443@evil.example/x» is evil.example). */
     fun isTrustedHost(u: String): Boolean {
-        val host = u.removePrefix("https://").substringBefore('/').substringBefore(':').lowercase()
+        val uri = try { java.net.URI(u) } catch (_: Exception) { return false }
+        if (uri.scheme != "https" || uri.userInfo != null) return false
+        val host = uri.host?.lowercase() ?: return false
         return host == "github.com" || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com")
     }
 

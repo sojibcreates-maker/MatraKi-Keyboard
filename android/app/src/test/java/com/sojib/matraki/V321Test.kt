@@ -117,9 +117,9 @@ class V321Test {
         assertTrue(ime.contains("private val noLearn get() = restricted || noSuggestField || privateOn || privAuto || !policy.learn"))
         assertTrue(ime.contains("if (privateOn || privAuto || restricted || passwordField || !prefs.clipHistory) return@OnPrimaryClipChangedListener"))
         assertTrue(ime.contains("Currency.Fetch.ensure(prefs, privateOn)"))
-        assertTrue(ime.contains("prefs.voiceAiClean && key.isNotBlank() && !privateOn"))
+        assertTrue(ime.contains("prefs.voiceAiClean && key.isNotBlank() && !noHistory"))
         assertTrue(ime.contains("Rewrite.blocked(passwordField, privateOn"))
-        assertTrue(ime.contains("val remembered = if (privateOn) null else mem?.get(r)"))
+        assertTrue(ime.contains("if (!noHistory) mem?.get(r)"))
     }
 
     private fun src(n: String) = listOf(File("src/main/java/com/sojib/matraki/$n"), File("app/src/main/java/com/sojib/matraki/$n")).first { it.exists() }.readText()
@@ -127,7 +127,7 @@ class V321Test {
     // ------------------------------------------------------------------ backup
     @Test fun backupRoundTripAndMerge() {
         val prefs = linkedMapOf<String, Any?>("theme" to "mukti71", "height" to 115, "bangla_digits" to false, "ai_stamp" to 5L, "dict_stamp" to 7L,
-            "big" to 123456789012L, "ratio" to 0.75f, "enabled_modes" to setOf("PHONETIC", "ENGLISH"), "snippets" to "addr\tবাসা ১২\u0001hi\tহ্যালো",
+            "big" to 123456789012L, "ratio" to 0.75f, "modes" to setOf("PHONETIC", "ENGLISH"), "snippets" to "addr\tবাসা ১২\u0001hi\tহ্যালো",
             "me_name" to "সজীব", "groq_key" to "gsk_secret123", "clips" to "x", "bg_image" to true, "otp_seen" to "1", "upd_feed" to "{}", "upd_auto" to true,
             "voice_custom_vocab" to "ChatGPT = চ্যাট জিপিটি")
         val files = mapOf("user_bn.txt" to "আমি\t5\nতুমি\t2", "user_bn_bg.txt" to "আমি\tভালো\t3", "phonetic_memory.txt" to "ami\tআমি", MatraAi.PERSONAL to "#matraki-ai 1\nক\tখ\t1.50", "evil.txt" to "x")
@@ -136,7 +136,8 @@ class V321Test {
         for (k in listOf("\"clips\"", "\"bg_image\"", "\"otp_seen\"", "\"upd_feed\"", "evil.txt", "\"ai_stamp\"")) assertFalse(k, txt.contains(k))
         val d = Backup.parse(txt)
         assertEquals("mukti71", d.prefs["theme"]); assertEquals(115, d.prefs["height"]); assertEquals(false, d.prefs["bangla_digits"])
-        assertEquals(123456789012L, d.prefs["big"]); assertEquals(0.75f, d.prefs["ratio"]); assertEquals(setOf("PHONETIC", "ENGLISH"), d.prefs["enabled_modes"])
+        assertFalse(d.prefs.containsKey("big")); assertFalse(d.prefs.containsKey("ratio")); assertFalse(d.prefs.containsKey("me_name")) // v4.7 allowlist + me_* never exported
+        assertEquals(setOf("PHONETIC", "ENGLISH"), d.prefs["modes"])
         assertEquals(prefs["snippets"], d.prefs["snippets"]); assertEquals(true, d.prefs["upd_auto"])
         assertEquals(files - "evil.txt", d.files)
         assertEquals("3.21", d.appVersion)
@@ -150,7 +151,8 @@ class V321Test {
         }
         // v1 files (v3.20 and earlier) still restore
         val v1 = Backup.parse("{\"app\":\"MatraKi\",\"version\":1,\"prefs\":{\"theme\":\"paper\",\"height\":100,\"x\":{\"long\":5}},\"files\":{\"user_en.txt\":\"hi\\t3\"}}")
-        assertEquals("paper", v1.prefs["theme"]); assertEquals(5L, v1.prefs["x"]); assertEquals("hi\t3", v1.files["user_en.txt"])
+        assertEquals("paper", v1.prefs["theme"]); assertFalse(v1.prefs.containsKey("x")) // unknown keys skipped, restore still works
+        assertEquals("hi\t3", v1.files["user_en.txt"])
         // merge: this phone's settings stay, missing ones and words are added, shortcuts and voice words united
         val cur = mapOf<String, Any?>("theme" to "paper", "snippets" to "addr\tনতুন ঠিকানা", "me_name" to "", "voice_custom_vocab" to "Gemini = জেমিনি")
         val curFiles = mapOf("user_bn.txt" to "আমি\t9\nসে\t-1", "phonetic_memory.txt" to "ami\tআমী")
@@ -158,7 +160,7 @@ class V321Test {
         assertFalse(plan.prefs.containsKey("theme"))
         assertEquals(115, plan.prefs["height"])
         assertEquals("addr\tনতুন ঠিকানা\u0001hi\tহ্যালো", plan.prefs["snippets"])
-        assertEquals("সজীব", plan.prefs["me_name"])
+        assertFalse(plan.prefs.containsKey("me_name")) // legacy me_* never restored (v4.7)
         assertEquals("Gemini = জেমিনি\nChatGPT = চ্যাট জিপিটি", plan.prefs["voice_custom_vocab"])
         val bn = plan.files["user_bn.txt"]!!.lines()
         assertTrue(bn.contains("আমি\t9")); assertTrue(bn.contains("তুমি\t2")); assertTrue(bn.contains("সে\t-1"))

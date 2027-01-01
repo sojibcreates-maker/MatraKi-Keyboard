@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.security.MessageDigest
 
 /**
  * v3.8 Whisper voice typing (Wispr-Flow style): MatraKi records 16 kHz mono PCM16 into a WAV in cacheDir,
@@ -189,11 +190,18 @@ object Groq {
         return c
     }
 
-    // v3.13: small LRU of cleanup results (same words → no second request) and a back-off after HTTP 429
+    // v3.13: small LRU of cleanup results (same words → no second request) and a back-off after HTTP 429.
+    // The back-off is per API key (keyed by its SHA-256, never the key itself): the built-in key hitting its
+    // limit must not block the user's own key, or the other way round.
     private val cleanCache = NetCache<String>(24)
-    private val backoff = Backoff()
-    /** True while Groq asked us to slow down (HTTP 429): the caller keeps the phone recognizer's text. */
-    val rateLimited get() = backoff.active()
+    private val backoffs = LinkedHashMap<String, Backoff>()
+    private fun backoffFor(key: String): Backoff = synchronized(backoffs) {
+        val h = MessageDigest.getInstance("SHA-256").digest(key.trim().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        backoffs[h] ?: Backoff().also { if (backoffs.size >= 8) backoffs.clear(); backoffs[h] = it }
+    }
+    /** True while Groq asked us to slow down (HTTP 429) on any key: the caller keeps the phone recognizer's text. */
+    val rateLimited get() = synchronized(backoffs) { backoffs.values.any { it.active() } }
 
     private fun fail(c: java.net.HttpURLConnection, code: Int): GroqError {
         val body = runCatching { c.errorStream?.bufferedReader()?.readText() ?: "" }.getOrDefault("")
@@ -255,6 +263,7 @@ object Groq {
 
     /** Chat-completions tidy-up; returns null on any failure so the caller keeps the raw transcript. */
     fun cleanup(key: String, text: String, ctx: VoiceText.Ctx? = null): String? {
+        val backoff = backoffFor(key)
         if (backoff.active()) return null
         val ck = VoiceText.userMessage(text, ctx)
         cleanCache.get(ck)?.let { return it }
@@ -262,7 +271,9 @@ object Groq {
             try {
                 val out = chat(key, model, ck, text.length)
                 backoff.ok()
-                return VoiceText.acceptCleanup(text, out, ctx)?.also { cleanCache.put(ck, it) }
+                val accepted = VoiceText.acceptCleanup(text, out, ctx)
+                if (accepted != null) { cleanCache.put(ck, accepted); return accepted }
+                // the primary's output was rejected by the safety check: try the fallback model before giving up
             } catch (e: GroqError) {
                 if (e.kind == GroqError.Kind.RATE) { backoff.hit(); return null }
                 // model unavailable for this key → try the fallback; anything else → raw transcript
@@ -350,12 +361,13 @@ class VoiceRecorder(private val dir: File, private val silenceMs: Int, private v
         val frame = Wav.RATE / 10 // 100 ms
         val buf = ShortArray(frame)
         var floor = -1.0; var quietMs = 0; var frames = 0
+        var failed = false
         try {
             f.outputStream().buffered(64 * 1024).use { out ->
                 out.write(ByteArray(Wav.HEADER))
                 while (running) {
                     val n = r.read(buf, 0, frame)
-                    if (n <= 0) { if (n < 0) break else continue }
+                    if (n <= 0) { if (n < 0) { failed = true; break } else continue }
                     out.write(Wav.pcmBytes(buf, n))
                     var sum = 0.0
                     for (i in 0 until n) { val v = buf[i].toDouble(); sum += v * v }
@@ -384,17 +396,35 @@ class VoiceRecorder(private val dir: File, private val silenceMs: Int, private v
                     if (reason != null) { main.post { if (running) onAuto(reason) }; while (running) Thread.sleep(20) }
                 }
             }
-        } catch (_: Exception) { }
+        } catch (_: Exception) { failed = true }
+        // A read/write error (mic taken, storage full…) must not leave the panel listening forever with the
+        // mic held: hand over like a normal auto-stop — finish with what was recorded, or «nothing heard».
+        // The running check inside the post keeps a ✓/✕ that raced us from being overridden.
+        if (failed && running) {
+            val reason = if (heard) Reason.SILENCE else Reason.NO_SPEECH
+            main.post { if (running) onAuto(reason) }
+        }
     }
 
     /** Stops and returns the finished WAV, or null when nothing usable was recorded. */
     fun stop(): File? {
         running = false
         try { rec?.stop() } catch (_: Exception) {}
-        try { thread?.join(1500) } catch (_: Exception) {}
+        // Release before joining: release is what unblocks a reader stuck in read(). The join is short
+        // because stop() runs on the main thread (finish/cancel/onDestroy) — a stuck reader must not ANR;
+        // if it is still alive after that, the file is discarded rather than uploaded half-written.
         try { rec?.release() } catch (_: Exception) {}
         rec = null
+        val t = thread
+        if (t != null) {
+            val deadline = android.os.SystemClock.elapsedRealtime() + 1500
+            while (t.isAlive && android.os.SystemClock.elapsedRealtime() < deadline) {
+                try { t.join(100) } catch (_: Exception) { break }
+            }
+        }
         val f = file ?: return null
+        if (t != null && t.isAlive) { f.delete(); return null }
+        thread = null
         if (!heard || !f.exists() || f.length() < Wav.HEADER + Wav.RATE / 2) { f.delete(); return null } // < 0.25 s
         return try { Wav.finalize(f); f } catch (_: Exception) { f.delete(); null }
     }

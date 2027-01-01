@@ -1,12 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v4.2 (Android 12+): «আমার তথ্য» is left out of cloud backup and of phone-to-phone transfer -->
+<!-- Android 12+: same exclusions as backup_rules.xml, for cloud backup and phone-to-phone transfer. -->
+<!-- Everything personal stays out: the main prefs file (Groq key, clipboard, pins, OTP codes, snippets,
+     voice words, legacy me_* fields), the sealed info file, learned words/pairs/recency, remembered
+     spellings, the AI learning, the photo-theme picture and the crash log. Moving to a new phone is what
+     the in-app backup file (.matraki) is for. The offline voice model (~40 MB) and update APKs are
+     downloaded again when needed. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="matraki.xml" />
         <exclude domain="sharedpref" path="matraki_info.xml" />
+        <exclude domain="file" path="user_bn.txt" />
+        <exclude domain="file" path="user_en.txt" />
+        <exclude domain="file" path="user_bn_bg.txt" />
+        <exclude domain="file" path="user_en_bg.txt" />
+        <exclude domain="file" path="user_bn_seen.txt" />
+        <exclude domain="file" path="user_en_seen.txt" />
+        <exclude domain="file" path="phonetic_memory.txt" />
+        <exclude domain="file" path="ai_personal.txt" />
+        <exclude domain="file" path="kb_bg.jpg" />
+        <exclude domain="file" path="crash_last.txt" />
         <exclude domain="file" path="tinyasr/" />
+        <exclude domain="file" path="updates/" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="matraki.xml" />
         <exclude domain="sharedpref" path="matraki_info.xml" />
+        <exclude domain="file" path="user_bn.txt" />
+        <exclude domain="file" path="user_en.txt" />
+        <exclude domain="file" path="user_bn_bg.txt" />
+        <exclude domain="file" path="user_en_bg.txt" />
+        <exclude domain="file" path="user_bn_seen.txt" />
+        <exclude domain="file" path="user_en_seen.txt" />
+        <exclude domain="file" path="phonetic_memory.txt" />
+        <exclude domain="file" path="ai_personal.txt" />
+        <exclude domain="file" path="kb_bg.jpg" />
+        <exclude domain="file" path="crash_last.txt" />
         <exclude domain="file" path="tinyasr/" />
+        <exclude domain="file" path="updates/" />
     </device-transfer>
 </data-extraction-rules>

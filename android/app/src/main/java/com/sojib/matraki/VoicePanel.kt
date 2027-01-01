@@ -176,14 +176,15 @@ class VoicePanel(ctx: Context, private val th: Theme, height: Int, private val b
  * a short Bangla explanation, then the system microphone prompt, then it closes and the user taps the mic again.
  */
 class MicPermissionActivity : Activity() {
+    private var dialog: AlertDialog? = null
     private val en get() = Prefs(this).uiEnglish
     private fun L(bn: String, e: String) = if (en) e else bn
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { finish(); return }
-        if (savedInstanceState != null) return
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        // also after a rotation (savedInstanceState != null): show the explanation again instead of a blank stuck activity
+        dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L("মাইক্রোফোনের অনুমতি", "Microphone permission"))
             .setMessage(L("কিবোর্ডের ভেতরেই বলে লিখতে মাত্রা-কী-কে মাইক্রোফোন ব্যবহারের অনুমতি দিন।\n\nমাইক শুধু তখনই চালু হয় যখন আপনি কিবোর্ডের মাইক বোতাম চাপেন। বাংলা কথা ফোনের নিজের ভয়েস সার্ভিস (Google) লেখে; ইংরেজি রেকর্ডিং Groq-এ (Whisper AI) যায়, তারপর ফোন থেকে মুছে যায়। কোনো সেটআপ লাগবে না।",
                 "To type by voice right inside the keyboard, allow MatraKi to use the microphone.\n\nThe mic only turns on when you tap the keyboard's mic button. Bangla speech is written by your phone's own voice service (Google); English recordings go to Groq (Whisper AI), then are deleted from the phone. No setup needed."))
@@ -192,6 +193,8 @@ class MicPermissionActivity : Activity() {
             .setOnCancelListener { done() }
             .show()
     }
+
+    override fun onDestroy() { dialog?.dismiss(); dialog = null; super.onDestroy() }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)

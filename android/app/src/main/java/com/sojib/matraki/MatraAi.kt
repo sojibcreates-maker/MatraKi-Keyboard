@@ -212,7 +212,7 @@ class AiPersonal(private val file: File?) {
     }
 
     @Synchronized fun load(tok: MtkTokenizer) {
-        rows.clear(); rowTotal.clear()
+        rows.clear(); rowTotal.clear(); dirty = false; updates = 0
         val f = file ?: return
         if (!f.exists()) return
         try {
@@ -457,6 +457,19 @@ class MatraAi(private val load: () -> ByteBuffer, personalFile: File?) {
     }
 
     fun clearPersonal() { personal.clear(); synchronized(lock) { root = null; rootKey = null; nodes.clear() } }
+
+    /**
+     * Re-reads ai_personal.txt now (after a backup restore replaced it) and drops every cached prediction, so
+     * stale learning can neither be shown nor be written back over the restored file by a pending save.
+     * When the model is not loaded yet there is nothing cached and nothing pending: [ensureLoaded] reads the
+     * restored file on first use.
+     */
+    fun reloadPersonal() {
+        synchronized(lock) {
+            lm?.let { personal.load(it.tok) }
+            root = null; rootKey = null; nodes.clear(); ctxState = null; ctxToks = IntArray(0)
+        }
+    }
 
     private inline fun topK(a: FloatArray, k: Int, ok: (Int) -> Boolean): List<Int> {
         val idx = IntArray(k) { -1 }; val sc = FloatArray(k) { Float.NEGATIVE_INFINITY }

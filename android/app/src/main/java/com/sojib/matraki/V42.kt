@@ -34,7 +34,9 @@ object InfoCodec {
             val m = o as? Map<*, *> ?: continue
             val t = InfoType.of(m["t"] as? String) ?: continue
             val v = (m["v"] as? String)?.trim().orEmpty(); if (v.isEmpty()) continue
-            out.add(InfoEntry((m["id"] as? String).orEmpty().ifEmpty { "e${out.size}" }, t, (m["l"] as? String).orEmpty().trim(), v))
+            var id = (m["id"] as? String).orEmpty().ifEmpty { "e${out.size}" }
+            if (out.any { it.id == id }) { var n = out.size; do { id = newId(System.currentTimeMillis(), n++) } while (out.any { it.id == id }) } // ids must stay unique for edit/delete
+            out.add(InfoEntry(id, t, (m["l"] as? String).orEmpty().trim(), v))
             if (out.size >= MAX) break
         }
         return out

@@ -6,6 +6,7 @@ package com.sojib.matraki
  * æ → ু (রু), ø → ্ল, ÿ → ক্ষ and Ö → ্র. The reordering (pre-base kars ি ে ৈ typed before their consonant cluster,
  * the reph © typed after it, ো/ৌ split into two glyphs) is MatraKi's own.
  * Unicode output uses the decomposed nukta forms (য + ়) like the keyboard's dictionary.
+ * Glyph readings checked against real SutonnyMJ text: ² = ক্ষ্ম (লক্ষ্মী = j²x), è = ণ-fola (হ্ণ = nè, ক্ষ্ণ = ¶è).
  */
 object Bijoy {
     private const val H = '\u09CD'      // হসন্ত
@@ -32,7 +33,7 @@ object Bijoy {
         "\u00A3" to "\u09CD\u09AD\u09CD\u09B0", "\u00A4" to "\u09AE\u09CD", "\u00A5" to "\u09CD\u09AE", "\u00A6" to "\u09CD\u09AC",
         "\u00A7" to "\u09CD\u09AE", "\u00A8" to "\u09CD\u09AF", "\u00A9" to "\u09B0\u09CD", "\u00AA" to "\u09CD\u09B0", "\u00AB" to "\u09CD\u09B0",
         "\u00AC" to "\u09CD\u09B2", "\u00AD" to "\u09CD\u09B2", "\u00AE" to "\u09B7\u09CD", "\u00AF" to "\u09B8\u09CD",
-        "\u00B0" to "\u0995\u09CD\u0995", "\u00B1" to "\u0995\u09CD\u099F", "\u00B2" to "\u0995\u09CD\u09B7\u09CD\u09A3",
+        "\u00B0" to "\u0995\u09CD\u0995", "\u00B1" to "\u0995\u09CD\u099F", "\u00B2" to "\u0995\u09CD\u09B7\u09CD\u09AE",
         "\u00B3" to "\u0995\u09CD\u09A4", "\u00B4" to "\u0995\u09CD\u09AE", "\u00B5" to "\u0995\u09CD\u09B0", "\u00B6" to "\u0995\u09CD\u09B7",
         "\u00B7" to "\u0995\u09CD\u09B8", "\u00B8" to "\u0997\u09C1", "\u00B9" to "\u099C\u09CD\u099E", "\u00BA" to "\u0997\u09CD\u09A6",
         "\u00BB" to "\u0997\u09CD\u09A7", "\u00BC" to "\u0999\u09CD\u0995", "\u00BD" to "\u0999\u09CD\u0997", "\u00BE" to "\u099C\u09CD\u099C",
@@ -45,7 +46,7 @@ object Bijoy {
         "\u00D9" to "\u09A6\u09CD\u09AE", "\u00DA" to "\u09A8\u09CD\u09A0", "\u00DB" to "\u09A8\u09CD\u09A1", "\u00DC" to "\u09A8\u09CD\u09A7",
         "\u00DD" to "\u09A8\u09CD\u09B8", "\u00DE" to "\u09AA\u09CD\u099F", "\u00DF" to "\u09AA\u09CD\u09A4", "\u00E0" to "\u09AA\u09CD\u09AA",
         "\u00E1" to "\u09AA\u09CD\u09B8", "\u00E2" to "\u09AC\u09CD\u099C", "\u00E3" to "\u09AC\u09CD\u09A6", "\u00E4" to "\u09AC\u09CD\u09A7",
-        "\u00E5" to "\u09AD\u09CD\u09B0", "\u00E6" to "\u09C1", "\u00E7" to "\u09AE\u09CD\u09AB", "\u00E8" to "\u09CD\u09A8",
+        "\u00E5" to "\u09AD\u09CD\u09B0", "\u00E6" to "\u09C1", "\u00E7" to "\u09AE\u09CD\u09AB", "\u00E8" to "\u09CD\u09A3",
         "\u00E9" to "\u09B2\u09CD\u0995", "\u00EA" to "\u09B2\u09CD\u0997", "\u00EB" to "\u09B2\u09CD\u099F", "\u00EC" to "\u09B2\u09CD\u09A1",
         "\u00ED" to "\u09B2\u09CD\u09AA", "\u00EE" to "\u09B2\u09CD\u09AB", "\u00EF" to "\u09B6\u09C1", "\u00F0" to "\u09B6\u09CD\u099A",
         "\u00F1" to "\u09B6\u09CD\u099B", "\u00F2" to "\u09B7\u09CD\u09A3", "\u00F3" to "\u09B7\u09CD\u099F", "\u00F4" to "\u09B7\u09CD\u09A0",
@@ -61,7 +62,7 @@ object Bijoy {
     private val rev: Map<String, String> = linkedMapOf(
         "\u0964" to "|", "\u2018" to "\u00D4", "\u2019" to "\u00D5", "\u201C" to "\u00D2", "\u201D" to "\u00D3",
         "\u09CD\u09B0\u09CD\u09AF" to "\u00AA\u00A8", "\u09AE\u09CD\u09AA\u09CD\u09B0" to "\u00A4c\u00D6", "\u09B0\u200C\u09CD\u09AF" to "i\u00A8",
-        "\u0995\u09CD\u09B7\u09CD\u09AE" to "\u00B2", "\u0995\u09CD\u0995" to "\u00B0", "\u0995\u09CD\u099F" to "\u00B1",
+        "\u0995\u09CD\u09B7\u09CD\u09AE" to "\u00B2", "\u0995\u09CD\u09B7\u09CD\u09A3" to "\u00B6\u00E8", "\u0995\u09CD\u0995" to "\u00B0", "\u0995\u09CD\u099F" to "\u00B1",
         "\u0995\u09CD\u09A4" to "\u00B3", "\u0995\u09CD\u09AC" to "K\u00A1", "\u09B8\u09CD\u0995\u09CD\u09B0" to "\u00AF\u0152",
         "\u0995\u09CD\u09B0" to "\u00B5", "\u0995\u09CD\u09B2" to "K\u00AC", "\u0995\u09CD\u09B7" to "\u00FF", "\u0995\u09CD\u09B8" to "\u00B7",
         "\u0997\u09C1" to "\u00B8", "\u0997\u09CD\u09A7" to "\u00BB", "\u0997\u09CD\u09A8" to "M\u0153", "\u0997\u09CD\u09AE" to "M\u00A5",
@@ -72,7 +73,7 @@ object Bijoy {
         "\u099C\u09CD\u099C" to "\u00BE", "\u099C\u09CD\u099D" to "\u00C0", "\u099C\u09CD\u099E" to "\u00C1", "\u099C\u09CD\u09AC" to "R\u00A1",
         "\u099E\u09CD\u099A" to "\u00C2", "\u099E\u09CD\u099B" to "\u00C3", "\u099E\u09CD\u099C" to "\u00C4", "\u099E\u09CD\u099D" to "\u00C5",
         "\u099F\u09CD\u099F" to "\u00C6", "\u099F\u09CD\u09AC" to "U\u00A1", "\u099F\u09CD\u09AE" to "U\u00A5", "\u09A1\u09CD\u09A1" to "\u00C7",
-        "\u09A3\u09CD\u099F" to "\u00C8", "\u09A3\u09CD\u09A0" to "\u00C9", "\u09A8\u09CD\u09B8" to "\u00DD", "\u09A3\u09CD\u09A1" to "\u00CA",
+        "\u09A3\u09CD\u099F" to "\u00C8", "\u09A3\u09CD\u09A3" to "Y\u00E8", "\u09A3\u09CD\u09A0" to "\u00C9", "\u09A8\u09CD\u09B8" to "\u00DD", "\u09A3\u09CD\u09A1" to "\u00CA",
         "\u09A8\u09CD\u09A4\u09C1" to "\u0161\u2018", "\u09A3\u09CD\u09AC" to "Y^", "\u09A4\u09CD\u09A4\u09CD\u09AC" to "\u00CB\u00A1",
         "\u09A4\u09CD\u09A4" to "\u00CB", "\u09A4\u09CD\u09A5" to "\u00CC", "\u09A4\u09CD\u09A8" to "Z\u0153", "\u09A4\u09CD\u09AE" to "Z\u00A5",
         "\u09A8\u09CD\u09A4\u09CD\u09AC" to "\u0161\u2014\u00A1", "\u09A4\u09CD\u09AC" to "Z\u00A1", "\u09A5\u09CD\u09AC" to "_\u00A1",
@@ -131,13 +132,42 @@ object Bijoy {
     private fun isKar(c: Char) = isPreKar(c) || isPostKar(c)
     private fun isSign(c: Char) = c == '\u0981' || c == '\u0982' || c == '\u0983'
 
-    /** Looks like Bijoy text: Latin letters only, with the typical kar/juktakkhor letters (v w x y ‡ † …). */
+    // ordinary English words full of kar-looking letters (v w x y z) that are not Bijoy
+    private val englishWords = setOf(
+        "yes", "no", "wow", "sorry", "my", "very", "happy", "family", "hello", "thanks", "thank", "you", "please",
+        "ok", "okay", "bye", "good", "morning", "night", "love", "way", "away", "why", "how", "what", "when", "where",
+        "who", "this", "that", "the", "and", "for", "are", "was", "with", "have", "will", "your", "yours", "welcome",
+        "yellow", "window", "yesterday", "today", "tomorrow", "birthday", "xyz", "lol", "omg", "haha", "hmm", "yeah",
+        "yep", "nope", "wax", "cow", "new", "now", "few", "saw", "law", "own", "two", "six", "fix", "box", "next",
+        "text", "every", "over", "ever", "never", "always", "really", "only", "any", "many", "day", "may", "say",
+        "try", "buy", "guy", "boy", "toy", "joy", "key", "eye", "wowy", "yoyo"
+    )
+
+    /**
+     * Looks like Bijoy text: no Bangla, and enough kar letters (v w x y z), Bijoy-only glyphs (‡ † ¨ ¶ ÿ …)
+     * or Bijoy punctuation (_ ` ~ |) that ordinary English ("very happy", "my family", "wow") does not pass.
+     * A non-Latin glyph counts double; a Latin-1 letter (é in "café") only single, since è/é/ÿ are also glyphs.
+     */
     fun looksBijoy(s: String): Boolean {
         if (s.any { it in '\u0980'..'\u09FF' }) return false
-        val letters = s.count { it.isLetter() || it.code in 0x80..0x2122 }
+        var ascii = 0; var glyphs = 0; var score = 0
+        for (c in s) {
+            when {
+                c in 'a'..'z' -> { ascii++; if (c in "vwxyz") score++ }
+                c in 'A'..'Z' -> ascii++
+                c.code in 0xA1..0xBF || (c.code in 0xD0..0xDF && c != '\u00D7') ||
+                    c in "\u2021\u2020\u02C6\u2030\u0160\u2039\u0152\u0161\u203A\u0153\u0178\u2022\u2026" -> { glyphs++; score += 2 }
+                c.code in 0xC0..0xCF || c.code in 0xE0..0xFF -> { glyphs++; score++ }
+                c in "_`~|" -> score++
+            }
+        }
+        val letters = ascii + glyphs
         if (letters < 2) return false
-        val marks = s.count { it in "vwxy\u2021\u2020\u00A8\u00A9\u00AA\u00D6\u2026|" }
-        return marks * 6 >= letters
+        if (glyphs == 0) {
+            val words = s.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+            if (words.isNotEmpty() && words.all { it in englishWords }) return false
+        }
+        return score * 20 >= letters * 7
     }
 
     /** End index (exclusive) of the consonant cluster starting at i: C(়)(্C(়))* */
@@ -172,6 +202,9 @@ object Bijoy {
         }
         // half-forms followed by a phala glyph («¤» ম্ + «ú» ্প) give a double হসন্ত
         run { var k = m.indexOf("\u09CD\u09CD"); while (k >= 0) { m.deleteCharAt(k); k = m.indexOf("\u09CD\u09CD") } }
+        // «&» is a plain explicit হসন্ত: the ZWNJ in its glyph value would block conjunct formation
+        // (অ্যাপ → অ্‌যাপ) and stop pre-kar reordering at the first consonant (বিঘ্নিত → বিঘি্‌নত)
+        run { var k = m.indexOf("\u09CD\u200C"); while (k >= 0) { m.deleteCharAt(k + 1); k = m.indexOf("\u09CD\u200C", k) } }
         // pre-base kars: move after the consonant cluster (keeping ঁ after the kar), ে+া → ো, ে+ৗ → ৌ
         val a = StringBuilder(m.length)
         i = 0

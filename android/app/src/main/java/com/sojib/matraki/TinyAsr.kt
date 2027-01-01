@@ -77,6 +77,10 @@ object TinyModel {
         return File(d, MARK).exists() && PARTS.all { File(d, it.name).length() == it.size }
     }
 
+    /** The files look right by size but the native load failed (damaged in place): drop the marker so «ready»
+     *  turns false and the next download re-checks every SHA-256 and replaces only the bad file. */
+    fun invalidate(ctx: Context) { runCatching { File(dir(ctx), MARK).delete() } }
+
     fun remove(ctx: Context): Boolean {
         TinyEngine.unload()
         val d = dir(ctx)
@@ -110,15 +114,17 @@ object TinyModel {
     private val watchers = java.util.concurrent.CopyOnWriteArrayList<Watcher>()
     @Volatile var running = false; private set
     @Volatile private var cancel = false
+    @Volatile private var activeConn: HttpURLConnection? = null
     @Volatile var done = 0L; private set
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     fun watch(w: Watcher) { watchers.addIfAbsent(w) }
     fun unwatch(w: Watcher) { watchers.remove(w) }
-    fun cancel() { cancel = true }
+    /** Stop now: flag it and drop the live connection, so a stalled read doesn't wait out its timeout. */
+    fun cancel() { cancel = true; runCatching { activeConn?.disconnect() } }
 
     /** Starts the download in the background (no-op when one is running or the model is ready). */
-    fun start(ctx: Context): Boolean {
+    @Synchronized fun start(ctx: Context): Boolean {
         val app = ctx.applicationContext
         if (running) return true
         if (ready(app)) { main.post { watchers.forEach { it.finished(Result.OK) } }; return false }
@@ -135,24 +141,37 @@ object TinyModel {
     /** Blocking download of every part (resumes a cut .part file with an HTTP Range request). */
     fun downloadAll(ctx: Context, onProgress: ((Long, Long) -> Unit)? = null): Result {
         val d = dir(ctx); d.mkdirs()
-        if (d.usableSpace < downloadBytes + diskBytes + 8_000_000L) return Result.NO_SPACE
+        // only the space still missing: resuming a nearly-complete .part must not demand the full ~86 MB again
+        var need = 8_000_000L
+        for (p in PARTS) {
+            if (File(d, p.name).length() == p.size) continue
+            val part = File(d, p.gz + ".part")
+            val have = if (part.exists()) part.length().coerceAtMost(p.gzSize) else 0L
+            need += (p.gzSize - have) + p.size
+        }
+        if (d.usableSpace < need) return Result.NO_SPACE
         File(d, MARK).delete()
         var base = 0L
         val total = downloadBytes
         for (p in PARTS) {
+            if (cancel) return Result.CANCELLED
             val out = File(d, p.name)
             if (out.length() == p.size && FileInputStream(out).use { sha256(it) } == p.sha) { base += p.gzSize; continue }
+            if (cancel) return Result.CANCELLED
             val r = fetch(p, File(d, p.gz + ".part")) { n ->
                 done = base + n
                 onProgress?.invoke(done, total)
                 main.post { watchers.forEach { it.progress(done, total) } }
             }
             if (r != Result.OK) return r
+            if (cancel) return Result.CANCELLED
             val u = unpack(File(d, p.gz + ".part"), out, p)
             if (u != Result.OK) return u
+            if (cancel) return Result.CANCELLED
             File(d, p.gz + ".part").delete()
             base += p.gzSize
         }
+        if (cancel) return Result.CANCELLED
         File(d, MARK).writeText("tinyasr bn $REV\n")
         return Result.OK
     }
@@ -160,47 +179,67 @@ object TinyModel {
     private fun fetch(p: Part, part: File, progress: (Long) -> Unit): Result {
         var have = if (part.exists()) part.length() else 0L
         if (have > p.gzSize) { part.delete(); have = 0 }
-        if (have == p.gzSize) return if (FileInputStream(part).use { sha256(it) } == p.gzSha) Result.OK else { part.delete(); Result.BAD_SHA }
+        if (have == p.gzSize) {
+            if (cancel) return Result.CANCELLED
+            return if (FileInputStream(part).use { sha256(it) } == p.gzSha) Result.OK else { part.delete(); Result.BAD_SHA }
+        }
         var redirects = 0
+        var restarts = 0
         var url = URL(p.url)
         while (true) {
             if (cancel) return Result.CANCELLED
-            val c = try { url.openConnection() as HttpURLConnection } catch (_: Exception) { return Result.NO_NET }
+            val c = try { url.openConnection() as HttpURLConnection } catch (_: Exception) { return if (cancel) Result.CANCELLED else Result.NO_NET }
             try {
+                activeConn = c
                 c.connectTimeout = 20_000; c.readTimeout = 30_000; c.instanceFollowRedirects = false
                 c.setRequestProperty("User-Agent", "MatraKi-Android")
                 if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
-                val code = try { c.responseCode } catch (_: java.io.IOException) { return Result.NO_NET }
+                val code = try { c.responseCode } catch (_: java.io.IOException) { return if (cancel) Result.CANCELLED else Result.NO_NET }
                 if (code in 300..399) {
                     val loc = c.getHeaderField("Location") ?: return Result.HTTP
                     if (++redirects > 8) return Result.HTTP
-                    url = URL(url, loc); continue
+                    val next = URL(url, loc)
+                    if (url.protocol == "https" && next.protocol != "https") return Result.HTTP // never downgrade (SHA still protects, but don't go there)
+                    url = next; continue
                 }
                 if (code == 416) { part.delete(); have = 0; if (++redirects > 8) return Result.HTTP; url = URL(p.url); continue }
                 if (code != 200 && code != 206) return Result.HTTP
-                val append = code == 206 && have > 0
-                if (!append) have = 0
-                c.inputStream.use { inp ->
-                    FileOutputStream(part, append).use { o ->
-                        val buf = ByteArray(1 shl 16)
-                        var n = have
-                        var last = 0L
-                        while (true) {
-                            if (cancel) return Result.CANCELLED
-                            val k = try { inp.read(buf) } catch (_: java.io.IOException) { return Result.NO_NET }
-                            if (k < 0) break
-                            o.write(buf, 0, k); n += k
-                            if (n > p.gzSize) { o.close(); part.delete(); return Result.BAD_SIZE }
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - last > 200) { last = now; progress(n) }
-                        }
-                        progress(n)
+                if (code == 206) {
+                    // a resume must start exactly where the .part ends, else appending corrupts it: restart this part in the same run
+                    val range = c.getHeaderField("Content-Range")
+                    val startAt = range?.substringAfter("bytes ", "")?.substringBefore('-')?.trim()?.toLongOrNull()
+                    val total = range?.substringAfter('/', "")?.trim()?.toLongOrNull()
+                    if (startAt != have || (total != null && total != p.gzSize)) {
+                        if (++restarts > 2) return Result.HTTP
+                        part.delete(); have = 0; url = URL(p.url); continue
                     }
                 }
+                val append = code == 206 && have > 0
+                if (!append) have = 0
+                try {
+                    c.inputStream.use { inp ->
+                        FileOutputStream(part, append).use { o ->
+                            val buf = ByteArray(1 shl 16)
+                            var n = have
+                            var last = 0L
+                            while (true) {
+                                if (cancel) return Result.CANCELLED
+                                val k = try { inp.read(buf) } catch (_: java.io.IOException) { return if (cancel) Result.CANCELLED else Result.NO_NET }
+                                if (k < 0) break
+                                o.write(buf, 0, k); n += k
+                                if (n > p.gzSize) { o.close(); part.delete(); return Result.BAD_SIZE }
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - last > 200) { last = now; progress(n) }
+                            }
+                            progress(n)
+                        }
+                    }
+                } catch (_: java.io.IOException) { return if (cancel) Result.CANCELLED else Result.IO } // e.g. storage full writing the .part (kept, so it resumes)
+                if (cancel) return Result.CANCELLED
                 if (part.length() != p.gzSize) return if (part.length() < p.gzSize) Result.NO_NET else { part.delete(); Result.BAD_SIZE }
                 if (FileInputStream(part).use { sha256(it) } != p.gzSha) { part.delete(); return Result.BAD_SHA }
                 return Result.OK
-            } finally { c.disconnect() }
+            } finally { if (activeConn === c) activeConn = null; c.disconnect() }
         }
     }
 
@@ -210,19 +249,28 @@ object TinyModel {
         return try {
             val md = MessageDigest.getInstance("SHA-256")
             var n = 0L
+            var cancelled = false
             GZIPInputStream(FileInputStream(gz), 1 shl 16).use { i ->
                 FileOutputStream(tmp).use { o ->
                     val buf = ByteArray(1 shl 16)
-                    while (true) { val k = i.read(buf); if (k < 0) break; md.update(buf, 0, k); o.write(buf, 0, k); n += k; if (n > p.size) break }
+                    while (true) {
+                        if (cancel) { cancelled = true; break }
+                        val k = i.read(buf); if (k < 0) break; md.update(buf, 0, k); o.write(buf, 0, k); n += k; if (n > p.size) break
+                    }
                 }
             }
+            if (cancelled) { tmp.delete(); return Result.CANCELLED }
             when {
                 n != p.size -> { tmp.delete(); gz.delete(); Result.BAD_SIZE }
                 hex(md.digest()) != p.sha -> { tmp.delete(); gz.delete(); Result.BAD_SHA }
                 !tmp.renameTo(out) -> { tmp.delete(); Result.IO }
                 else -> Result.OK
             }
-        } catch (_: java.io.IOException) { tmp.delete(); gz.delete(); Result.IO }
+        } catch (_: java.io.IOException) {
+            // keep the .part: its SHA was already checked, so this is a transient write failure (storage full…)
+            // and the next run can unpack again without a full re-download. Size/SHA mismatch above still deletes it.
+            tmp.delete(); Result.IO
+        }
     }
 }
 
@@ -236,7 +284,9 @@ object TinyEngine {
     @Volatile private var threads = 1
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
-    @Volatile var sessions = 0; private set
+    // atomic: started on the main thread, ended on the worker; a lost update could free the models under a live session
+    private val sessionCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val sessions get() = sessionCount.get()
 
     @Synchronized fun worker(): Handler {
         handler?.let { return it }
@@ -245,7 +295,7 @@ object TinyEngine {
         return Handler(t.looper).also { handler = it }
     }
 
-    private val idle = Runnable { if (sessions == 0) freeNow() }
+    private val idle = Runnable { if (sessionCount.get() == 0) freeNow() }
 
     /** On the worker thread: the models handle (loads them if needed); 0 with [lastError] when they can't be loaded. */
     fun modelsOnWorker(ctx: Context): Long {
@@ -256,25 +306,39 @@ object TinyEngine {
         val big = runCatching { TinyAsrNative.nativePinBigCores() }.getOrDefault(0)
         threads = if (big > 0) big.coerceAtMost(4) else 2.coerceAtMost(Runtime.getRuntime().availableProcessors())
         val t0 = SystemClock.elapsedRealtime()
-        val m = TinyAsrNative.nativeLoad(TinyModel.file(ctx, TinyModel.ASR).path, TinyModel.file(ctx, TinyModel.VAD).path, threads)
-        if (m == 0L) { lastError = TinyAsrNative.lastError().ifBlank { "load failed" }; Log.w("MatraKiAsr", "load failed: $lastError"); return 0 }
-        Log.i("MatraKiAsr", "models loaded in ${SystemClock.elapsedRealtime() - t0} ms, threads $threads, langs ${TinyAsrNative.text(TinyAsrNative.nativeLangs(m))}")
-        models = m
+        val m = runCatching { TinyAsrNative.nativeLoad(TinyModel.file(ctx, TinyModel.ASR).path, TinyModel.file(ctx, TinyModel.VAD).path, threads) }
+            .getOrElse { Log.w("MatraKiAsr", "load threw: $it"); 0L }
+        if (m == 0L) {
+            lastError = TinyAsrNative.lastError().ifBlank { "load failed" }; Log.w("MatraKiAsr", "load failed: $lastError")
+            TinyModel.invalidate(ctx) // same-size damaged model: stop claiming «ready», let the next download repair it
+            return 0
+        }
+        models = m // publish before anything else can throw, so the handle is never leaked
+        Log.i("MatraKiAsr", "models loaded in ${SystemClock.elapsedRealtime() - t0} ms, threads $threads, langs ${runCatching { TinyAsrNative.text(TinyAsrNative.nativeLangs(m)) }.getOrDefault("")}")
         return m
     }
     @Volatile var lastError = ""
 
-    fun sessionStarted() { sessions++ }
-    fun sessionEnded() { sessions = (sessions - 1).coerceAtLeast(0); if (sessions == 0) worker().postDelayed(idle, IDLE_MS) }
+    fun sessionStarted() { sessionCount.incrementAndGet() }
+    fun sessionEnded() {
+        while (true) {
+            val c = sessionCount.get()
+            if (c <= 0 || sessionCount.compareAndSet(c, c - 1)) {
+                if (c <= 1) { val h = worker(); h.removeCallbacks(idle); h.postDelayed(idle, IDLE_MS) }
+                return
+            }
+        }
+    }
 
     private fun freeNow() {
+        if (sessionCount.get() != 0) return // re-check: never free under a live session (runs on the worker, like loads)
         val m = models; if (m == 0L) return
         models = 0; runCatching { TinyAsrNative.nativeFree(m) }
         Log.i("MatraKiAsr", "models freed")
     }
 
     /** Frees the models when no session is running (memory pressure, model removed). */
-    fun unload() { val h = handler ?: return; h.removeCallbacks(idle); h.post { if (sessions == 0) freeNow() } }
+    fun unload() { val h = handler ?: return; h.removeCallbacks(idle); h.post { if (sessionCount.get() == 0) freeNow() } }
 }
 
 /** Which recognizer a voice session uses (pure; unit tested). */
@@ -417,6 +481,10 @@ class TinyVoice(private val ctx: Context,
     private var lastText = ""
     @Volatile private var lastVoiceAt = 0L
     private var started = 0L
+    /** Chunks waiting for the decoder; bounded so a slow phone can't build an unbounded backlog (V8). */
+    private val queued = java.util.concurrent.atomic.AtomicInteger(0)
+    /** If native finish (or the queue ahead of it) hangs, end with the partial text instead of sticking on «লিখছি…». */
+    private val finishWatchdog = Runnable { if (!done) { Log.w("MatraKiAsr", "finish watchdog: ending with partial text"); end() } }
     /** Sample rate actually recorded (16000 unless the phone refused it). */
     var rate = 0; private set
 
@@ -426,20 +494,24 @@ class TinyVoice(private val ctx: Context,
         TinyEngine.sessionStarted()
         started = SystemClock.elapsedRealtime(); lastVoiceAt = started
         TinyEngine.worker().post {
-            val m = TinyEngine.modelsOnWorker(ctx)
-            // low_cpu on phones with few cores: fewer full-context re-decodes while speaking (same final text)
-            val low = if (Runtime.getRuntime().availableProcessors() <= 4) 1 else 0
-            val s = if (m != 0L) TinyAsrNative.nativeSessionNew(m, TinyModel.LANG, 0, low) else 0L
-            if (s == 0L) { val why = TinyEngine.lastError.ifBlank { TinyAsrNative.lastError() }; main.post { fail(why) }; return@post }
-            if (bias.isNotEmpty()) runCatching { TinyAsrNative.nativeSessionContext(s, bias.take(100).joinToString(" ")) }
-            if (done) { TinyAsrNative.nativeSessionFree(s); return@post }
-            session = s
-            main.post { if (!done) openMic() }
+            try {
+                val m = TinyEngine.modelsOnWorker(ctx)
+                // low_cpu on phones with few cores: fewer full-context re-decodes while speaking (same final text)
+                val low = if (Runtime.getRuntime().availableProcessors() <= 4) 1 else 0
+                val s = if (m != 0L) TinyAsrNative.nativeSessionNew(m, TinyModel.LANG, 0, low) else 0L
+                if (s == 0L) { val why = TinyEngine.lastError.ifBlank { TinyAsrNative.lastError() }; main.post { fail(why) }; return@post }
+                if (bias.isNotEmpty()) runCatching { TinyAsrNative.nativeSessionContext(s, bias.take(100).joinToString(" ")) }
+                if (done) { runCatching { TinyAsrNative.nativeSessionFree(s) }; return@post }
+                session = s
+                // ✓ may already have been tapped while the model loaded: never open the mic then (it would leak, V1)
+                main.post { if (!done && !stopping) openMic() }
+            } catch (_: Throwable) { main.post { fail("native session failed") } }
         }
         return true
     }
 
     private fun openMic() {
+        if (done || stopping) return
         val r = try { record() } catch (_: SecurityException) { null }
         if (r == null) { fail("microphone unavailable"); return }
         rec = r
@@ -450,14 +522,26 @@ class TinyVoice(private val ctx: Context,
         val rate = r.sampleRate
         reader = Thread {
             val buf = ShortArray(rate / 10) // 100 ms
+            var loudRun = 0
+            var dropLogged = false
             while (!done && !stopping) {
                 val n = try { r.read(buf, 0, buf.size) } catch (_: Exception) { -1 }
                 if (n < 0) { main.post { if (!done && !stopping) { if (segments > 0 || lastText.isNotBlank()) stop() else fail("microphone read error $n") } }; break }
                 if (n == 0) continue
                 val lvl = Pcm.level(buf, n)
+                // speech-level sound counts as voice even when the partial text doesn't change (quiet or
+                // non-Bangla speech), so the quiet timeout doesn't cut the user off mid-sentence (V19)
+                if (lvl > 0.30f) { if (++loudRun >= 3) lastVoiceAt = SystemClock.elapsedRealtime() } else loudRun = 0
                 main.post { if (!done) onLevel(lvl) }
                 val chunk = Pcm.resample(buf, n, rate)
-                TinyEngine.worker().post { push(chunk) }
+                // bound the decode queue at ~5 s of audio: past that the decoder is hopelessly behind and
+                // dropping chunks keeps ✓ responsive instead of queueing minutes of PCM (V8)
+                if (queued.incrementAndGet() <= 50) {
+                    TinyEngine.worker().post { try { push(chunk) } finally { queued.decrementAndGet() } }
+                } else {
+                    queued.decrementAndGet()
+                    if (!dropLogged) { dropLogged = true; Log.w("MatraKiAsr", "decoder behind, dropping audio chunks") }
+                }
                 val now = SystemClock.elapsedRealtime()
                 if (now - started > maxMs) { main.post { stop() }; break }
                 if (now - lastVoiceAt > quietMs + 800 && (continuous || segments > 0 || lastText.isNotBlank() || now - started > 6000)) {
@@ -482,7 +566,12 @@ class TinyVoice(private val ctx: Context,
     /** Worker thread. */
     private fun push(chunk: ShortArray) {
         val s = session; if (s == 0L || done) return
-        handle(TinyAsrNative.text(TinyAsrNative.nativePush(s, chunk, chunk.size)))
+        try {
+            handle(TinyAsrNative.text(TinyAsrNative.nativePush(s, chunk, chunk.size)))
+        } catch (_: Throwable) {
+            // a native throw must fail the session (fallback), not kill the process; while stopping, finish/end still runs
+            main.post { if (!done && !stopping) fail("native push failed") }
+        }
     }
 
     /** Worker thread: events → main thread. */
@@ -492,6 +581,10 @@ class TinyVoice(private val ctx: Context,
         main.post {
             if (done) return@post
             for (e in evs) when (e.type) {
+                // "replace" (paragraph-formatted final text from nativeFinish) is deliberately not applied: the
+                // keyboard API has no replace callback, and sending it as another segment would duplicate the
+                // sentences already committed. Raw per-sentence commits are kept; paragraph formatting is lost
+                // until the IME grows a replace path and the native replace semantics are confirmed (V18).
                 "commit" -> if (e.text.isNotBlank()) { segments++; lastText = ""; lastVoiceAt = SystemClock.elapsedRealtime(); onSegment(listOf(e.text.trim()), null)
                     if (!continuous && !stopping) stop() }
                 "partial" -> { val t = AsrEvents.join(e.text, e.tail).trim(); if (t != lastText) { if (t.isNotEmpty()) lastVoiceAt = SystemClock.elapsedRealtime(); lastText = t; onPartial(t) } }
@@ -507,11 +600,15 @@ class TinyVoice(private val ctx: Context,
         TinyEngine.worker().post {
             val s = session
             if (s != 0L) {
-                val json = TinyAsrNative.text(TinyAsrNative.nativeFinish(s))
-                handle(json)
+                // a native throw here keeps the partial text (end() below) instead of crashing (V21)
+                runCatching { handle(TinyAsrNative.text(TinyAsrNative.nativeFinish(s))) }
+                    .onFailure { Log.w("MatraKiAsr", "native finish failed: $it") }
             }
             main.post { end() }
         }
+        // load + queued decode + finish get 15 s; after that end() keeps the partial text (V8). A late
+        // nativeFinish result is then ignored (done), and freeing the session queues behind it on the worker.
+        main.postDelayed(finishWatchdog, 15_000)
     }
 
     fun cancel() {
@@ -535,14 +632,16 @@ class TinyVoice(private val ctx: Context,
 
     private fun end() {
         if (done) return
+        main.removeCallbacks(finishWatchdog)
         // a sentence the recognizer never made final (cut off at ✓) is kept
         if (lastText.isNotBlank()) { segments++; val t = lastText; lastText = ""; onSegment(listOf(t), null) }
-        done = true; freeSession()
+        done = true; releaseMic(); freeSession() // releaseMic here too: ✓ during model load must not leak the recorder (V1)
         onEnd(segments > 0)
     }
 
     private fun fail(why: String) {
         if (done) return
+        main.removeCallbacks(finishWatchdog)
         Log.w("MatraKiAsr", "voice failed: $why")
         done = true; releaseMic(); freeSession()
         onUnavailable(why)

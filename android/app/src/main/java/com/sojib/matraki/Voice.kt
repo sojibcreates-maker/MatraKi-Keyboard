@@ -81,7 +81,8 @@ class VoiceActivity : Activity() {
 
 /** Wispr-Flow-style tidy-up of dictated text: drops fillers and stutters, fixes case, ends the sentence. */
 object VoiceClean {
-    private val bnFill = setOf("উম", "উমম", "উমমম", "উঁ", "উঁম", "উঁহু", "আ", "আআ", "আআআ", "হুম", "হুমম", "অ্যা", "এ্যা", "ইয়ে")
+    private val bnFill = setOf("উম", "উমম", "উমমম", "উমমমম", "উঁ", "উঁম", "উঁহু", "আ", "আআ", "আআআ", "হুম", "হুমম", "হুমমম", "হুমমমম",
+        "অ্যা", "অ্যাঁ", "এ্যা", "ইয়ে", "ইহি", "হি", "হিহি", "হিহিহি", "এহ", "এহে", "হুঁ", "হুঁম")
     private val enFill = setOf("um", "umm", "ummm", "uh", "uhh", "uhm", "er", "erm", "ah", "ahh", "hmm", "hm", "mm", "mmm")
     private const val TRAIL = ",.।!?;:"
 
@@ -110,6 +111,8 @@ object VoiceClean {
         if (s.isEmpty()) return ""
         s = s.replace(Regex("\\s+([,.।!?;:])"), "$1")
         val bangla = isBn(s)
+        // v4.7 (V2): collapse doubled terminal marks («কথা।.») and দাঁড়ি-ify sentence-final '.' in Bangla
+        s = VoiceNorm.offline(s, bangla)
         if (!bangla || s.any { it in 'a'..'z' }) {
             // English: capital I and capital sentence starts
             s = s.replace(Regex("(?<![A-Za-z'])i(?=('m|'ve|'ll|'d)?(?![A-Za-z]))"), "I")

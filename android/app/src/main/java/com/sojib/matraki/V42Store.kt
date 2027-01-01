@@ -69,8 +69,10 @@ object InfoStore {
                 val add = legacy.filter { l -> list.none { it.type == l.type && it.value == l.value } }
                     .mapIndexed { i, e -> e.copy(id = InfoCodec.newId(System.currentTimeMillis(), i)) }
                 val merged = list + add
-                if (write(ctx, merged)) { main.edit().apply { LEGACY.forEach { remove(it) } }.apply(); list = merged }
-                else list = merged // no Keystore: kept in memory only, the old fields stay where they were
+                // never overwrite a sealed list that could not be opened (a transient Keystore failure must not
+                // destroy it): the legacy fields stay where they were and are only shown from memory
+                if (!unreadable && write(ctx, merged)) { main.edit().apply { LEGACY.forEach { remove(it) } }.apply(); list = merged }
+                else list = merged
             }
             cache = list; stamp++
             return list
@@ -83,9 +85,14 @@ object InfoStore {
         return sp(ctx).edit().putString(BLOB, sealed).commit()
     }
 
-    /** Saves the whole list; false when the phone's Keystore could not seal it (nothing is written in the clear). */
-    fun save(ctx: Context, l: List<InfoEntry>): Boolean {
+    /**
+     * Saves the whole list; false when the phone's Keystore could not seal it (nothing is written in the clear).
+     * While the saved list is [unreadable] a save would overwrite it for good, so it is refused unless [force]
+     * (the user explicitly confirmed replacing a list this phone cannot open).
+     */
+    fun save(ctx: Context, l: List<InfoEntry>, force: Boolean = false): Boolean {
         synchronized(this) {
+            if (unreadable && !force) return false
             if (!write(ctx, l)) return false
             cache = l; unreadable = false; stamp++
             return true
@@ -97,5 +104,5 @@ object InfoStore {
     }
 
     /** Tests: forget the in-memory copy. */
-    fun reset() { cache = null; stamp++ }
+    fun reset() { cache = null; unreadable = false; stamp++ }
 }

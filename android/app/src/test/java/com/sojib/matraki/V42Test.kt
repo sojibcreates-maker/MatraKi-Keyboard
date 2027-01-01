@@ -141,7 +141,7 @@ class V42Test {
         val cur = listOf(name)
         assertEquals(all.size, Backup.mergeInfo(cur, all, replace = false).size)
         assertEquals(listOf(mail), Backup.mergeInfo(cur, listOf(mail), replace = true))
-        assertEquals(cur, Backup.mergeInfo(cur, emptyList(), replace = true))
+        assertEquals(emptyList<InfoEntry>(), Backup.mergeInfo(cur, emptyList(), replace = true)) // v4.7: replace with no info clears, as promised
     }
 
     @Test fun smartChips() {

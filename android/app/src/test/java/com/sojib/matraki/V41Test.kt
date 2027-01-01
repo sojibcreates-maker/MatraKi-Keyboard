@@ -140,7 +140,7 @@ class V41Test {
         val t0 = System.nanoTime()
         val sealed = SecretBox.seal(msg, "নদী-river")
         val ms = (System.nanoTime() - t0) / 1e6
-        assertTrue(sealed.startsWith("🔒MK1.")); assertFalse(sealed.contains(msg))
+        assertTrue(sealed.startsWith("🔒MK3.")) // v4.7: 310k PBKDF2 seals; assertFalse(sealed.contains(msg))
         assertTrue(SecretBox.isSecret(sealed)); assertFalse(SecretBox.isSecret("hello"))
         assertEquals(msg, SecretBox.open(sealed, "নদী-river"))
         // a copied chat bubble with a name and a time around it still opens

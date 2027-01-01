@@ -262,32 +262,40 @@ object B64 {
 
 /**
  * «গোপন বার্তা»: the field's text locked with a passphrase both people know (AES-256-GCM, key from PBKDF2 with a
- * random salt). The result is plain text that any chat app can send: «🔒MK1.» + Base64url(salt | iv | ciphertext+tag).
- * Version 1 uses PBKDF2-HMAC-SHA256 (Android 8+), version 2 PBKDF2-HMAC-SHA1 (older phones); both decrypt everywhere
- * the algorithm exists.
+ * random salt). The result is plain text that any chat app can send: «🔒MK3.» + Base64url(salt | iv | ciphertext+tag).
+ * Versions 1/3 use PBKDF2-HMAC-SHA256 (Android 8+), versions 2/4 PBKDF2-HMAC-SHA1 (older phones). New seals are
+ * 3/4 with [ITER] rounds and an 8-character passphrase floor; 1/2 (60,000 rounds, 4 characters) still open, so
+ * messages sealed by older builds keep working. The ciphertext travels through chat apps, where anyone who gets
+ * it can guess passphrases offline — the round count and the floor are what slow that down.
  */
 object SecretBox {
     const val PREFIX = "🔒MK"
-    const val ITER = 60_000
+    /** PBKDF2 rounds for new seals (versions 3/4); versions 1/2 used 60,000 and are read with that count. */
+    const val ITER = 310_000
+    private const val ITER_OLD = 60_000
+    /** Shortest passphrase a new seal accepts; opening has no floor, so old messages never lock anyone out. */
+    const val MIN_PASS = 8
     const val MAX_CHARS = 4000
     class Bad(val bn: String, val en: String) : Exception(en)
     fun isSecret(t: String?): Boolean = t != null && find(t) != null
     /** The first sealed message inside [t] (a whole chat bubble copied with a name or time around it still works). */
-    fun find(t: String): String? = Regex("🔒MK[12]\\.[A-Za-z0-9_\\-]{40,}").find(t)?.value
+    fun find(t: String): String? = Regex("🔒MK[1234]\\.[A-Za-z0-9_\\-]{40,}").find(t)?.value
 
     private fun kdf(v: Int): javax.crypto.SecretKeyFactory? = runCatching {
-        javax.crypto.SecretKeyFactory.getInstance(if (v == 1) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1")
+        javax.crypto.SecretKeyFactory.getInstance(if (v == 1 || v == 3) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1")
     }.getOrNull()
     private fun key(pass: String, salt: ByteArray, v: Int): javax.crypto.spec.SecretKeySpec {
         val f = kdf(v) ?: throw Bad("এই ফোনে এই বার্তা খোলা যায় না", "This phone can't open this message")
-        val k = f.generateSecret(javax.crypto.spec.PBEKeySpec(pass.toCharArray(), salt, ITER, 256)).encoded
+        val rounds = if (v >= 3) ITER else ITER_OLD
+        val k = f.generateSecret(javax.crypto.spec.PBEKeySpec(pass.toCharArray(), salt, rounds, 256)).encoded
         return javax.crypto.spec.SecretKeySpec(k, "AES")
     }
     fun seal(plain: String, pass: String, rnd: java.security.SecureRandom = java.security.SecureRandom()): String {
-        if (pass.length < 4) throw Bad("পাসফ্রেজ কমপক্ষে ৪ অক্ষরের দিন", "Use a passphrase of at least 4 characters")
+        if (pass.length < MIN_PASS) throw Bad("পাসফ্রেজ কমপক্ষে ৮ অক্ষরের দিন — লম্বা পাসফ্রেজ বেশি নিরাপদ, কারণ বার্তাটা অন্যের হাতে গেলে সে বারবার চেষ্টা করতে পারে",
+            "Use a passphrase of at least 8 characters — longer is safer, because anyone who gets the message can keep guessing")
         if (plain.isEmpty()) throw Bad("লুকানোর মতো কোনো লেখা নেই", "There's no text to lock")
         if (plain.length > MAX_CHARS) throw Bad("লেখাটা অনেক বড় (সর্বোচ্চ ৪০০০ অক্ষর)", "The text is too long (4000 characters at most)")
-        val v = if (kdf(1) != null) 1 else 2
+        val v = if (kdf(3) != null) 3 else 4
         val salt = ByteArray(16).also { rnd.nextBytes(it) }; val iv = ByteArray(12).also { rnd.nextBytes(it) }
         val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
         c.init(javax.crypto.Cipher.ENCRYPT_MODE, key(pass, salt, v), javax.crypto.spec.GCMParameterSpec(128, iv))

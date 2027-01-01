@@ -320,13 +320,22 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
         val all = cached("c\u0000$p") {
             val top = TopK(16)
             var i = lowerBound(byWord) { words.cmp(it, p) }
+            // a one-letter prefix block is big (ক ~11.5k words, স ~14.5k, s ~6.8k) and alphabetical order puts
+            // কি/কে/কেমন and such/sure/system thousands of entries in, so short prefixes scan their whole block;
+            // the result is cached per prefix, and the freq pre-filter below keeps the scan cheap
+            val cap = if (p.length == 1) 16000 else if (p.length == 2) 8000 else 4000
             var scanned = 0
-            while (i < byWord.size && scanned < 4000) {
+            while (i < byWord.size && scanned < cap) {
                 val idx = byWord[i]
                 if (!words.startsWith(idx, p)) break
                 val wl = words.len(idx)
                 val bonus = if (wl == p.length) 3f else -0.15f * (wl - p.length).coerceAtMost(8)
-                top.offer(idx, f(idx) + bonus, 0f); i++; scanned++
+                val base = freq[idx] + bonus
+                // f() decodes the word and looks up the learned boost; only pay that when the word could
+                // plausibly enter the top 16 (a learned boost is at most ~14 for any realistic count)
+                if (user.isEmpty()) top.offer(idx, base, 0f)
+                else if (base + 24f > top.worst) top.offer(idx, f(idx) + bonus, 0f) // headroom above max realistic userBoost
+                i++; scanned++
             }
             val base = top.result(words)
             // words learned this session are not in the arrays until the next load
@@ -348,7 +357,7 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     fun corrections(typed: String, limit: Int = 4, scan: Int = 40000): List<Candidate> {
         if (!ready || typed.length < 2) return emptyList()
         val t = typed.lowercase()
-        return cached("x\u0000$t\u0000$limit") {
+        return cached("x\u0000$t\u0000$limit\u0000$scan") {
             val maxC = Qwerty.maxSuggestCost(t.length)
             val maxLen = if (t.length <= 4) 1 else 2
             val tm = Qwerty.mask(t)
@@ -498,19 +507,31 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
 
     /** Writes the learned words (atomically: temp file + rename), only when something changed. */
     @Synchronized fun saveUser() {
+        val u = userDirty; val b = bgDirty; val s = seenDirty
+        if (!u && !b && !s) return
+        // cleared before the snapshot so a word learned during the write sets the flag again and is not lost;
+        // restored below when the write itself fails, so a failed save is retried instead of silently dropped
+        userDirty = false; bgDirty = false; seenDirty = false
         try {
-            if (userDirty) { userDirty = false; writeAtomic(File(dir, userFile), user.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
-            if (bgDirty) { bgDirty = false; writeAtomic(File(dir, bgFile), userBg.entries.joinToString("\n") { "${it.key.replace('\u0001', '\t')}\t${it.value}" }) }
-            if (seenDirty) { seenDirty = false; writeAtomic(File(dir, seenFile), seen.entries.filter { (user[it.key] ?: 0) > 0 }.joinToString("\n") { "${it.key}\t${it.value}" }) }
-        } catch (_: Exception) {}
+            if (u) writeAtomic(File(dir, userFile), user.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+            if (b) writeAtomic(File(dir, bgFile), userBg.entries.joinToString("\n") { "${it.key.replace('\u0001', '\t')}\t${it.value}" })
+            if (s) writeAtomic(File(dir, seenFile), seen.entries.filter { (user[it.key] ?: 0) > 0 }.joinToString("\n") { "${it.key}\t${it.value}" })
+        } catch (_: Exception) {
+            if (u) userDirty = true; if (b) bgDirty = true; if (s) seenDirty = true
+        }
     }
 
-    fun reloadUser() { user.clear(); userBg.clear(); seen.clear(); loadUser(); userDirty = false; bgDirty = false; dropCache() }
+    @Synchronized fun reloadUser() {
+        userDirty = false; bgDirty = false; seenDirty = false
+        user.clear(); userBg.clear(); seen.clear(); loadUser(); dropCache()
+    }
     fun clearUser() { user.clear(); userBg.clear(); seen.clear(); userDirty = true; bgDirty = true; seenDirty = true; saveUser(); dropCache() }
 
     /** Fixed-size best-K by score (no list of every match, no full sort). */
     private class TopK(val k: Int) {
         val idx = IntArray(k); val sc = FloatArray(k); val ds = FloatArray(k); var n = 0
+        /** The score a new entry must beat (negative infinity while the list is not full yet). */
+        val worst: Float get() = if (n < k) Float.NEGATIVE_INFINITY else sc[n - 1]
         fun offer(i: Int, s: Float, d: Float) {
             if (n == k && s <= sc[n - 1]) return
             var p = if (n < k) n++ else k - 1
@@ -523,9 +544,12 @@ class WordDict(private val open: (String) -> InputStream, private val dir: File,
     companion object {
         /** Writes [text] to [f] through a temp file and a rename, so a crash never leaves half a file. */
         fun writeAtomic(f: File, text: String) {
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
+            // a unique temp name: two writers (IME save, Settings restore) must never share one temp file
+            val tmp = File(f.parentFile, f.name + ".tmp" + System.nanoTime())
+            try {
+                tmp.writeText(text)
+                if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) f.writeText(text) }
+            } finally { tmp.delete() }
         }
 
         /** Base score of a learned word that is not in the shipped list (an average word, before the learning boost). */
@@ -605,10 +629,16 @@ class PhoneticMemory(private val ctx: Context) {
     /** v4.3: remembered Roman spellings that start with [p] (for «স্মার্ট টাচ»). */
     fun withPrefix(p: String, limit: Int): List<String> { val out = ArrayList<String>(); for (k in map.keys) { if (k.length > p.length && k.startsWith(p)) { out.add(k); if (out.size >= limit) break } }; return out }
     fun put(roman: String, word: String) { if (roman.length in 1..30) { map[roman.lowercase()] = word; dirty = true } }
-    @Synchronized fun save() { if (!dirty) return; try { dirty = false; WordDict.writeAtomic(File(ctx.filesDir, "phonetic_memory.txt"), map.entries.joinToString("\n") { "${it.key}\t${it.value}" }) } catch (_: Exception) {} }
+    @Synchronized fun save() {
+        if (!dirty) return
+        dirty = false // before the snapshot, so a spelling learned during the write is not lost
+        try { WordDict.writeAtomic(File(ctx.filesDir, "phonetic_memory.txt"), map.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+        catch (_: Exception) { dirty = true } // a failed write is retried, not silently dropped
+    }
     fun clear() { map.clear(); dirty = true; save() }
-    fun reload() { map.clear(); load(); dirty = false }
-    fun forgetWord(w: String) { if (map.values.remove(w)) dirty = true }
+    @Synchronized fun reload() { dirty = false; map.clear(); load() }
+    /** Forgets every Roman spelling that picked [w], not just the first one found. */
+    fun forgetWord(w: String) { if (map.values.removeAll { it == w }) dirty = true }
 }
 
 /**

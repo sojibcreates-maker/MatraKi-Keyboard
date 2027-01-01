@@ -23,14 +23,14 @@ object Phonetic {
     )
 
     private val consonants: Map<String, String> = linkedMapOf(
-        "kkh" to "ক্ষ", "kSh" to "ক্ষ", "kh" to "খ", "k" to "ক", "q" to "ক", "K" to "খ",
-        "gh" to "ঘ", "gg" to "জ্ঞ", "g" to "গ", "G" to "গ", "Ng" to "ঙ",
-        "ch" to "ছ", "c" to "চ", "C" to "চ",
-        "jh" to "ঝ", "j" to "জ", "J" to "জ", "NG" to "ঞ",
+        "kkh" to "ক্ষ", "kSh" to "ক্ষ", "kh" to "খ", "Kh" to "খ", "KH" to "খ", "k" to "ক", "q" to "ক", "K" to "খ",
+        "gh" to "ঘ", "Gh" to "ঘ", "GH" to "ঘ", "gg" to "জ্ঞ", "g" to "গ", "G" to "গ", "Ng" to "ঙ",
+        "ch" to "ছ", "Ch" to "ছ", "CH" to "ছ", "c" to "চ", "C" to "চ",
+        "jh" to "ঝ", "Jh" to "ঝ", "JH" to "ঝ", "j" to "জ", "J" to "জ", "NG" to "ঞ",
         "Th" to "ঠ", "T" to "ট", "Dh" to "ঢ", "D" to "ড", "N" to "ণ",
         "th" to "থ", "t``" to "ৎ", "t" to "ত", "dh" to "ধ", "d" to "দ", "n" to "ন",
-        "ph" to "ফ", "f" to "ফ", "F" to "ফ", "p" to "প", "P" to "প",
-        "bh" to "ভ", "v" to "ভ", "V" to "ভ", "b" to "ব", "B" to "ব",
+        "ph" to "ফ", "Ph" to "ফ", "PH" to "ফ", "f" to "ফ", "F" to "ফ", "p" to "প", "P" to "প",
+        "bh" to "ভ", "Bh" to "ভ", "BH" to "ভ", "v" to "ভ", "V" to "ভ", "b" to "ব", "B" to "ব",
         "m" to "ম", "M" to "ম", "z" to "য", "r" to "র", "l" to "ল", "L" to "ল",
         "Sh" to "ষ", "sh" to "শ", "S" to "শ", "s" to "স",
         "h" to "হ", "H" to "হ", "Rh" to "ঢ়", "R" to "ড়", "x" to "ক্স", "X" to "ক্স"
@@ -79,7 +79,15 @@ object Phonetic {
                     if (state == 1) out.append(v.kar) else out.append(v.full)
                     state = 2; i += len; matched = true; break
                 }
-                if (tok == "ng") { out.append('ং'); state = 2; i += 2; matched = true; break }
+                if (tok == "ng") {
+                    // ng before a vowel is ঙ্গ (bongo → বঙ্গ, tangail → তাঙ্গাইল), so the dictionary
+                    // signature key matches; before a consonant or at the end it stays ং (bangla, rong).
+                    // ঙ alone is still typed "Ng" (bhaNga → ভাঙা).
+                    val nx = input.getOrNull(i + 2)
+                    if (nx != null && nx in "aeiouAEIOU") { out.append("ঙ্গ"); lastCons = 'গ'; state = 1 }
+                    else { out.append('ং'); state = 2 }
+                    i += 2; matched = true; break
+                }
                 if (len == 1 && (tok == "w" || tok == "W")) {
                     if (state == 1) { out.append(HASANT).append('ব'); lastCons = 'ব' }
                     else {

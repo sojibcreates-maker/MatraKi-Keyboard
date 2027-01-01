@@ -172,10 +172,12 @@ object EnAuto {
         if (known || typed.length < 3 || corr.isEmpty()) return null
         if (typed.drop(1).any { it.isUpperCase() } && !typed.all { it.isUpperCase() }) return null   // iPhone, McDonald: leave alone
         if (typed.any { it.isDigit() }) return null
-        val best = corr[0]
+        // decide on the closest candidate, not the most frequent one: corr is score-ordered, and a
+        // frequent-but-far word must not block (or beat) a closer correction; score breaks dist ties
+        val best = corr.minWithOrNull(compareBy<Candidate> { it.dist }.thenByDescending { it.score }) ?: return null
         if (best.dist > Qwerty.maxCost(typed.length)) return null
         // two equally likely fixes of a short word: don't guess
-        val second = corr.getOrNull(1)
+        val second = corr.filter { it !== best }.minByOrNull { it.dist }
         if (typed.length <= 4 && second != null && second.dist <= best.dist && best.score - second.score < 0.3f) return null
         return best.word
     }
@@ -262,6 +264,8 @@ object VoiceRank {
  *  - a kar at the start of a word, right after হসন্ত (্), or after another vowel/kar becomes its full vowel
  *    (া → আ, ি → ই, ক্ + ি → কই, কা + ি → কাই)
  *  - ে + া → ো and ে + ৗ → ৌ (typed in visual order)
+ *  - a popup phala (্য, ্র) typed after a kar/sign moves before it (কা + ্য → ক্যা, কাং + ্য → ক্যাং)
+ *  - a kar typed after ঁ/ং/ঃ moves before the sign (কং + ি → কিং)
  *  - a second হসন্ত right after one is ignored
  */
 object ProbhatCompose {
@@ -271,7 +275,16 @@ object ProbhatCompose {
 
     /** New word buffer after typing [t] onto [buf]; [afterLetter] = a Bangla letter is right before the word. */
     fun append(buf: String, t: String, afterLetter: Boolean = false): String {
-        if (t.length != 1) return buf + t
+        if (t.length != 1) {
+            // popup phala (্য, ্র) after a kar/sign belongs before it: কা + ্য → ক্যা, কাং + ্য → ক্যাং
+            if (t.length > 1 && t[0] == '\u09CD') {
+                var i = buf.length
+                while (i > 0 && buf[i - 1] in "\u0981\u0982\u0983") i--
+                if (i > 0 && isKar(buf[i - 1])) i--
+                if (i < buf.length) return buf.substring(0, i) + t + buf.substring(i)
+            }
+            return buf + t
+        }
         val ch = t[0]
         val last = buf.lastOrNull()
         if (ch == '্' && last == '্') return buf
@@ -281,6 +294,11 @@ object ProbhatCompose {
         return when {
             last == null -> if (afterLetter) buf + t else v.toString()
             last == '্' -> buf.dropLast(1) + v
+            // kar after ঁ/ং/ঃ goes before the sign (কং + ি → কিং), unless a kar/vowel already sits there
+            last in "\u0981\u0982\u0983" -> {
+                val prev = buf.getOrNull(buf.length - 2)
+                if (prev != null && !isVowel(prev) && !isKar(prev)) buf.dropLast(1) + t + last else buf + v
+            }
             isVowel(last) || isKar(last) -> buf + v
             else -> buf + t
         }

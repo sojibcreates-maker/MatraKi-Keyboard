@@ -220,12 +220,14 @@ class Prefs(ctx: Context) {
     var enabledModes: Set<String>
         get() = sp.getStringSet("modes", setOf("ENGLISH", "PHONETIC", "PROBHAT"))!!
         set(v) = sp.edit().putStringSet("modes", v).apply()
+    // clips/pins/snippets are joined with \u0001 in one pref, so an item containing it would split into two;
+    // the separator character itself is stored as a space.
     var pins: List<String>
         get() = (sp.getString("clip_pins", "") ?: "").split("\u0001").filter { it.isNotEmpty() }
-        set(v) = sp.edit().putString("clip_pins", v.joinToString("\u0001")).apply()
+        set(v) = sp.edit().putString("clip_pins", v.joinToString("\u0001") { it.replace('\u0001', ' ') }).apply()
     var clips: List<String>
         get() = (sp.getString("clips", "") ?: "").split("\u0001").filter { it.isNotEmpty() }
-        set(v) = sp.edit().putString("clips", v.joinToString("\u0001")).apply()
+        set(v) = sp.edit().putString("clips", v.joinToString("\u0001") { it.replace('\u0001', ' ') }).apply()
     var recentEmoji: List<String>
         get() = (sp.getString("recent_emoji", "") ?: "").split(" ").filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("recent_emoji", v.joinToString(" ")).apply()
@@ -374,7 +376,7 @@ class Prefs(ctx: Context) {
     /** user snippets: "trigger\tvalue" lines */
     var snippets: List<Pair<String, String>>
         get() = (sp.getString("snippets", "") ?: "").split("\u0001").mapNotNull { val i = it.indexOf('\t'); if (i > 0) it.substring(0, i) to it.substring(i + 1) else null }
-        set(v) = sp.edit().putString("snippets", v.joinToString("\u0001") { "${it.first}\t${it.second}" }).apply()
+        set(v) = sp.edit().putString("snippets", v.joinToString("\u0001") { "${it.first.replace('\u0001', ' ').replace('\t', ' ')}\t${it.second.replace('\u0001', ' ')}" }).apply()
 
     // v3.1
     var voiceClean: Boolean get() = sp.getBoolean("voice_clean", true); set(v) = sp.edit().putBoolean("voice_clean", v).apply()
@@ -446,6 +448,8 @@ class Prefs(ctx: Context) {
         val pins = this.pins; val old = clips; val times = clipTimes
         val keep = if (keepPinned) old.indices.filter { old[it] in pins } else emptyList()
         clips = keep.map { old[it] }; clipTimes = keep.map { times.getOrNull(it) ?: System.currentTimeMillis() }
+        // an explicit full clear also drops the pins themselves and any remembered one-time codes
+        if (!keepPinned) sp.edit().remove("clip_pins").remove("otp_seen").remove("otp_used").apply()
     }
 
     // update check (v3.6.1: check and notify only, the browser downloads)

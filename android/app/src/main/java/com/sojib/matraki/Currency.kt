@@ -127,6 +127,11 @@ object Currency {
     /** 2 decimals (none for whole numbers), comma groups; lakh/crore grouping for টাকা and রুপি. */
     fun fmt(v: Double, code: String, bangla: Boolean): String {
         val neg = v < 0; val a = abs(v)
+        // huge amounts would saturate the Long cents and sub-cent ones round to ০: scientific instead
+        if (a >= 9e15 || (a > 0.0 && a < 0.005)) {
+            val s = SmartTools.sci(v)
+            return if (bangla) SmartTools.bnDigits(s) else s
+        }
         val cents = Math.round(a * 100)
         val whole = cents / 100; val frac = (cents % 100).toInt()
         val ws = whole.toString()

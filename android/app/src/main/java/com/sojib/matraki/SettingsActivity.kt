@@ -813,6 +813,7 @@ class SettingsActivity : Activity() {
                 slider(c, L("শব্দের মাত্রা", "Sound volume"), 5, 100, prefs.soundVol, "%") { prefs.soundVol = it }
             }
             "privacy" -> {
+                prefs.pruneClips() // expired clipboard items go now, not whenever the panel next opens
                 pill(c, L("প্রাইভেট মোড", "Private mode"), prefs.incognito, L("কিছু শিখবে না, ক্লিপবোর্ড সেভ হবে না, এআই/অনুবাদ/অনলাইন ভয়েস বা মুদ্রার হার আনতে কিছুই বাইরে যাবে না। চালু থাকলে লোগোর কোণে ছোট তালা দেখায়। স্পেস চেপে ধরেও চালু-বন্ধ করা যায়।",
                     "Learns nothing, saves no clipboard, sends nothing out (AI, translation, online voice, currency rates). A small lock shows on the logo. Also from long-press space.")) { prefs.incognito = it }
                 pill(c, L("পাসওয়ার্ড ও প্রাইভেট ঘরে নিজে থেকে", "Automatically in password & private fields"), prefs.privateAuto,
@@ -835,22 +836,31 @@ class SettingsActivity : Activity() {
                 c.addView(danger(L("শেখা শব্দ মুছে ফেলুন", "Clear learned words")) {
                     confirm(L("শেখা সব শব্দ মুছে যাবে।", "All learned words will be deleted.")) {
                         MatraKiIME.bn?.clearUser(); MatraKiIME.en?.clearUser(); MatraKiIME.mem?.clear(); MatraKiIME.ai?.clearPersonal()
-                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL).forEach { java.io.File(filesDir, it).delete() }
+                        listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt",
+                            "user_bn_seen.txt", "user_en_seen.txt", MatraAi.PERSONAL).forEach { java.io.File(filesDir, it).delete() }
                         prefs.aiStamp = System.currentTimeMillis()
                         toast(L("মুছে ফেলা হয়েছে", "Cleared"))
                     }
                 })
                 c.addView(danger(L("ক্লিপবোর্ড হিস্টরি মুছুন", "Clear clipboard history")) { prefs.clearClips(keepPinned = false); toast(L("মুছে ফেলা হয়েছে", "Cleared")) })
                 c.addView(danger(L("সব সেটিংস ডিফল্টে ফেরান", "Reset all settings")) {
-                    confirm(L("সব সেটিংস আগের মতো হয়ে যাবে।", "All settings go back to default.")) {
+                    confirm(L("সব সেটিংস আগের মতো হয়ে যাবে। শর্টকাট, শেখা শব্দ আর «আমার তথ্য» থেকে যাবে।",
+                        "All settings go back to default. Shortcuts, learned words and «My details» are kept.")) {
                         val keep = prefs.snippets; prefs.sp.edit().clear().apply(); prefs.snippets = keep; buildShell()
                     }
                 })
             }
             "dict" -> {
+                // flush the keyboard's pending learning first, so the lists below are current; after an edit the
+                // in-memory copies reload at once, so a pending debounced save cannot undo the edit
+                MatraKiIME.bn?.saveUser(); MatraKiIME.en?.saveUser(); MatraKiIME.mem?.save()
                 val fBn = java.io.File(filesDir, "user_bn.txt"); val fEn = java.io.File(filesDir, "user_en.txt"); val fMem = java.io.File(filesDir, "phonetic_memory.txt")
                 fun read(f: java.io.File) = if (f.exists()) f.readLines().mapNotNull { val p = it.split('\t'); if (p.size == 2) p[0] to p[1] else null }.toMutableList() else mutableListOf()
-                fun write(f: java.io.File, l: List<Pair<String, String>>) { f.writeText(l.joinToString("\n") { "${it.first}\t${it.second}" }); prefs.dictStamp = System.currentTimeMillis() }
+                fun write(f: java.io.File, l: List<Pair<String, String>>) {
+                    WordDict.writeAtomic(f, l.joinToString("\n") { "${it.first}\t${it.second}" })
+                    MatraKiIME.bn?.reloadUser(); MatraKiIME.en?.reloadUser(); MatraKiIME.mem?.reload()
+                    prefs.dictStamp = System.currentTimeMillis()
+                }
                 val input = EditText(this).apply { hint = L("নতুন শব্দ লিখুন (বাংলা বা English)", "Type a new word (Bangla or English)"); typeface = tiro; setTextColor(ink); setHintTextColor(mut); background = Ui.bgStroke(surface2, dp(12).toFloat(), line, dp(1)); setPadding(dp(12), dp(10), dp(12), dp(10)); isSingleLine = true }
                 c.addView(input)
                 c.addView(primary(L("অভিধানে যোগ করুন", "Add to dictionary")) {
@@ -905,8 +915,8 @@ class SettingsActivity : Activity() {
             }
             "backup" -> {
                 // v3.21: one .matraki file through the system file picker (no storage permission)
-                c.addView(small(L("সেটিংস ও থিম, নিজের শর্টকাট, «আমার তথ্য», ভয়েসের «আমার শব্দ», শেখা শব্দ ও শব্দজোড়া, মনে রাখা বানান আর মাত্রাকি এআই-এর শেখা একটা .matraki ফাইলে সেভ হয়। ফাইল কোথায় রাখবেন আপনি বাছবেন (ফোন, Drive …), কোনো অনুমতি লাগে না। ক্লিপবোর্ড, ছবি-থিমের ছবি আর OTP কোড ফাইলে যায় না।",
-                    "Settings and theme, your shortcuts, «My details», voice «My words», learned words and word pairs, remembered spellings and MatraKi AI learning go into one .matraki file. You choose where it goes (phone, Drive …); no permission needed. Clipboard, the photo-theme picture and OTP codes are never included.")))
+                c.addView(small(L("সেটিংস ও থিম, নিজের শর্টকাট, «আমার তথ্য», ভয়েসের «আমার শব্দ», শেখা শব্দ ও শব্দজোড়া, মনে রাখা বানান আর মাত্রাকি এআই-এর শেখা একটা .matraki ফাইলে সেভ হয়। ফাইল কোথায় রাখবেন আপনি বাছবেন (ফোন, Drive …), কোনো অনুমতি লাগে না। ক্লিপবোর্ড, ছবি-থিমের ছবি আর OTP কোড ফাইলে যায় না। ফোনের ক্লাউড ব্যাকআপ বা নতুন ফোনে সরানোর সময়ও এগুলোর কিছুই যায় না — নতুন ফোনে নিতে এই ফাইলটাই ব্যবহার করুন।",
+                    "Settings and theme, your shortcuts, «My details», voice «My words», learned words and word pairs, remembered spellings and MatraKi AI learning go into one .matraki file. You choose where it goes (phone, Drive …); no permission needed. Clipboard, the photo-theme picture and OTP codes are never included. None of this goes into the phone's cloud backup or device transfer either — use this file to move to a new phone.")))
                 pill(c, L("«আমার তথ্য»-ও রাখুন", "Include «My details»"), backupInfo, L("সাধারণত বন্ধ রাখুন: ফোনে তথ্যগুলো তালাবদ্ধ থাকে, কিন্তু ফাইলে খোলা লেখা হিসেবে যাবে; ফাইলটা যে পাবে সে পড়তে পারবে।",
                     "Keep this off unless you need it: on the phone they are locked, but in the file they are plain text that anyone with the file can read.")) { on ->
                     backupInfo = false
@@ -1190,8 +1200,8 @@ class SettingsActivity : Activity() {
         k.addView(row)
         linkRow(k, R.drawable.lc_external_link, brass, L("কী পাবেন: console.groq.com/keys", "Get a key: console.groq.com/keys"),
             L("ফ্রি অ্যাকাউন্ট খুলে «Create API Key» চাপুন", "Make a free account, tap «Create API Key»"), "https://console.groq.com/keys")
-        k.addView(small(L("নিজের কী শুধু এই ফোনের অ্যাপের ভেতরে থাকে; ব্যাকআপ ফাইলে যায় না। কথা লেখায় রূপান্তরের সময় রেকর্ডিং Groq-এ যায়, তারপর ফোন থেকে মুছে যায়।",
-            "Your key stays inside the app on this phone and is never put in backup files. Recordings go to Groq only to be transcribed, then are deleted from the phone.")).apply { setPadding(0, dp(6), 0, 0) })
+        k.addView(small(L("নিজের কী শুধু এই ফোনের অ্যাপের ভেতরে থাকে; ব্যাকআপ ফাইলে বা ফোনের ক্লাউড ব্যাকআপে যায় না। কথা লেখায় রূপান্তরের সময় রেকর্ডিং Groq-এ যায়, তারপর ফোন থেকে মুছে যায়।",
+            "Your key stays inside the app on this phone and is never put in backup files or the phone's cloud backup. Recordings go to Groq only to be transcribed, then are deleted from the phone.")).apply { setPadding(0, dp(6), 0, 0) })
 
         val o = card(col)
         o.addView(title(L("ভয়েসের ভাষা", "Voice language"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
@@ -1199,6 +1209,8 @@ class SettingsActivity : Activity() {
         chipGrid(o, listOf(L("লেআউট অনুযায়ী", "Follow layout"), L("অটো", "Auto"), L("বাংলা", "Bangla"), "English"), langs.indexOf(prefs.voiceLang).coerceAtLeast(0)) { prefs.voiceLang = langs[it]; openSub(e) }
         o.addView(small(L("«লেআউট অনুযায়ী»: বাংলা লেআউটে বাংলা, English লেআউটে English। «বাংলা» বাছলে স্মার্ট মোডে সবসময় Google ভয়েস। «অটো»: Whisper নিজে ভাষা চিনে নেয়।", "«Follow layout»: Bangla on Bangla layouts, English on English. «Bangla» always uses Google voice in Smart mode. «Auto»: Whisper detects the language.")).apply { setPadding(0, dp(8), 0, dp(4)) })
         pill(o, L("AI ক্লিনআপ", "AI cleanup"), prefs.voiceAiClean, L("Google বা Whisper-এর লেখা Groq AI গুছিয়ে দেয়: উম/আ/মানে বাদ, «৬টায়, না না ৭টায়» → «৭টায়», ঠিক দাঁড়ি (।), প্রশ্নবোধক (?) আর কমা, শুধু স্পষ্ট বানান ভুল ঠিক। ভাষা বা অর্থ বদলায় না।", "Groq AI tidies Google's or Whisper's text: drops um/uh, applies self-corrections, adds । ? and commas, fixes only obvious spelling. Never translates or adds words.")) { prefs.voiceAiClean = it }
+        o.addView(small(L("অনলাইন ভয়েসে রেকর্ডিং বা তৈরি লেখার সাথে কার্সরের আগের কিছু লেখা আর আপনার বেশি ব্যবহৃত শব্দও Groq-এ যায়, যাতে লেখাটা প্রসঙ্গ বুঝে গুছিয়ে দেওয়া যায়। পাসওয়ার্ডের ঘরে ভয়েস চলে না।",
+            "With online voice, the recording or transcript goes to Groq together with some text before the cursor and your most-used words, so it can be tidied up in context. Voice never runs in password fields.")).apply { setPadding(0, dp(2), 0, dp(4)) })
         pill(o, L("দ্রুত মোড", "Fast mode"), prefs.voiceFast, L("সব রেকর্ডিংয়ে whisper-large-v3-turbo: বেশি দ্রুত, বাংলায় একটু কম নির্ভুল। ৩০ সেকেন্ডের বেশি লম্বা রেকর্ডিংয়ে এটা এমনিতেই চলে।", "whisper-large-v3-turbo for every clip: faster, slightly less accurate for Bangla. Clips over 30 s always use it.")) { prefs.voiceFast = it }
         slider(o, L("চুপ থাকলে নিজে থামবে (সেকেন্ড, ০ = বন্ধ)", "Auto-stop after silence (s, 0 = off)"), 0, 6, prefs.voiceSilenceS, "") { prefs.voiceSilenceS = it }
         slider(o, L("একবারে সর্বোচ্চ রেকর্ডিং (সেকেন্ড)", "Longest recording (s)"), 15, 120, prefs.voiceMaxS, "") { prefs.voiceMaxS = it }
@@ -1441,8 +1453,14 @@ class SettingsActivity : Activity() {
             val ne = InfoEntry(old?.id ?: InfoCodec.newId(System.currentTimeMillis(), cur.size), t, label, value)
             val next = if (old != null) cur.map { if (it.id == old.id) ne else it } else cur + ne
             if (next.size > InfoCodec.MAX) { toast(L("সর্বোচ্চ ${SmartTools.bnDigits(InfoCodec.MAX.toString())}টি", "At most ${InfoCodec.MAX}")); return@setPositiveButton }
-            if (!InfoStore.save(this, next)) toast(L("ফোনের নিরাপদ চাবি (Keystore) কাজ করছে না, তাই সেভ হয়নি", "The phone's secure key store isn't working, so nothing was saved"))
-            openSub(page)
+            val doSave = {
+                if (!InfoStore.save(this, next, force = InfoStore.unreadable)) toast(L("ফোনের নিরাপদ চাবি (Keystore) কাজ করছে না, তাই সেভ হয়নি", "The phone's secure key store isn't working, so nothing was saved"))
+                openSub(page)
+            }
+            // the saved list could not be opened: saving would replace it for good, so ask first
+            if (InfoStore.unreadable) confirm(L("আগে সেভ করা তথ্য এই ফোনে খোলা যাচ্ছে না। এখন সেভ করলে আগের তালিকাটা মুছে যাবে। সেভ করবেন?",
+                "The details saved earlier can't be opened on this phone. Saving now deletes that list for good. Save anyway?")) { doSave() }
+            else doSave()
         }.setNegativeButton(L("বাতিল", "Cancel"), null)
         if (old != null) b.setNeutralButton(L("মুছুন", "Delete")) { _, _ -> InfoStore.save(this, InfoStore.cached().filter { it.id != old.id }); openSub(page) }
         b.themed()
@@ -2045,21 +2063,31 @@ class SettingsActivity : Activity() {
         try {
             val curFiles = Backup.FILES.mapNotNull { f -> java.io.File(filesDir, f).takeIf { it.exists() }?.let { f to it.readText() } }.toMap()
             val plan = Backup.plan(prefs.sp.all, curFiles, d, replace)
+            var ok = true
+            // files first; replace also deletes learned files the backup does not have, so nothing from this
+            // phone survives a «পুরোটা বদলান» (an old backup without the seen files clears recency too)
+            for ((n, c) in plan.files) if (n in Backup.FILES) WordDict.writeAtomic(java.io.File(filesDir, n), c)
+            if (replace) for (n in Backup.FILES) if (n !in plan.files) java.io.File(filesDir, n).delete()
+            // reload the in-memory copies now, before any pending debounced save can write stale learning back
+            // over the restored files (the reloads also clear the dirty flags those saves check)
+            MatraKiIME.bn?.reloadUser(); MatraKiIME.en?.reloadUser(); MatraKiIME.mem?.reload(); MatraKiIME.ai?.reloadPersonal()
             val ed = prefs.sp.edit()
             if (plan.removeOthers) for (k in prefs.sp.all.keys) if (!Backup.keepOnReplace(k) && k !in plan.prefs) ed.remove(k)
             for ((k, v) in plan.prefs) when (v) {
                 is Boolean -> ed.putBoolean(k, v); is Int -> ed.putInt(k, v); is Long -> ed.putLong(k, v); is Float -> ed.putFloat(k, v)
                 is String -> ed.putString(k, v); is Set<*> -> ed.putStringSet(k, v.filterIsInstance<String>().toSet())
             }
-            ed.apply()
-            for ((n, c) in plan.files) if (n in Backup.FILES) WordDict.writeAtomic(java.io.File(filesDir, n), c)
-            // v4.2 «আমার তথ্য» from the file (only there when it was saved with them); v3.20 me_* fields move in on load
+            if (!ed.commit()) ok = false // flushed to disk before success is reported
+            // v4.2 «আমার তথ্য» from the file; replace takes the file's list exactly (none saved = cleared here)
             InfoStore.reset()
             val cur = InfoStore.load(this)
-            if (d.info.isNotEmpty() && !InfoStore.save(this, Backup.mergeInfo(cur, d.info, replace))) toast(L("«আমার তথ্য» সেভ করা যায়নি", "Couldn't save «My details»"))
-            MatraKiIME.bn?.reloadUser(); MatraKiIME.en?.reloadUser(); MatraKiIME.mem?.reload()
+            if ((replace || d.info.isNotEmpty()) && !InfoStore.save(this, Backup.mergeInfo(cur, d.info, replace), force = replace)) ok = false
             prefs.dictStamp = System.currentTimeMillis(); prefs.aiStamp = System.currentTimeMillis()
-            toast(if (replace) L("রিস্টোর হয়েছে (পুরোটা)", "Restored (replaced)") else L("রিস্টোর হয়েছে (মিলিয়ে)", "Restored (merged)")); buildShell()
+            toast(when {
+                !ok -> L("রিস্টোর আংশিক হয়েছে, আবার চেষ্টা করুন", "Restore only partly worked; try again")
+                replace -> L("রিস্টোর হয়েছে (পুরোটা)", "Restored (replaced)")
+                else -> L("রিস্টোর হয়েছে (মিলিয়ে)", "Restored (merged)")
+            }); buildShell()
         } catch (_: Exception) { toast(L("রিস্টোর করা যায়নি", "Couldn't restore")) }
     }
 

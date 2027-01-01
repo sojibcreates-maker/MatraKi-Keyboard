@@ -11,11 +11,57 @@ object Backup {
     const val APP = "MatraKi"
     const val VERSION = 2
     const val MAX_BYTES = 20 * 1024 * 1024
-    val FILES = listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt", MatraAi.PERSONAL)
-    /** Never in a file: the photo, clipboard history, one-time codes, update state, caches and logs. */
-    private val SKIP = setOf("clips", "clip_ts", "otp_seen", "otp_used", "groq_key", "dict_load_log", "cur_rates", "cur_rates_at", "dict_stamp", "ai_stamp")
-    fun skip(k: String) = k in SKIP || k.startsWith("bg_") || k.startsWith("perf_") || (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_notify"))
-    private val keyOk = Regex("^[A-Za-z0-9_.\\-]{1,64}$")
+    val FILES = listOf("user_bn.txt", "user_en.txt", "phonetic_memory.txt", "user_bn_bg.txt", "user_en_bg.txt",
+        "user_bn_seen.txt", "user_en_seen.txt", MatraAi.PERSONAL)
+    /** Never in a file: the photo, clipboard history and pins, one-time codes, «আমার তথ্য» legacy fields (they travel
+     *  only as the opt-in info list), update state, caches and logs. */
+    private val SKIP = setOf("clips", "clip_pins", "clip_ts", "otp_seen", "otp_used", "groq_key", "dict_load_log", "cur_rates", "cur_rates_at", "dict_stamp", "ai_stamp")
+    fun skip(k: String) = k in SKIP || k.startsWith("bg_") || k.startsWith("me_") || k.startsWith("perf_") ||
+        (k.startsWith("upd_") && k !in setOf("upd_auto", "upd_notify"))
+
+    // Restore allowlist: only known keys, each with its expected type (and a sane range for numbers), are read back.
+    // A hand-edited, corrupted or future-version file can therefore never plant a value whose type makes a typed
+    // getter throw on every keyboard open; unknown or mistyped keys are skipped, the rest still restores.
+    private val BOOL_KEYS = setOf("ai_on", "anim_on", "anim_open", "app_follow_theme", "auto_space", "autocap",
+        "autocorrect", "bangla_digits", "clip_hide_sensitive", "clip_history", "double_space", "emoji_row",
+        "emoji_suggest", "floating", "glide", "glide_trail", "incognito", "info_chips", "intro_seen", "key_borders",
+        "logo_anim", "mix_en", "next_word", "number_row", "otp_cards", "phonetic_dict", "popup", "private_auto",
+        "rgb_labels", "rim_on", "show_hints", "show_logo", "smart_tools", "snip_suggest", "sound", "space_cursor",
+        "space_label", "spell_check", "spell_fix", "split_keys", "suggestions", "swipe_delete", "swipe_up",
+        "tiro_font", "touch_correction", "translate_on", "ui_en", "undo_button", "upd_auto", "upd_notify", "vibrate",
+        "voice_ai_clean", "voice_auto_punct", "voice_clean", "voice_cmds", "voice_fast", "voice_guide", "voice_live",
+        "voice_long", "voice_offline", "voice_v310")
+    /** Int keys with the range a restored value is clamped into (the Settings sliders' ranges, widened a little). */
+    private val INT_KEYS = mapOf(
+        "backlight" to 0..99, "backlight_lvl" to 1..3, "bottom_pad" to 0..80, "clip_code_min" to 0..1440,
+        "clip_expire_h" to 0..8760, "del_repeat" to 10..500, "emoji_count" to 1..24, "fancy" to 0..99,
+        "float_w" to 55..95, "float_x" to -1..10000, "float_y" to -1..10000, "haptic_level" to 0..4,
+        "height" to 80..130, "intro_ver" to 0..999, "key_anim" to 0..99, "key_gap" to 40..180,
+        "key_gap_h" to 0..100, "key_gap_v" to 0..140, "key_radius" to 0..40, "key_shape" to 0..99,
+        "key_style" to 0..99, "long_press" to 100..2000, "one_hand" to 0..2, "popup_shape" to 0..99,
+        "rim_style" to 0..99, "skin_tone" to 0..6, "sound_vol" to 0..100, "stat_bn" to 0..Int.MAX_VALUE,
+        "stat_en" to 0..Int.MAX_VALUE, "stat_sugg" to 0..Int.MAX_VALUE, "stat_today" to 0..Int.MAX_VALUE,
+        "stat_words" to 0..Int.MAX_VALUE, "text_scale" to 50..200, "vibrate_ms" to 0..200,
+        "voice_max_s" to 15..120, "voice_silence_s" to 0..30)
+    /** String keys with a maximum length (a longer value is truncated, not trusted whole). */
+    private val STR_KEYS = mapOf(
+        "app_look" to 32, "bn_font" to 32, "emoji_freq" to 10000, "hw_lang" to 16, "mode" to 32,
+        "recent_emoji" to 2000, "rewrite_mode" to 32, "snippets" to 200000, "start_mode" to 32, "stat_day" to 16,
+        "theme" to 64, "theme_cat" to 64, "theme_favs" to 2000, "theme_recent" to 2000, "toolbar_tools" to 500,
+        "touch_cal" to 10000, "voice_asr" to 16, "voice_brand_style" to 16, "voice_custom_vocab" to 50000,
+        "voice_engine" to 16, "voice_lang" to 16)
+    private val COLOR_KEYS = setOf("c_bg", "c_key", "c_text", "c_accent", "c_grad")
+
+    /** The value [x] may be stored as for key [k], or null when the key is unknown or the type is wrong. */
+    private fun checked(k: String, x: Any?): Any? = when {
+        k in BOOL_KEYS -> x as? Boolean
+        k in COLOR_KEYS -> (x as? Number)?.takeIf { it.toDouble() % 1.0 == 0.0 }?.toInt()
+        k in INT_KEYS -> (x as? Number)?.takeIf { it.toDouble() % 1.0 == 0.0 }
+            ?.let { it.toLong().coerceIn(INT_KEYS.getValue(k).first.toLong(), INT_KEYS.getValue(k).last.toLong()).toInt() }
+        k in STR_KEYS -> (x as? String)?.take(STR_KEYS.getValue(k))
+        k == "modes" -> (x as? Set<*>)?.filterIsInstance<String>()?.map { it.take(32) }?.take(16)?.toSet()
+        else -> null
+    }
 
     class Bad(val bn: String, val en: String) : Exception(en)
 
@@ -28,11 +74,10 @@ object Backup {
         for ((k, v) in prefs.entries.sortedBy { it.key }) {
             if (k == "groq_key") { if (includeKey && v is String && v.isNotBlank()) p[k] = v; continue }
             if (skip(k)) continue
-            p[k] = when (v) {
-                is Set<*> -> mapOf("set" to v.map { it.toString() }.sorted())
-                is Long -> mapOf("long" to v)
-                is Float -> mapOf("float" to v.toDouble())
-                is Boolean, is Int, is String -> v
+            val x = checked(k, v) ?: continue
+            p[k] = when (x) {
+                is Set<*> -> mapOf("set" to x.map { it.toString() }.sorted())
+                is Boolean, is Int, is String -> x
                 else -> continue
             }
         }
@@ -56,11 +101,9 @@ object Backup {
         val prefs = LinkedHashMap<String, Any?>()
         for ((k0, v) in pin) {
             val k = k0 as? String ?: continue
-            if (!keyOk.matches(k) || (skip(k) && k != "groq_key")) continue
-            val x: Any? = when (v) {
-                is Boolean, is String -> v
-                is Long -> if (v in Int.MIN_VALUE..Int.MAX_VALUE) v.toInt() else v
-                is Double -> v.toFloat()
+            if (skip(k) && k != "groq_key") continue
+            val raw: Any? = when (v) {
+                is Boolean, is String, is Long, is Double -> v
                 is Map<*, *> -> when {
                     v["set"] is List<*> -> (v["set"] as List<*>).filterIsInstance<String>().toSet()
                     v["long"] is Long -> v["long"]
@@ -69,6 +112,8 @@ object Backup {
                 }
                 else -> null
             }
+            // groq_key keeps its own check below; everything else must be a known key with the right type/range
+            val x = if (k == "groq_key") raw else checked(k, raw)
             if (x != null) prefs[k] = x
         }
         if (prefs["groq_key"].let { it != null && (it !is String || !it.startsWith("gsk_") || it.length > 200) }) prefs.remove("groq_key")
@@ -144,11 +189,24 @@ object Backup {
     /** Keys a replace keeps from this phone (not in backups). */
     fun keepOnReplace(k: String) = skip(k) || k == "groq_key" || k == "intro_seen"
 
-    /** v4.2 «আমার তথ্য» after a restore: replace takes the file's list (when it has one); merge adds entries not here yet. */
+    /**
+     * v4.2 «আমার তথ্য» after a restore: replace takes the file's list exactly (a file saved without them clears
+     * this phone's, as «পুরোটা বদলান» promises); merge adds entries not here yet. Entries coming from the file get
+     * fresh ids when theirs would collide, so edit/delete by id can never hit two entries.
+     */
     fun mergeInfo(cur: List<InfoEntry>, add: List<InfoEntry>, replace: Boolean): List<InfoEntry> {
-        if (add.isEmpty()) return cur
-        if (replace) return add.take(InfoCodec.MAX)
-        return (cur + add.filter { a -> cur.none { it.type == a.type && it.value == a.value } }).take(InfoCodec.MAX)
+        val base = if (replace) emptyList() else cur
+        val fresh = if (replace) add else add.filter { a -> cur.none { it.type == a.type && it.value == a.value } }
+        val used = base.map { it.id }.toMutableSet()
+        val now = System.currentTimeMillis()
+        val out = ArrayList(base)
+        for ((i, e) in fresh.withIndex()) {
+            if (out.size >= InfoCodec.MAX) break
+            var id = e.id
+            if (id.isEmpty() || id in used) { var n = i; do { id = InfoCodec.newId(now, n++) } while (id in used) }
+            used.add(id); out.add(if (id == e.id) e else e.copy(id = id))
+        }
+        return out
     }
 
     fun summary(d: Data, en: Boolean): String {

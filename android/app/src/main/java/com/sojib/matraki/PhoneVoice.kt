@@ -45,7 +45,8 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
     private var emptyRuns = 0
     private var lastPartial = ""
     private val t0 = android.os.SystemClock.elapsedRealtime()
-    private val watchdog = Runnable { if (!ready && !done) fail(-1) }
+    // while stopping, stop()'s own timeout owns the ending
+    private val watchdog = Runnable { if (!ready && !done && !stopping) fail(-1) }
 
     companion object {
         fun available(ctx: Context) = try { SpeechRecognizer.isRecognitionAvailable(ctx) } catch (_: Exception) { false }
@@ -53,26 +54,43 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
         /** Languages the recognizer can do on the device (Android 13+, learned once per process; null = unknown). */
         @Volatile var offlineLangs: Set<String>? = null
         @Volatile private var probing = false
+        @Volatile private var probeGen = 0
 
         /** Asks the recognizer which languages are installed for offline use, with its own short-lived instance. */
         fun probeOffline(ctx: Context, lang: String) {
             if (android.os.Build.VERSION.SDK_INT < 33 || offlineLangs != null || probing) return
             probing = true
+            val gen = ++probeGen
+            var r: SpeechRecognizer? = null
             try {
-                val r = SpeechRecognizer.createSpeechRecognizer(ctx)
+                val rec = SpeechRecognizer.createSpeechRecognizer(ctx); r = rec
                 val main = Handler(Looper.getMainLooper())
-                val end = Runnable { try { r.destroy() } catch (_: Throwable) {}; probing = false }
-                r.checkRecognitionSupport(intent(ctx, lang, 2000), ctx.mainExecutor, object : android.speech.RecognitionSupportCallback {
+                var ended = false
+                // runs once (callback or timeout, whichever first); a stale probe never clears a newer probe's flag
+                fun end() {
+                    if (ended) return; ended = true
+                    try { rec.destroy() } catch (_: Throwable) {}
+                    if (probeGen == gen) probing = false
+                }
+                rec.checkRecognitionSupport(intent(ctx, lang, 2000), ctx.mainExecutor, object : android.speech.RecognitionSupportCallback {
                     override fun onSupportResult(s: android.speech.RecognitionSupport) {
-                        offlineLangs = s.installedOnDeviceLanguages.map { it.lowercase() }.toSet(); main.post(end)
+                        if (probeGen == gen) offlineLangs = s.installedOnDeviceLanguages.map { it.lowercase() }.toSet() // record even if the 4s timeout already fired
+                        main.post { end() }
                     }
-                    override fun onError(error: Int) { offlineLangs = emptySet(); main.post(end) }
+                    override fun onError(error: Int) {
+                        if (!ended && probeGen == gen) offlineLangs = emptySet()
+                        main.post { end() }
+                    }
                 })
-                main.postDelayed(end, 4000)
-            } catch (_: Throwable) { probing = false }
+                main.postDelayed({ end() }, 4000)
+            } catch (_: Throwable) {
+                try { r?.destroy() } catch (_: Throwable) {} // created but the check threw: don't leak the recognizer
+                if (probeGen == gen) probing = false
+            }
         }
 
-        fun offlineFor(lang: String): Boolean = offlineLangs?.contains(lang.lowercase()) == true
+        /** bn-IN pack counts for a bn-BD session (same matching as [OfflineVoice.langMatch]). */
+        fun offlineFor(lang: String): Boolean = OfflineVoice.langMatch(offlineLangs, lang)
 
         /**
          * v3.11: 5 alternatives with confidence scores (re-scored with the dictionary by the keyboard), longer pauses
@@ -109,34 +127,40 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
         fun level(rmsdB: Float) = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
     }
 
+    /** The service answered (ready / speech / level / partial): clear this listen's watchdog, show «শুনছি…» once. */
+    private fun alive() {
+        main.removeCallbacks(watchdog)
+        if (!ready) { ready = true; if (!done) onReady() }
+    }
+
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) { ready = true; main.removeCallbacks(watchdog); if (!done) onReady() }
-        override fun onBeginningOfSpeech() { ready = true; main.removeCallbacks(watchdog) }
-        override fun onRmsChanged(rmsdB: Float) { if (!done) onLevel(level(rmsdB)) }
+        override fun onReadyForSpeech(params: Bundle?) { alive() }
+        override fun onBeginningOfSpeech() { alive() }
+        override fun onRmsChanged(rmsdB: Float) { alive(); if (!done) onLevel(level(rmsdB)) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onError(error: Int) { fail(error) }
         override fun onResults(results: Bundle?) {
-            val alts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            // filter alternatives and their confidence scores together, or the scores shift onto the wrong words
+            val raw = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
             val conf = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
-            if (alts.isEmpty()) segment(if (lastPartial.isBlank()) emptyList() else listOf(lastPartial), null) else segment(alts, conf)
+            val pairs = raw.mapIndexed { i, a -> a.trim() to (conf?.getOrNull(i) ?: 0f) }.filter { it.first.isNotEmpty() }
+            if (pairs.isEmpty()) segment(if (lastPartial.isBlank()) emptyList() else listOf(lastPartial), null)
+            else segment(pairs.map { it.first }, if (conf == null) null else FloatArray(pairs.size) { pairs[it].second })
         }
         override fun onPartialResults(partial: Bundle?) {
             val t = partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-            if (t.isNotEmpty() && !done) { lastPartial = t; onPartial(t) }
+            if (t.isNotEmpty() && !done) { alive(); lastPartial = t; onPartial(t) }
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
     /** False when the recognizer could not even be created (caller falls back to the activity). */
-    fun start(): Boolean {
-        if (!listen()) return false
-        // some services never answer at all: after 5 s without onReadyForSpeech use the activity instead
-        main.postDelayed(watchdog, 5000)
-        return true
-    }
+    fun start(): Boolean = listen()
 
     private fun listen(): Boolean {
+        main.removeCallbacks(watchdog)
+        ready = false
         destroy()
         var r: SpeechRecognizer? = null
         if (onDeviceNow && android.os.Build.VERSION.SDK_INT >= 31) {
@@ -148,6 +172,9 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
         r.setRecognitionListener(listener)
         val offline = onDeviceNow || (preferOffline && offlineFor(lang))
         try { r.startListening(intent(ctx, lang, silenceMs, bias, offline)) } catch (_: Exception) { destroy(); return false }
+        // every listen gets the watchdog, not just the first: a service that never answers (no ready, no
+        // level, no partial) within 5 s fails instead of sticking the panel on «শুনছি…» holding the mic
+        main.postDelayed(watchdog, 5000)
         return true
     }
 
@@ -210,7 +237,9 @@ class PhoneVoice(private val ctx: Context, private var lang: String, private val
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 if (lastPartial.isNotBlank()) { val t = lastPartial; segment(listOf(t), null) } else segment(emptyList(), null)
             }
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { done = true; main.removeCallbacksAndMessages(null); destroy(); onPermission() }
+            // keep whatever was already dictated, like every other terminal error (the IME must deliver
+            // the flushed segment before dropping live text in its onPermission handler)
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { flushPartial(); done = true; main.removeCallbacksAndMessages(null); destroy(); onPermission() }
             ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE -> if (!retryLang()) {
                 if (segments > 0 || lastPartial.isNotBlank()) { flushPartial(); end() } else { done = true; main.removeCallbacksAndMessages(null); destroy(); onUnavailable(error) }
             }
