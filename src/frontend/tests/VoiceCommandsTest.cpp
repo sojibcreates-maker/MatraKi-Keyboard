@@ -4,7 +4,11 @@
 
 static int failures = 0;
 static void expect(const char *name, const QVector<VoiceAction> &got, const QVector<VoiceAction> &want) {
-  if (got == want) { std::printf("PASS %s\n", name); return; }
+  /* Element by element: QVector::operator== of Qt 5.15.2 does not compile
+     with MSVC 14.5x (stdext::make_checked_array_iterator is gone). */
+  bool same = got.size() == want.size();
+  for (int i = 0; same && i < got.size(); ++i) same = got.at(i) == want.at(i);
+  if (same) { std::printf("PASS %s\n", name); return; }
   ++failures;
   std::printf("FAIL %s: got", name);
   for (const auto &a : got) std::printf(" [%d '%s']", a.kind, a.text.toUtf8().constData());

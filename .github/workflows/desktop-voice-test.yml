@@ -94,7 +94,7 @@ jobs:
           cd build
           cmake .. -G "Ninja" -DCMAKE_BUILD_TYPE=Release -DMATRAKI_BUILD_TESTS=ON `
             -DCMAKE_TOOLCHAIN_FILE="C:/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
-          cmake --build . --config Release -j 4 --target matraki-gui offline-asr-test voice-commands-test
+          cmake --build . --config Release -j 4 --target matraki-gui offline-asr-test voice-commands-test -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "build failed" }
           Get-Item src/frontend/MatraKi.exe, src/frontend/offline-asr-test.exe | Format-Table Name, Length
       - name: Runtime (Qt, OpenSSL 1.1, zstd)
