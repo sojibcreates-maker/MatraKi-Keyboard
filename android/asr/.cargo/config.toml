@@ -3,5 +3,7 @@
 rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
 [target.x86_64-linux-android]
 rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+# armeabi-v7a: tinyasr's ARM kernels need NEON (Rust's armv7 Android target leaves it off; every armeabi-v7a device
+# Android 7+ runs on has it, and the NDK compiles C with NEON by default)
 [target.armv7-linux-androideabi]
-rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+rustflags = ["-C", "target-feature=+neon", "-C", "link-arg=-Wl,-z,max-page-size=16384"]
