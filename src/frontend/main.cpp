@@ -27,6 +27,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QTimer>
+#include <QFrame>
 
 #include "TopBar.h"
 #include "SingleInstance.h"
@@ -1246,6 +1247,10 @@ void renderV163Shots(const QString &dirPath) {
     sd.updateSettings();
     sd.resize(1000, 860);
     const QPixmap settings = save(&sd, QStringLiteral("settings-") + mode);
+    /* 1.7.0: the voice card (engine + offline model rows) on its own. */
+    if (QFrame *voiceCard = sd.findChild<QFrame *>(QStringLiteral("cardVoice"))) {
+      voiceCard->grab().save(dir.filePath(QStringLiteral("settings-voice-card-") + mode + QStringLiteral(".png")));
+    }
     sd.hide();
     {
       TopBarSettingsDialog d(c);
