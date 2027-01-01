@@ -8,7 +8,7 @@
 * **মডেল অ্যাপের সাথে আসে না** — একবার নামাতে হয় (~৩৬ MB): সেটিংসের «মডেল নামান» বোতাম থেকে, অথবা «অফলাইন» বেছে প্রথমবার মাইক চাপলে। নামানোর অগ্রগতি দেখায়, আকার আর SHA-256 মিলিয়ে তবেই রাখে। «মডেল মুছুন» দিয়ে যেকোনো সময় মুছে ফেলা যায়।
 * বলার সময় ভাসমান পিলে লেখাটা সাথে সাথে দেখা যায়; বাক্য শেষ হলে কার্সরে লেখা হয়ে যায়। দাঁড়ি, কমা, প্রশ্নবোধক নিজে থেকেই বসে; «দাঁড়ি», «কমা», «নতুন লাইন», «মুছে ফেলো» — মুখের নির্দেশও আগের মতো কাজ করে। ভয়েস নোটপ্যাডেও অফলাইন চলে।
 * অফলাইনে আপাতত শুধু বাংলা; ইংরেজি ভয়েস টাইপিং অনলাইনে (Google)। অফলাইন ইঞ্জিনে Google-এ অডিও পাঠানোর অনুমতি চাওয়া হয় না।
-* ছোট পরীক্ষা (FLEURS-এর ৩টি বাংলা বাক্য): শব্দ-ভুলের হার ~৬%।
+* ছোট পরীক্ষা (FLEURS-এর ৩টি বাংলা বাক্য, Windows/Linux/macOS CI): শব্দ-ভুলের হার ৮.৫%, অক্ষর-ভুল ১.১%।
 
 ### English
 * **Offline voice typing** with [tinyasr](https://github.com/dkaraush/tinyasr) (vendored at commit 388ffb2, linked statically; Apache-2.0). Bangla model `bn.tzf` + Silero VAD from HuggingFace `TelegramMessenger/TinyASR` revision 0b8ad96 — not bundled: downloaded on first offline use or from Settings (35.8 MB + 1.9 MB gzip = 36 MiB, size and SHA-256 checked, unpacked to 40.3 MB / 38 MiB in the app data folder), deletable from Settings.
