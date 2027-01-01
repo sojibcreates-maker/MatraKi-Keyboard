@@ -1040,8 +1040,11 @@ class SettingsActivity : Activity() {
     }
 
     // =============================================================== v4.6 offline voice (tinyasr)
-    private fun offlineVoiceCard(col: LinearLayout, e: Entry) {
+    private fun offlineVoiceCard(col: LinearLayout, e: Entry, before: View) {
         val k = card(col)
+        // first card of the voice page, above the voice guide / online engine card
+        val at = col.indexOfChild(before)
+        if (at >= 0) { val lp = k.layoutParams; col.removeView(k); col.addView(k, at, lp) }
         k.addView(title(L("অফলাইন ভয়েস (ইন্টারনেট ছাড়া)", "Offline voice (no internet)"), 16f).apply { setPadding(0, dp(2), 0, dp(4)) })
         k.addView(small(L("বাংলায় বলে লেখা পুরোপুরি ফোনের ভেতরে: কথা কোথাও যায় না, দাঁড়ি-কমা নিজেই বসে। প্রাইভেট মোডেও চলে।",
             "Bangla voice typing entirely on the phone: your speech goes nowhere, punctuation is added by itself. Works in private mode too.")).apply { setPadding(0, 0, 0, dp(8)) })
@@ -1112,7 +1115,7 @@ class SettingsActivity : Activity() {
             "Speaks short Bangla tips in the intro and while you turn the keyboard on. Stays quiet when the phone is on silent, vibrate or Do Not Disturb.")) {
             prefs.voiceGuide = it; if (!it) voice.stop()
         }
-        offlineVoiceCard(col, e)
+        offlineVoiceCard(col, e, c)
         c.addView(title(L("অনলাইন ভয়েস ইঞ্জিন", "Online voice engine"), 16f).apply { setPadding(0, dp(2), 0, dp(8)) })
         val engines = listOf("smart", "phone", "whisper")
         chipGrid(c, listOf(L("স্মার্ট (বাংলায় Google, ইংরেজিতে Whisper)", "Smart (Google for Bangla, Whisper for English)"),
