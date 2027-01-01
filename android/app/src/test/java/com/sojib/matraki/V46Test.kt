@@ -1,6 +1,5 @@
 package com.sojib.matraki
 
-import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -15,7 +14,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
 
@@ -29,10 +28,10 @@ import java.util.zip.GZIPOutputStream
 @Config(sdk = [34])
 class V46Test {
     private val ctx get() = RuntimeEnvironment.getApplication()
-    private var server: HttpServer? = null
+    private var server: MiniHttp? = null
     private val savedParts = TinyModel.PARTS
 
-    @After fun tearDown() { server?.stop(0); TinyModel.PARTS = savedParts; TinyModel.dir(ctx).deleteRecursively() }
+    @After fun tearDown() { server?.close(); TinyModel.PARTS = savedParts; TinyModel.dir(ctx).deleteRecursively() }
 
     // ------------------------------------------------------------------ engine choice
     @Test fun choice() {
@@ -134,30 +133,57 @@ class V46Test {
     private fun sha(b: ByteArray) = TinyModel.hex(MessageDigest.getInstance("SHA-256").digest(b))
     private fun gz(b: ByteArray) = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
 
-    /** Serves /a.gz and /b.gz; honours Range; [corrupt] flips a byte of b. Returns the parts. */
-    private fun serve(corrupt: Boolean = false, hits: MutableList<String> = ArrayList()): List<TinyModel.Part> {
+    /** A tiny HTTP/1.1 server on 127.0.0.1 (the JDK's com.sun.net.httpserver is not on the unit-test classpath). */
+    class MiniHttp(val routes: Map<String, (String?) -> Triple<Int, Map<String, String>, ByteArray>>) : AutoCloseable {
+        private val ss = ServerSocket(0, 16, java.net.InetAddress.getByName("127.0.0.1"))
+        val port get() = ss.localPort
+        init {
+            Thread {
+                while (!ss.isClosed) {
+                    val c = try { ss.accept() } catch (_: Exception) { break }
+                    Thread {
+                        c.use { sock ->
+                            val r = sock.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                            val line = r.readLine() ?: return@use
+                            var range: String? = null
+                            while (true) { val h = r.readLine() ?: break; if (h.isEmpty()) break; if (h.lowercase().startsWith("range:")) range = h.substringAfter(':').trim() }
+                            val path = line.split(' ')[1]
+                            val (code, headers, body) = routes[path]?.invoke(range) ?: Triple(404, emptyMap(), ByteArray(0))
+                            val o = sock.getOutputStream()
+                            val sb = StringBuilder("HTTP/1.1 $code X\r\nContent-Length: ${body.size}\r\nConnection: close\r\n")
+                            headers.forEach { (k, v) -> sb.append("$k: $v\r\n") }
+                            sb.append("\r\n")
+                            o.write(sb.toString().toByteArray(Charsets.ISO_8859_1)); o.write(body); o.flush()
+                        }
+                    }.start()
+                }
+            }.apply { isDaemon = true }.start()
+        }
+        override fun close() { ss.close() }
+    }
+
+    /** Serves /a.gz and /b.gz (b through a redirect); honours Range; [corrupt] flips a byte of b. Returns the parts. */
+    private fun serve(corrupt: Boolean = false, hits: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())): List<TinyModel.Part> {
         val a = ByteArray(3000) { (it % 251).toByte() }; val b = ByteArray(200_000) { ((it * 31) % 256).toByte() }
         val ga = gz(a); val gb = gz(b)
-        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        fun route(path: String, body: ByteArray) = s.createContext(path) { ex ->
-            val range = ex.requestHeaders.getFirst("Range"); hits.add("$path ${range ?: "-"}")
-            val send = if (corrupt && path == "/b.gz") body.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() } else body
+        fun route(path: String, body: ByteArray): (String?) -> Triple<Int, Map<String, String>, ByteArray> = { range ->
+            hits.add("$path ${range ?: "-"}")
+            val send = if (corrupt && path == "/b.gz") body.copyOf().also { x -> x[x.size / 2] = (x[x.size / 2] + 1).toByte() } else body
             if (range != null) {
                 val from = range.removePrefix("bytes=").removeSuffix("-").toInt()
-                ex.responseHeaders.add("Content-Range", "bytes $from-${send.size - 1}/${send.size}")
-                ex.sendResponseHeaders(206, (send.size - from).toLong()); ex.responseBody.use { it.write(send, from, send.size - from) }
-            } else { ex.sendResponseHeaders(200, send.size.toLong()); ex.responseBody.use { it.write(send) } }
+                Triple(206, mapOf("Content-Range" to "bytes $from-${send.size - 1}/${send.size}"), send.copyOfRange(from, send.size))
+            } else Triple(200, emptyMap(), send)
         }
-        route("/a.gz", ga); route("/b.gz", gb)
-        s.createContext("/moved") { ex -> ex.responseHeaders.add("Location", "/b.gz"); ex.sendResponseHeaders(302, -1); ex.close() }
-        s.start(); server = s
-        val base = "http://127.0.0.1:${s.address.port}"
+        val s = MiniHttp(mapOf("/a.gz" to route("/a.gz", ga), "/b.gz" to route("/b.gz", gb),
+            "/moved" to { _: String? -> Triple(302, mapOf("Location" to "/b.gz"), ByteArray(0)) }))
+        server = s
+        val base = "http://127.0.0.1:${s.port}"
         return listOf(TinyModel.Part("a.bin", "a.gz", ga.size.toLong(), sha(ga), a.size.toLong(), sha(a), "$base/a.gz"),
             TinyModel.Part("b.bin", "b.gz", gb.size.toLong(), sha(gb), b.size.toLong(), sha(b), "$base/moved"))
     }
 
     @Test fun downloadChecksAndResumes() {
-        val hits = ArrayList<String>()
+        val hits: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
         val parts = serve(hits = hits); TinyModel.PARTS = parts
         val d = TinyModel.dir(ctx); d.deleteRecursively(); d.mkdirs()
         // half of b.gz is already there from a cut download: it is resumed with a Range request
